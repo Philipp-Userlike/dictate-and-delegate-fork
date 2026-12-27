@@ -32,12 +32,12 @@ test('theChoicesKeepTheirIdsAndAnUnknownOneIsKokoro', () => {
   assert.equal(V.choice('fish-drama').tag(), 'fish-audio/drama-3 (933563129e564b19a115bedd57b7406a)');
   assert.equal(V.choice('gemini-puck').format, 'pcm');
   assert.equal(V.choice('heygen-bram').format, 'pcm');
-  assert.equal(V.choice('mai-iris').format, 'mp3');
+  assert.equal(V.choice('mai-iris').format, 'pcm');
   assert.equal(V.ELEVEN.perCharacter(), 0.00004);
 });
 
 test('theRequestBodyAsksForTheChoicesFormatAndVoice', () => {
-  assert.deepEqual(V.body(V.KOKORO, 'Hello.'), { model: 'hexgrad/kokoro-82m', input: 'Hello.', response_format: 'mp3', voice: 'af_heart' });
+  assert.deepEqual(V.body(V.KOKORO, 'Hello.'), { model: 'hexgrad/kokoro-82m', input: 'Hello.', response_format: 'pcm', voice: 'af_heart' });
   assert.deepEqual(V.body(V.choice('gemini-kore'), 'Hi'), { model: V.GEMINI, input: 'Hi', response_format: 'pcm', voice: 'Kore' });
   assert.equal('voice' in V.body(V.SYSTEM, 'Hi'), false);
 });
@@ -117,9 +117,9 @@ test('aReplysAudioIsAskedForAndPlayableFromAFifthOfASecond', async () => {
   const v = voiceWith(f.fetch);
   const preparing = v.prepare(V.choice('gemini-kore'), 'Hello there.', 3000);
   await waitFor(() => f.calls.length === 1);
-  r.push(Buffer.alloc(4800)); // 100 ms.
+  r.push(Buffer.alloc(4800, 7)); // 100 ms.
   await sleep(60);
-  r.push(Buffer.alloc(4800)); // 200 ms: enough to start.
+  r.push(Buffer.alloc(4800, 7)); // 200 ms: enough to start.
   const p = await preparing;
   assert.ok(p instanceof Prepared && p.ready());
   assert.equal(p.stream.encoding, 'pcm');
@@ -135,7 +135,7 @@ test('aReplysAudioIsAskedForAndPlayableFromAFifthOfASecond', async () => {
   assert.equal(call.init.headers['X-Title'], 'Dictate & Delegate');
   assert.deepEqual(call.body, { model: V.GEMINI, input: 'Hello there.', response_format: 'pcm', voice: 'Kore' });
   // The rest comes in while it plays.
-  r.push(Buffer.alloc(48000 * 2));
+  r.push(Buffer.alloc(48000 * 2, 7));
   r.end();
   await waitFor(() => p.stream.complete());
   assert.equal(p.stream.failed(), null);
@@ -164,7 +164,7 @@ test('aSlowRequestGetsASecondAfterASecondAndTheFirstToDeliverPlays', async () =>
   assert.equal(f.calls.length, 1, 'not before a second');
   now.t = 1000;
   await waitFor(() => f.calls.length === 2);
-  second.push(Buffer.alloc(9600));
+  second.push(Buffer.alloc(9600, 7));
   second.end();
   const p = await preparing;
   assert.ok(p.ready());
@@ -279,7 +279,7 @@ function recorder() {
 function pcmStream(ms, complete = true) {
   const s = new VoiceStream();
   s.format(24000, 1);
-  s.add(Buffer.alloc(48 * ms));
+  s.add(Buffer.alloc(48 * ms, 7));
   if (complete) s.end(100);
   return s;
 }
@@ -385,7 +385,7 @@ test('aStreamThatStopsComingWhilePlayingIsGivenUp', async () => {
   v.play(new Prepared(s), 'Hello there.', recorder().playback);
   await waitFor(() => player.streams.length === 1);
   now.t = 4000;
-  s.add(Buffer.alloc(480)); // Still coming.
+  s.add(Buffer.alloc(480, 7)); // Still coming.
   await sleep(150);
   now.t = 8900;
   await sleep(150);

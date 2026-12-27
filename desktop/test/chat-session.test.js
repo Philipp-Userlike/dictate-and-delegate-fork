@@ -342,6 +342,21 @@ test('whatNeverFoundSilenceIsNotReadLater', () => {
   assert.deepEqual(told('Weiter.'), [{ from: 0, number: 7, upTo: '' }]);
 });
 
+test('aLongAnswerThatCameAtOnceIsReadToItsEnd', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Erzähl.');
+  for (let i = 1; i <= 8; i++) answer('rec-1', i, 'Satz ' + i + '.');
+  w.pass(2000);
+  for (let i = 1; i <= 8; i++) {
+    assert.equal(w.spoken.length, i, 'sentence ' + i);
+    w.pass(7000);
+    w.speaking(-1);
+  }
+  assert.deepEqual(w.heard, [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(told('Danke.'), []);
+});
+
 test('noiseHoldsAnAnswerOnlyUntilItsClearThatItIsNoise', () => {
   s.choose(0);
   s.aloud(true);

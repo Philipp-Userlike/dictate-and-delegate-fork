@@ -971,7 +971,9 @@ final class Voice {
             continue;
           }
           java.util.Arrays.fill(buffer, 0, rate * 2 * CHUNK_MS / 1000, (byte) 0);
+          long from = written;
           write(buffer, rate * 2 * CHUNK_MS / 1000);
+          if (r != null && r.start >= 0 && !r.allIn) r.start += written - from; // It waits for more of its sound: that isn't heard.
         }
       } catch (Exception ex) {
         android.util.Log.w("Voice", "the call's track failed", ex);
@@ -1242,8 +1244,8 @@ final class Voice {
       net.fail(ex);
       throw new Failed("its audio stopped coming after " + (android.os.SystemClock.elapsedRealtime() - asked) / 1000 + " s");
     }
-    if (stream.bytes() == 0) throw new Failed("it sent no audio");
-    stream.end(android.os.SystemClock.elapsedRealtime() - asked);
+    if (got > 0) stream.end(android.os.SystemClock.elapsedRealtime() - asked);
+    if (stream.bytes() == 0) throw new Failed("it sent no audio"); // Also when none of it was sound.
   }
 
   /**

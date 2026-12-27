@@ -98,6 +98,8 @@ class ChatSession {
     this.speaking = null;
     this.justRead = '';
     this.readUntil = 0;
+    /** When a part was last read to its end: only from then on the next one waits. */
+    this.readAt = 0;
     this.notHeard = [];
     /** The parts of answers that are in: each assistant counts its own. */
     this.numbers = new Set();
@@ -737,7 +739,7 @@ class ChatSession {
       // With the clock on, a new part goes out while the answer to the last one is still on its way: that one is read all the same.
       const older = this.seconds === 0 && p.request !== '' && p.request !== this.newest;
       const saidMore = this.seconds === 0 && this.wordsSince() >= 2;
-      if (older || saidMore || now - p.since > ChatSession.WAIT_FOR_QUIET_MS) {
+      if (older || saidMore || now - Math.max(p.since, this.readAt) > ChatSession.WAIT_FOR_QUIET_MS) {
         this.toSpeak.shift();
         this.unheard(p, '');
         this.changed(true);
@@ -772,6 +774,7 @@ class ChatSession {
     if (this.speaking !== p) return;
     this.speaking = null;
     const now = this.parts.now();
+    this.readAt = now;
     this.readUntil = now + 1500;
     // A sound still going on as one part ends doesn't hold the next.
     if (now - this.soundOver < 700) {

@@ -88,18 +88,18 @@ test('aFrameHeaderGivesItsLength', () => {
 test('itPlaysFromAFifthOfASecondAndIsReadWhileItComes', async () => {
   const s = new VoiceStream();
   s.format(24000, 1);
-  s.add(Buffer.alloc((24000 * 2) / 10)); // 100 ms.
+  s.add(Buffer.alloc((24000 * 2) / 10, 7)); // 100 ms.
   assert.equal(s.playable(), false);
   assert.equal(s.audioMs(), 100);
-  s.add(Buffer.alloc((24000 * 2) / 10 + 1)); // 200 ms and half a sample.
+  s.add(Buffer.alloc((24000 * 2) / 10 + 1, 7)); // 200 ms and half a sample.
   assert.equal(s.playable(), true);
   assert.equal((await s.read(0, 100_000, 0)).length, 9600, 'whole samples only');
   assert.equal((await s.read(9600, 100_000, 10)).length, 0, 'nothing more yet');
   // More comes while the player waits for it.
-  setTimeout(() => s.add(Buffer.alloc(99)), 50);
-  assert.equal((await s.read(9600, 100_000, 2000)).length, 100);
+  setTimeout(() => s.add(Buffer.alloc(479, 7)), 50);
+  assert.equal((await s.read(9600, 100_000, 2000)).length, 480);
   s.end(4000);
-  assert.equal(await s.read(9700, 100_000, 10), null);
+  assert.equal(await s.read(10_080, 100_000, 10), null);
   assert.equal(s.complete(), true);
   assert.equal(s.failed(), null);
   assert.equal(s.allMs(), 4000);
@@ -108,7 +108,7 @@ test('itPlaysFromAFifthOfASecondAndIsReadWhileItComes', async () => {
 test('aShortReplyPlaysOnceItsAllInAndAFailedOneSaysWhy', () => {
   const s = new VoiceStream();
   s.format(24000, 1);
-  s.add(Buffer.alloc(480)); // 10 ms.
+  s.add(Buffer.alloc(480, 7)); // 10 ms.
   assert.equal(s.playable(), false);
   const told = [];
   s.whenDone((d) => told.push(d));
@@ -117,7 +117,7 @@ test('aShortReplyPlaysOnceItsAllInAndAFailedOneSaysWhy', () => {
   assert.equal(told.length, 1);
   const failed = new VoiceStream();
   failed.format(24000, 1);
-  failed.add(Buffer.alloc(480));
+  failed.add(Buffer.alloc(480, 7));
   failed.fail('its audio stopped coming after 30 s', 31_000);
   assert.equal(failed.playable(), false);
   assert.equal(failed.failed(), 'its audio stopped coming after 30 s');
@@ -193,4 +193,35 @@ test('aFileOfAnotherTypePlaysOnceItsAllIn', async () => {
   s.end(100);
   assert.equal(s.playable(), true);
   assert.equal((await s.read(0, 100_000, 0)).length, 5000);
+});
+
+/** 24 kHz mono: ms of a tone (loud) or of nearly nothing. */
+function sound(ms, loud) {
+  const b = Buffer.alloc(ms * 48);
+  for (let i = 0; i < b.length / 2; i++) b.writeInt16LE(Math.trunc((loud ? 6000 : 30) * Math.sin(i * 0.3)), 2 * i);
+  return b;
+}
+
+test('longSilencesAreShortenedAndWordsAndShortPausesStay', () => {
+  // silence, word, short pause, word, long pause, word, the end
+  const all = Buffer.concat([130, 500, 150, 400, 900, 300, 700].map((ms, i) => sound(ms, i % 2 === 1)));
+  let first = null;
+  for (const chunk of [7, 480, 5000, all.length]) {
+    const s = new VoiceStream();
+    s.format(24_000, 1);
+    for (let i = 0; i < all.length; i += chunk) s.add(all, i, Math.min(chunk, all.length - i));
+    s.end(1);
+    assert.equal(s.audioMs(), 60 + 500 + 150 + 400 + 350 + 300 + 200, 'chunks of ' + chunk);
+    if (first) assert.deepEqual(s.data(), first);
+    first = s.data();
+  }
+});
+
+test('onlySilenceIsShortAndCountsAsRead', () => {
+  const s = new VoiceStream();
+  s.format(24_000, 1);
+  s.add(sound(1000, false));
+  s.end(1);
+  assert.equal(s.audioMs(), 60);
+  assert.equal(s.playable(), true);
 });

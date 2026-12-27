@@ -15,6 +15,8 @@ final class VoiceStream {
   private int length;
   private boolean complete;
   private String failed;
+  /** Shortens its silences on the way in. */
+  private Pauses pauses;
   /** When it ended, ms after it was asked for (-1 while it's still coming). */
   private long allMs = -1;
   private final java.util.List<java.util.function.Consumer<VoiceStream>> whenDone = new java.util.ArrayList<>();
@@ -37,6 +39,11 @@ final class VoiceStream {
 
   synchronized void add(byte[] b, int off, int n) {
     if (complete || n <= 0) return;
+    if (pauses == null) pauses = new Pauses(rate, channels, this::keep);
+    pauses.add(b, off, n);
+  }
+
+  private void keep(byte[] b, int off, int n) {
     if (length + n > pcm.length) pcm = java.util.Arrays.copyOf(pcm, Math.max(pcm.length * 2, length + n));
     System.arraycopy(b, off, pcm, length, n);
     length += n;
@@ -57,6 +64,7 @@ final class VoiceStream {
     java.util.List<java.util.function.Consumer<VoiceStream>> then;
     synchronized (this) {
       if (complete) return;
+      if (pauses != null) pauses.end();
       complete = true;
       failed = why;
       allMs = ms;
@@ -91,7 +99,7 @@ final class VoiceStream {
     return allMs;
   }
 
-  /** Bytes in so far. */
+  /** Bytes in so far, with the silences shortened. */
   synchronized int bytes() {
     return length;
   }

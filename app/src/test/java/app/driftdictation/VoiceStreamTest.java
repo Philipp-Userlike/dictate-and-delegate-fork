@@ -35,6 +35,53 @@ public class VoiceStreamTest {
     return out;
   }
 
+  /** Sound that isn't silence. */
+  private static byte[] loud(int bytes) {
+    byte[] b = new byte[bytes];
+    java.util.Arrays.fill(b, (byte) 7);
+    return b;
+  }
+
+  /** 24 kHz mono: ms of a tone (loud) or of nearly nothing. */
+  private static byte[] sound(int ms, boolean loud) {
+    byte[] b = new byte[ms * 48];
+    for (int i = 0; i < b.length / 2; i++) {
+      int v = (int) ((loud ? 6000 : 30) * Math.sin(i * 0.3));
+      b[2 * i] = (byte) v;
+      b[2 * i + 1] = (byte) (v >> 8);
+    }
+    return b;
+  }
+
+  @Test
+  public void longSilencesAreShortenedAndWordsAndShortPausesStay() throws Exception {
+    ByteArrayOutputStream in = new ByteArrayOutputStream();
+    int[] ms = {130, 500, 150, 400, 900, 300, 700}; // silence, word, short pause, word, long pause, word, the end
+    for (int i = 0; i < ms.length; i++) in.writeBytes(sound(ms[i], i % 2 == 1));
+    byte[] all = in.toByteArray(), first = null;
+    for (int chunk : new int[] {7, 480, 5000, all.length}) {
+      VoiceStream s = new VoiceStream();
+      s.format(24_000, 1);
+      for (int i = 0; i < all.length; i += chunk) s.add(all, i, Math.min(chunk, all.length - i));
+      s.end(1);
+      assertEquals("chunks of " + chunk, 60 + 500 + 150 + 400 + 350 + 300 + 200, s.audioMs());
+      byte[] got = new byte[s.bytes()];
+      s.read(0, got, 0);
+      if (first != null) assertArrayEquals(first, got);
+      first = got;
+    }
+  }
+
+  @Test
+  public void onlySilenceIsShortAndCountsAsRead() {
+    VoiceStream s = new VoiceStream();
+    s.format(24_000, 1);
+    s.add(sound(1000, false), 0, 48_000);
+    s.end(1);
+    assertEquals(60, s.audioMs());
+    assertTrue(s.playable());
+  }
+
   @Test
   public void anMp3ComingInPiecesIsCutIntoTheSameFramesAsWhole() throws Exception {
     byte[] mp3 = replyMp3();
@@ -93,10 +140,10 @@ public class VoiceStreamTest {
   public void itPlaysFromAFifthOfASecondAndIsReadWhileItComes() throws Exception {
     VoiceStream s = new VoiceStream();
     s.format(24000, 1);
-    s.add(new byte[24000 * 2 / 10], 0, 24000 * 2 / 10); // 100 ms.
+    s.add(loud(4800), 0, 4800); // 100 ms.
     assertFalse(s.playable());
     assertEquals(100, s.audioMs());
-    s.add(new byte[24000 * 2 / 10 + 1], 0, 24000 * 2 / 10 + 1); // 200 ms and half a sample.
+    s.add(loud(4801), 0, 4801); // 200 ms and half a sample.
     assertTrue(s.playable());
     byte[] buffer = new byte[100_000];
     assertEquals("whole samples only", 9600, s.read(0, buffer, 0));
@@ -108,12 +155,12 @@ public class VoiceStreamTest {
                 Thread.sleep(50);
               } catch (InterruptedException ignored) {
               }
-              s.add(new byte[99], 0, 99);
+              s.add(loud(479), 0, 479);
             })
         .start();
-    assertEquals(100, s.read(9600, buffer, 2000));
+    assertEquals(480, s.read(9600, buffer, 2000));
     s.end(4000);
-    assertEquals(-1, s.read(9700, buffer, 10));
+    assertEquals(-1, s.read(10_080, buffer, 10));
     assertTrue(s.complete());
     assertNull(s.failed());
     assertEquals(4000, s.allMs());
@@ -123,7 +170,7 @@ public class VoiceStreamTest {
   public void aShortReplyPlaysOnceItsAllInAndAFailedOneSaysWhy() {
     VoiceStream s = new VoiceStream();
     s.format(24000, 1);
-    s.add(new byte[480], 0, 480); // 10 ms.
+    s.add(loud(480), 0, 480); // 10 ms.
     assertFalse(s.playable());
     List<VoiceStream> told = new ArrayList<>();
     s.whenDone(told::add);
@@ -132,7 +179,7 @@ public class VoiceStreamTest {
     assertEquals(1, told.size());
     VoiceStream failed = new VoiceStream();
     failed.format(24000, 1);
-    failed.add(new byte[480], 0, 480);
+    failed.add(loud(480), 0, 480);
     failed.fail("its audio stopped coming after 30 s", 31_000);
     assertFalse(failed.playable());
     assertEquals("its audio stopped coming after 30 s", failed.failed());

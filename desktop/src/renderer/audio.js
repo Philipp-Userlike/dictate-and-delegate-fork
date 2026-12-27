@@ -567,6 +567,9 @@ class Mp3Player {
   }
 }
 
+/** So much is gathered when streamed sound ran out. */
+const REFILL_S = 0.4;
+
 /** Streamed PCM (16-bit little-endian): each chunk is scheduled right after the one before. */
 class PcmPlayer {
   constructor(id, rate, channels, warmMs) {
@@ -577,6 +580,8 @@ class PcmPlayer {
     this.rest = new Uint8Array(0);
     this.sources = new Set();
     this.at = 0;
+    /** Seconds played before the sound last ran out: the wait for more isn't playing. */
+    this.before = 0;
     this.started = false;
     this.ended = false;
     this.done = false;
@@ -591,7 +596,7 @@ class PcmPlayer {
 
   playedMs() {
     if (!this.started) return 0;
-    return Math.max(0, Math.round((Math.min(this.ctx.currentTime, this.at) - this.begin) * 1000));
+    return Math.round((this.before + Math.max(0, Math.min(this.ctx.currentTime, this.at) - this.begin)) * 1000);
   }
 
   playing() {
@@ -626,6 +631,10 @@ class PcmPlayer {
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.connect(this.ctx.destination);
+    if (this.started && this.at < this.ctx.currentTime) { // It ran out: a little is gathered first, so it doesn't stutter.
+      this.before += this.at - this.begin;
+      this.begin = this.at = this.ctx.currentTime + REFILL_S;
+    }
     const when = Math.max(this.at, this.ctx.currentTime);
     src.start(when);
     this.at = when + buf.duration;

@@ -69,7 +69,7 @@ async function fakeOpenRouter(answers = {}) {
     if (/models/.test(req.url)) return json({ data: [{ id: 'anthropic/claude-sonnet-5.5', name: 'Anthropic: Claude Sonnet 5.5', pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { input_modalities: ['text'], output_modalities: ['text'] } }] });
     if (/speech/.test(req.url)) {
       res.setHeader('content-type', 'audio/pcm');
-      return void res.end(Buffer.alloc(24000));
+      return void res.end(Buffer.alloc(24000, 7));
     }
     const text = answers.chat ? await answers.chat(body) : 'ok';
     if (/"stream":\s*true/.test(body)) {

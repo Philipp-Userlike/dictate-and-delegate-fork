@@ -448,6 +448,22 @@ public class ChatSessionTest {
     assertEquals(List.of(new ChatSession.Missed(0, 7, "")), told("Weiter."));
   }
 
+  @Test
+  public void aLongAnswerThatCameAtOnceIsReadToItsEnd() {
+    s.choose(0);
+    s.aloud(true);
+    ask("Erzähl.");
+    for (int i = 1; i <= 8; i++) answer("rec-1", i, "Satz " + i + ".");
+    w.pass(2000);
+    for (int i = 1; i <= 8; i++) {
+      assertEquals("sentence " + i, i, w.spoken.size());
+      w.pass(7000);
+      w.speaking.accept(-1);
+    }
+    assertEquals(List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L), w.heard);
+    assertEquals(List.of(), told("Danke."));
+  }
+
   private void noise(int ms) {
     for (int i = 0; i < ms; i += 100) {
       s.audio(new byte[100 * LiveSpeech.BYTES_PER_MS], 100 * LiveSpeech.BYTES_PER_MS, true, false);

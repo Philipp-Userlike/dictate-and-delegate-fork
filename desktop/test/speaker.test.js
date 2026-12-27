@@ -16,7 +16,7 @@ function service({ hang = new Set(), refuse = false } = {}) {
     asked.push(text);
     if (refuse) return new Response('{"error":{"message":"busy"}}', { status: 429 });
     if (hang.has(text)) return new Promise((_, no) => o.signal.addEventListener('abort', () => no(new Error('aborted'))));
-    return new Response(Buffer.alloc(48_000), { headers: { 'Content-Type': 'audio/pcm;rate=24000;channels=1', 'X-Generation-Id': 'gen-' + ++n } });
+    return new Response(Buffer.alloc(48_000, 7), { headers: { 'Content-Type': 'audio/pcm;rate=24000;channels=1', 'X-Generation-Id': 'gen-' + ++n } });
   };
   return { fetch, asked };
 }

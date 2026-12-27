@@ -148,6 +148,8 @@ final class ChatSession implements SpeechLine.Events {
   private volatile Piece speaking;
   private String justRead = "";
   private long readUntil;
+  /** When a part was last read to its end: only from then on the next one waits. */
+  private long readAt;
   private final List<Missed> missed = new ArrayList<>();
   /** The parts of answers that are in: each assistant counts its own. */
   private final Set<String> numbers = new HashSet<>();
@@ -912,7 +914,7 @@ final class ChatSession implements SpeechLine.Events {
       // With the clock on, a new part goes out while the answer to the last one is still on its way: that one is read all the same.
       boolean older = every == 0 && !p.request().isEmpty() && !p.request().equals(newest);
       boolean saidMore = every == 0 && wordsSince() >= 2;
-      if (older || saidMore || now - p.since() > WAIT_FOR_QUIET_MS) {
+      if (older || saidMore || now - Math.max(p.since(), readAt) > WAIT_FOR_QUIET_MS) {
         toSpeak.poll();
         unheard(p, "");
         changed(true);
@@ -946,7 +948,8 @@ final class ChatSession implements SpeechLine.Events {
   private void spoke(Piece p, int chars) {
     if (speaking != p) return;
     speaking = null;
-    readUntil = parts.now() + 1500;
+    readAt = parts.now();
+    readUntil = readAt + 1500;
     // A sound still going on as one part ends doesn't hold the next.
     if (parts.now() - soundOver < 700) {
       soundSince = parts.now() - NOISE_MS;

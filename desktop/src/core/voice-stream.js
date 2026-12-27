@@ -8,6 +8,8 @@
 // channels from the first frame) or 'file' (a whole file of another type, mime: playable once
 // it's all in).
 
+const { Pauses } = require('./pauses');
+
 /** Playing starts once this much audio is in (or all of it, if it's shorter). */
 const START_MS = 200;
 
@@ -31,6 +33,8 @@ class VoiceStream {
     this.frames = null;
     this.frameEnds = [];
     this.samples = 0;
+    /** PCM: shortens its silences on the way in. */
+    this.pauses = null;
     /** Stops the download (a reply you talked over isn't fetched on). */
     this.cancel = () => {};
   }
@@ -61,6 +65,11 @@ class VoiceStream {
     if (this.encoding === 'mp3') {
       this.frames.add(buf);
       this.takeFrames(false);
+      return;
+    }
+    if (this.encoding === 'pcm') {
+      if (!this.pauses) this.pauses = new Pauses(this._rate, this._channels, (x) => this.append(x));
+      this.pauses.add(buf);
       return;
     }
     this.append(Buffer.from(buf)); // A copy: the caller may reuse its buffer.
@@ -106,6 +115,7 @@ class VoiceStream {
   done(why, ms) {
     if (this._complete) return;
     if (this.encoding === 'mp3' && why === null) this.takeFrames(true);
+    if (this.pauses) this.pauses.end();
     this._complete = true;
     this._failed = why;
     this._allMs = ms;
@@ -143,7 +153,7 @@ class VoiceStream {
     return this._allMs;
   }
 
-  /** Bytes in so far. */
+  /** Bytes in so far, with the silences shortened (PCM). */
   bytes() {
     return this.length;
   }

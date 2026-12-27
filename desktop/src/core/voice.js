@@ -28,10 +28,10 @@ const { VoiceStream, heardChars: heardCharsOf } = require('./voice-stream');
 
 /**
  * A choice in Settings → Models & providers → Text-to-speech: the OpenRouter model and voice (""
- * when the model needs none), or the Mac's; format is what's asked for, "mp3" or "pcm" (for the
- * models that only send raw samples).
+ * when the model needs none), or the Mac's; format is what's asked for: raw samples, which every
+ * model sends, because the silences are shortened in them (pauses.js). Android decodes MP3 itself.
  */
-function choiceOf(id, name, note, model, voice, pricePerCharacter, fmt = 'mp3') {
+function choiceOf(id, name, note, model, voice, pricePerCharacter, fmt = 'pcm') {
   return Object.freeze({
     id,
     name,
@@ -72,14 +72,14 @@ const CHOICES = [
   choiceOf('fish-friendly', 'Fish Audio Drama 3 · Friendly', 'fast, cheap', FISH, 'b545c585f631496c914815291da4e893', '0.00001'),
   choiceOf('fish-adrian', 'Fish Audio Drama 3 · Adrian', 'fast, cheap', FISH, 'bf322df2096a46f18c579d0baa36f41d', '0.00001'),
   choiceOf('fish-ethan', 'Fish Audio Drama 3 · Ethan', 'fast, cheap', FISH, '536d3a5e000945adb7038665781a4aca', '0.00001'),
-  choiceOf('gemini-kore', 'Gemini Flash Lite TTS · Kore', 'cheap', GEMINI, 'Kore', '0.00001', 'pcm'),
-  choiceOf('gemini-puck', 'Gemini Flash Lite TTS · Puck', 'cheap', GEMINI, 'Puck', '0.00001', 'pcm'),
-  choiceOf('gemini-charon', 'Gemini Flash Lite TTS · Charon', 'cheap', GEMINI, 'Charon', '0.00001', 'pcm'),
-  choiceOf('gemini-aoede', 'Gemini Flash Lite TTS · Aoede', 'cheap', GEMINI, 'Aoede', '0.00001', 'pcm'),
-  choiceOf('heygen-bram', 'HeyGen Voice 1 Turbo · Bram', 'cheap', HEYGEN, 'bram', '0.000004', 'pcm'),
-  choiceOf('heygen-nadine', 'HeyGen Voice 1 Turbo · Nadine', 'cheap', HEYGEN, 'nadine', '0.000004', 'pcm'),
-  choiceOf('heygen-lucian', 'HeyGen Voice 1 Turbo · Lucian', 'cheap', HEYGEN, 'lucian', '0.000004', 'pcm'),
-  choiceOf('heygen-tabitha', 'HeyGen Voice 1 Turbo · Tabitha', 'cheap', HEYGEN, 'tabitha', '0.000004', 'pcm'),
+  choiceOf('gemini-kore', 'Gemini Flash Lite TTS · Kore', 'cheap', GEMINI, 'Kore', '0.00001'),
+  choiceOf('gemini-puck', 'Gemini Flash Lite TTS · Puck', 'cheap', GEMINI, 'Puck', '0.00001'),
+  choiceOf('gemini-charon', 'Gemini Flash Lite TTS · Charon', 'cheap', GEMINI, 'Charon', '0.00001'),
+  choiceOf('gemini-aoede', 'Gemini Flash Lite TTS · Aoede', 'cheap', GEMINI, 'Aoede', '0.00001'),
+  choiceOf('heygen-bram', 'HeyGen Voice 1 Turbo · Bram', 'cheap', HEYGEN, 'bram', '0.000004'),
+  choiceOf('heygen-nadine', 'HeyGen Voice 1 Turbo · Nadine', 'cheap', HEYGEN, 'nadine', '0.000004'),
+  choiceOf('heygen-lucian', 'HeyGen Voice 1 Turbo · Lucian', 'cheap', HEYGEN, 'lucian', '0.000004'),
+  choiceOf('heygen-tabitha', 'HeyGen Voice 1 Turbo · Tabitha', 'cheap', HEYGEN, 'tabitha', '0.000004'),
   choiceOf('voxtral-paul', 'Voxtral Mini TTS · Paul', 'fast', VOXTRAL, 'en_paul_neutral', '0.000013'),
   choiceOf('voxtral-paul-cheerful', 'Voxtral Mini TTS · Paul, cheerful', 'fast', VOXTRAL, 'en_paul_cheerful', '0.000013'),
   choiceOf('voxtral-jane', 'Voxtral Mini TTS · Jane (British)', 'fast', VOXTRAL, 'gb_jane_neutral', '0.000013'),
