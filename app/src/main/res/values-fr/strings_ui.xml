@@ -956,4 +956,10 @@
     <string name="t_fe626dae" formatted="false">la seule clé qui suffit pour tout</string>
     <string name="t_fec26ec0" formatted="false">Le son gardé est supprimé</string>
     <string name="t_ffaa5e79" formatted="false">Connecté à %1$s</string>
+    <string name="t_dce2bc81" formatted="false">Ce qui était enregistré quand l’application a été fermée n’est pas encore sauvegardé.</string>
+    <string name="t_84b45a6b" formatted="false">Rien n’est enregistré en ce moment : %1$s Cela reprend tout seul dès que le son revient.</string>
+    <string name="t_e74d1bb4" formatted="false">Pas encore sauvegardé. Le son est conservé, la sauvegarde sera réessayée. (%1$s)</string>
+    <string name="t_202cf888" formatted="false">La dernière partie n’est pas encore sauvegardée. Mémoire pleine ?</string>
+    <string name="t_56affa0b" formatted="false">Votre modification n’a pas pu être sauvegardée. La mémoire du téléphone est-elle pleine ?</string>
+    <string name="t_6a91305a" formatted="false">Aucun son du microphone</string>
 </resources>

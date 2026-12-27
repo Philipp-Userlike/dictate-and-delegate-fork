@@ -961,4 +961,10 @@
     <string name="t_fe626dae" formatted="false">the one key that is enough for everything</string>
     <string name="t_fec26ec0" formatted="false">The kept sound is deleted</string>
     <string name="t_ffaa5e79" formatted="false">Connected to %1$s</string>
+    <string name="t_dce2bc81" formatted="false">What was recorded when the app was closed isn\'t saved yet.</string>
+    <string name="t_84b45a6b" formatted="false">Nothing is being recorded right now: %1$s It goes on by itself as soon as there is sound again.</string>
+    <string name="t_e74d1bb4" formatted="false">Not saved yet. Its sound is kept, and saving is tried again. (%1$s)</string>
+    <string name="t_202cf888" formatted="false">Its last part isn\'t saved yet. Is the phone\'s storage full?</string>
+    <string name="t_56affa0b" formatted="false">Your change couldn\'t be saved. Is the phone\'s storage full?</string>
+    <string name="t_6a91305a" formatted="false">No sound from the microphone</string>
 </resources>

@@ -388,6 +388,8 @@ final class ChatSession implements SpeechLine.Events {
       return;
     }
     long to = l.endMs() >= 0 ? l.endMs() : hearing.length(), from = l.startMs() >= 0 ? l.startMs() : -1;
+    // Without times: it came about a second after its last word (as in SpeechLine). What is behind it may not be written down yet.
+    long surely = l.endMs() >= 0 ? to : Math.max(0, to - 1000);
     int person = who(l.voice(), l.lang(), from, to, true);
     Chat.Who who = person == 1 ? Chat.Who.ME : Chat.Who.OTHER;
     String text = l.text().trim(), tr = l.tr() == null ? "" : l.tr().trim();
@@ -405,7 +407,7 @@ final class ChatSession implements SpeechLine.Events {
       item = last;
       item.text = item.text + " " + text;
       if (!tr.isEmpty()) item.tr = item.tr + " " + tr;
-      item.to = to;
+      item.to = Math.max(item.to, surely);
     } else {
       item = new Chat.Item();
       item.who = who;
@@ -416,7 +418,7 @@ final class ChatSession implements SpeechLine.Events {
       item.at = now;
       item.from = from;
       item.part = part;
-      item.to = to;
+      item.to = surely;
       chat.add(item);
     }
     lastLineAt = now;
@@ -530,7 +532,7 @@ final class ChatSession implements SpeechLine.Events {
     long written = hearing.written(), end = hearing.length();
     hearing.close();
     // Unfinished words and sound nobody heard: the recording holds them, they're written down from it.
-    if (!complete && end - written > 400) {
+    if (!complete && (end - written > 400 || live != null && end > written)) {
       Chat.Item g = new Chat.Item();
       g.who = Chat.Who.GAP;
       g.at = parts.now();

@@ -393,6 +393,8 @@ final class HomePages {
     for (HistoryEntry v : n.versions()) if (v.id().equals(v.recordingId())) e = v;
     if (DictationService.transcribing(e.id()) || e.json.optString("status").equals("pending")) return tr("Writing it down…");
     if (e.json.optString("status").equals("needs attention")) return "!" + tr("Not written down yet");
+    ChatHub.Recording r = ChatHub.get(a).now;
+    if (e.json.optString("status").equals("recording") && (r == null || !r.id.equals(e.id()))) return "!" + tr("Not saved");
     if (e.json.optString("status").equals("no speech")) return tr("No speech recognized");
     Chat c = ChatHub.kept(e);
     if (c != null) {

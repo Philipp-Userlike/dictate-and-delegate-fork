@@ -956,4 +956,10 @@
     <string name="t_fe626dae" formatted="false">l’unica chiave che basta per tutto</string>
     <string name="t_fec26ec0" formatted="false">L’audio conservato è eliminato</string>
     <string name="t_ffaa5e79" formatted="false">Connesso a %1$s</string>
+    <string name="t_dce2bc81" formatted="false">Quello che si stava registrando quando l’app è stata chiusa non è ancora salvato.</string>
+    <string name="t_84b45a6b" formatted="false">In questo momento non si registra nulla: %1$s Riprende da solo appena torna l’audio.</string>
+    <string name="t_e74d1bb4" formatted="false">Non ancora salvato. L’audio viene conservato e si riprova a salvare. (%1$s)</string>
+    <string name="t_202cf888" formatted="false">L’ultima parte non è ancora salvata. Memoria piena?</string>
+    <string name="t_56affa0b" formatted="false">Non è stato possibile salvare la modifica. La memoria del telefono è piena?</string>
+    <string name="t_6a91305a" formatted="false">Nessun suono dal microfono</string>
 </resources>

@@ -685,7 +685,7 @@ public final class DictationService extends Service {
     lock.acquire(Math.max(15 * 60_000L, (pcm.length() / AudioFiles.CHUNK_BYTES + 1) * 5 * 60_000L));
     long uploadStarted = SystemClock.elapsedRealtime();
     String failed = null, transcript = "";
-    boolean cancelled = false, empty = false, redo = false;
+    boolean cancelled = false, empty = false, redo = false, kept = false;
     try (HistoryStore history = new HistoryStore(this)) {
       HistoryEntry entry;
       synchronized (NOTES) {
@@ -800,9 +800,13 @@ public final class DictationService extends Service {
         // Deleted right after the last save: nothing of it is kept.
         if (history.get(id) == null) throw new IOException(tr("This was deleted."));
         if (!empty && redo) history.prefer(entry);
-        new AudioArchive(this).retain(entry.recordingId(), pcm);
+        try {
+          kept = new AudioArchive(this).retain(entry.recordingId(), pcm);
+        } catch (IOException ex) { // Its text is saved: that it can't be played later is no reason to call it failed.
+          NetLog.event("the sound isn't kept for playing: " + ex.getMessage(), "", "", "", "");
+        }
       }
-      pcm.delete();
+      if (kept || !empty) pcm.delete(); // Without words the sound is all there is of it: it stays until there's room (ChatHub.recover).
       transcript = entry.text();
     } catch (Exception ex) {
       cancelled = ex instanceof OpenRouter.Cancelled || job.control.cancelled() || job.discard;

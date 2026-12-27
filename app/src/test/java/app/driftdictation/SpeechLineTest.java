@@ -44,12 +44,17 @@ public class SpeechLineTest {
 
   /** A WebSocket server for one test; refuse: the HTTP answer instead of a connection. */
   static final class Server {
-    final ServerSocket socket = new ServerSocket(0);
+    final ServerSocket socket;
     final List<Got> connections = new CopyOnWriteArrayList<>();
     volatile String refuse;
     volatile boolean silent;
 
     Server() throws IOException {
+      this(0);
+    }
+
+    Server(int port) throws IOException {
+      socket = new ServerSocket(port);
       Thread t = new Thread(this::accept);
       t.setDaemon(true);
       t.start();
@@ -281,6 +286,23 @@ public class SpeechLineTest {
     assertTrue(events.contains("line Guten Tag. 1.1 100-1900"));
   }
 
+  @Test
+  public void aBreakAfterALongTimeWithoutAPauseLosesNothing() throws Exception {
+    line.start();
+    Got a = connection(1);
+    sound(0, 500);
+    until("sent", () -> a.pieces.size() == 500);
+    a.say("{\"tokens\":[" + token("Guten Tag.", true, 100, 1000) + ",{\"text\":\"<end>\",\"is_final\":true}]}");
+    a.say("{\"tokens\":[" + token("Ich rede und rede", false, 1100, 49_000) + "]}");
+    until("the unfinished words", () -> events.contains("partial Ich rede und rede"));
+    a.socket.close();
+    Got b = connection(2);
+    until("the last 30 s again", () -> b.pieces.size() == 300);
+    assertEquals(200, (int) b.pieces.get(0));
+    until("what was before is told: " + events, () -> events.contains("lost 1000-20000"));
+    assertEquals(20_000, line.written());
+  }
+
   /** Its cost is told while it goes on, and once more at the end; what is sent again after a break is billed again. */
   @Test
   public void everyConnectionsCostIsTold() throws Exception {
@@ -402,6 +424,31 @@ public class SpeechLineTest {
     until("only new sound", () -> b.pieces.size() == 3);
     assertEquals(range(100, 103), b.pieces);
     assertFalse(events.toString(), events.toString().contains("back"));
+  }
+
+  /** Asked for its last words the service says nothing, or goes: what isn't in a finished line is left for the recording. */
+  @Test
+  public void withoutAnAnswerTheLastWordsAreLeftForTheRecording() throws Exception {
+    for (boolean breaks : new boolean[] {false, true}) {
+      if (breaks) {
+        stop();
+        events.clear();
+        start();
+      }
+      SpeechLine.LAST_WORDS_MS = 300;
+      line.start();
+      Got a = connection(1);
+      sound(0, 30);
+      a.say("{\"tokens\":[" + token("Guten Tag.", true, 100, 1900) + ",{\"text\":\"<end>\",\"is_final\":true}]}");
+      a.say("{\"tokens\":[" + token("Ich", false, 2200, 2400) + "]}");
+      until("the unfinished words", () -> events.contains("partial Ich"));
+      line.drain();
+      until("asked for the end", () -> a.texts.size() == 2);
+      if (breaks) a.socket.close();
+      until("it isn't complete", () -> events.contains("drained false"));
+      assertEquals(1900, line.written());
+      assertEquals(3000, line.length());
+    }
   }
 
   @Test
@@ -561,5 +608,66 @@ public class SpeechLineTest {
     sound(0, 5);
     line.drain();
     until("left for the recording", () -> events.contains("drained false"));
+  }
+
+  @Test
+  public void aSecondBreakBeforeAnyWordLosesNothing() throws Exception {
+    line.start();
+    Got a = connection(1);
+    sound(0, 100);
+    until("sent", () -> a.pieces.size() == 100);
+    a.say("{\"tokens\":[" + token("Guten Tag.", true, 100, 1900) + ",{\"text\":\"<end>\",\"is_final\":true}]}");
+    a.say("{\"tokens\":[" + token("Ich rede und rede", false, 2200, 9900) + "]}");
+    until("the unfinished words", () -> events.contains("partial Ich rede und rede"));
+    a.socket.close();
+    Got b = connection(2);
+    until("again", () -> b.pieces.size() == 81);
+    b.socket.close();
+    Got c = connection(3);
+    until("something", () -> c.pieces.size() > 5);
+    Thread.sleep(300);
+    assertTrue("third connection begins at piece " + c.pieces.get(0) + ", written " + line.written() + ", " + events, c.pieces.get(0) <= 19 || events.toString().contains("lost"));
+  }
+
+  @Test
+  public void whatWasSpokenIntoADeadConnectionIsHeardAgain() throws Exception {
+    SpeechLine.PING_MS = 100;
+    SpeechLine.DEAD_MS = 1000;
+    line.start();
+    Got a = connection(1);
+    sound(0, 20);
+    until("sent", () -> a.pieces.size() == 20);
+    a.say("{\"tokens\":[" + token("Guten Tag.", true, 100, 1900) + ",{\"text\":\"<end>\",\"is_final\":true}]}");
+    until("line", () -> events.toString().contains("line Guten Tag."));
+    server.silent = true; // The network is gone, nobody says so.
+    sound(20, 80);
+    until("noticed", () -> events.toString().contains("RETRYING") || server.connections.size() > 1);
+    server.silent = false;
+    until("two", () -> server.connections.size() > 1);
+    Thread.sleep(700);
+    Got b = server.connections.get(server.connections.size() - 1);
+    assertTrue("new connection begins at piece " + b.pieces.get(0) + ", written " + line.written() + ", " + events, b.pieces.get(0) <= 20 || events.toString().contains("lost"));
+  }
+
+  @Test
+  public void withoutAnySoundTheConnectionRests() throws Exception {
+    SpeechLine.QUIET_MS = 500;
+    line.start();
+    Got a = connection(1);
+    sound(0, 3);
+    until("sent", () -> a.pieces.size() == 3);
+    Thread.sleep(3000); // The microphone gives nothing.
+    assertNotEquals(SpeechLine.State.OPEN, line.state());
+  }
+
+  /** Away from the start for longer than sound is kept: what was said in the beginning is told. */
+  @Test
+  public void neverConnectedForLongIsToldToo() throws Exception {
+    server.refuse = "HTTP/1.1 503 Down\r\nContent-Length: 0\r\n\r\n";
+    line.start();
+    for (int i = 0; i < 1000; i++) line.audio(sound(i, true), SpeechLine.CHUNK);
+    server.refuse = null;
+    connection(1);
+    until("told: " + events, () -> events.contains("lost 0-10000"));
   }
 }

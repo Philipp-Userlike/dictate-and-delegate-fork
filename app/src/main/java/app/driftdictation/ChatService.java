@@ -39,7 +39,8 @@ public final class ChatService extends Service {
   private ChatPanel panel;
   private PowerManager.WakeLock wake;
   private String notified = "";
-  private long failedAt;
+  /** How often in a row the microphone couldn't be opened, or gave nothing. */
+  private volatile int deaf;
   private boolean closing;
 
   /** From something visible: Android allows the microphone only then. goOn: the chat it goes on in, "" a new one. */
@@ -130,6 +131,7 @@ public final class ChatService extends Service {
     if (wake == null) wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Dictate & Delegate:recording");
     if (!wake.isHeld()) wake.acquire(12 * 60 * 60_000L);
     notified = "";
+    deaf = 0;
     String wrong = open(r);
     if (!wrong.isEmpty()) {
       hub.never(r);
@@ -155,6 +157,13 @@ public final class ChatService extends Service {
                 null,
                 new ChatAudio.Sink() {
                   public void frame(byte[] pcm, int length, boolean phone) {
+                    if (deaf > 0) { // Sound again.
+                      deaf = 0;
+                      r.warning = "";
+                      hub.hears(r);
+                      hub.log("chat: the microphone is back");
+                      hub.changed();
+                    }
                     r.audio(pcm, length, phone);
                   }
 
@@ -194,27 +203,29 @@ public final class ChatService extends Service {
     return "";
   }
 
-  /** The microphone stopped: opened again once; soon after that again, the recording ends and says so. */
+  /** The microphone stopped. Only you end a recording: it says that nothing is recorded, and goes on when there's sound again. */
   private void broke(ChatHub.Recording r, ChatAudio which, String why) {
     if (audio != which || hub.now != r) return;
     boolean phone = projection != null;
     closeAudio();
-    long now = android.os.SystemClock.elapsedRealtime();
-    boolean again = now - failedAt > 60_000;
-    failedAt = now;
-    hub.log("chat: the microphone stopped" + (again ? ", opened again" : "") + ": " + why);
-    if (!again) {
-      hub.stop(why);
-      return;
-    }
     if (phone) r.phoneNote = tr("The phone's sound is no longer heard: tap its button to switch it on again.");
+    openAgain(r, why);
+  }
+
+  /** At once, then every two seconds, for as long as you let it record. */
+  private void openAgain(ChatHub.Recording r, String why) {
+    if (hub.now != r || r.stopped) return;
+    if (deaf % 30 == 0) hub.log("chat: no sound from the microphone, trying again: " + why);
+    r.warning = tr("Nothing is being recorded right now: %1$s It goes on by itself as soon as there is sound again.", why);
+    hub.changed();
+    if (deaf == 1) hub.deaf(r); // Not back at once: told also to whoever doesn't look at the window.
     MAIN.postDelayed(
         () -> {
-          if (hub.now != r || audio != null) return;
+          if (hub.now != r || r.stopped || audio != null) return;
           String wrong = open(r);
-          if (!wrong.isEmpty()) hub.stop(wrong);
+          if (!wrong.isEmpty()) openAgain(r, wrong);
         },
-        400);
+        deaf++ == 0 ? 400 : 2000);
   }
 
   private void addPhone(int code, Intent data) {
@@ -269,7 +280,7 @@ public final class ChatService extends Service {
     if (call != null == aloud || projection != null) return; // Android's permission for the phone's sound holds once.
     closeAudio();
     String wrong = open(r);
-    if (!wrong.isEmpty()) hub.stop(wrong);
+    if (!wrong.isEmpty()) openAgain(r, wrong);
   }
 
   private final Runnable tick =
@@ -347,6 +358,7 @@ public final class ChatService extends Service {
         new Notification.Builder(this, QuietNotifications.CHANNEL)
             .setSmallIcon(R.drawable.ic_mic)
             .setContentTitle(title())
+            .setContentText(hub.now == null || hub.now.warning.isEmpty() ? null : hub.now.warning)
             .setOngoing(true)
             .setOnlyAlertOnce(true);
     if (!id.isEmpty()) b.setContentIntent(PendingIntent.getActivity(this, 40, ChatActivity.open(this, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));

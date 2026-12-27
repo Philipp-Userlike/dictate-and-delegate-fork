@@ -596,6 +596,17 @@ public class ChatSessionTest {
   }
 
   @Test
+  public void shortWordsAtTheEndAreLeftForTheRecordingToo() {
+    say("Eins.");
+    s.audio(new byte[300 * LiveSpeech.BYTES_PER_MS], 300 * LiveSpeech.BYTES_PER_MS, true, false);
+    s.partial("ja", "de", "1.1", null);
+    s.stop();
+    s.drained(false);
+    assertEquals(Chat.Who.GAP, items().get(1).who);
+    assertEquals(300, items().get(1).to - items().get(1).from);
+  }
+
+  @Test
   public void anAnswerStandsBehindItsMessageAndMarksIt() {
     s.choose(0);
     ask("Frage eins.");

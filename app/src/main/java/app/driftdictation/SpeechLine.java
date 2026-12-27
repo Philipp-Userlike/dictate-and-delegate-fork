@@ -163,7 +163,7 @@ final class SpeechLine implements Hearing {
   private State state = State.CLOSED;
   private int numbers, tries;
   private ScheduledFuture<?> retry;
-  /** Every word up to here is in finished lines. */
+  /** Every word up to here is in finished lines, or was told as lost. */
   private long done;
   /** Words are open that aren't in a line. */
   private boolean open;
@@ -175,6 +175,11 @@ final class SpeechLine implements Hearing {
   private final Vad vad = new Vad();
   private int voiced;
   private long lastVoice;
+  /** The pieces of the sound with a voice in them. */
+  private final java.util.BitSet spoke = new java.util.BitSet();
+  /** When sound came last: none does while the microphone fails. nudged: open words were asked for since then. */
+  private long lastAudio = System.currentTimeMillis();
+  private boolean nudged;
   /** How far a connection got before it broke, -1 while none is broken. */
   private long brokenAt = -1;
 
@@ -236,7 +241,12 @@ final class SpeechLine implements Hearing {
       if (closed || draining) return;
       take(pcm, length);
       vad.add(pcm, length, voice -> voiced = voice ? voiced + 1 : 0);
-      if (voiced >= 3) lastVoice = end();
+      if (voiced >= 3) {
+        lastVoice = end();
+        spoke.set((int) (lastVoice / CHUNK_MS));
+      }
+      lastAudio = System.currentTimeMillis();
+      nudged = false;
       wake = resting && voiced >= 3;
       if (wake) {
         resting = false;
@@ -414,17 +424,19 @@ final class SpeechLine implements Hearing {
         return;
       }
       long end = end(), from = done;
-      if (brokenAt >= 0) {
-        // Long quiet before the break: there's no need to hear all of it again.
-        if (!open || brokenAt - from > BEFORE_MS) from = Math.max(from, Math.min(brokenAt, end) - (open ? BEFORE_MS : 2000));
-        if (keptFrom > brokenAt) {
-          lostFrom = open ? done : brokenAt; // Words left open had begun after the last finished line.
-          lostTo = keptFrom;
-        }
-      }
+      if (brokenAt >= 0) from = Math.max(from, Math.min(brokenAt, end) - BEFORE_MS);
       again = !open || Math.max(from, keptFrom) <= done + CHUNK_MS;
       from = Math.min(end, Math.max(from, keptFrom)) / CHUNK_MS * CHUNK_MS;
       c.from = c.at = Math.max(keptFrom, from);
+      if (c.from > done) {
+        // It isn't sent again: what was said in it is written down another way. Whether it was words nobody can tell yet, only that someone spoke.
+        int voice = spoke.nextSetBit((int) (done / CHUNK_MS));
+        boolean said = open || voice >= 0 && (long) voice * CHUNK_MS <= c.from;
+        if (said || keptFrom > Math.max(done, brokenAt)) {
+          lostFrom = open ? done : Math.max(done, said ? (long) voice * CHUNK_MS - 1000 : brokenAt);
+          lostTo = c.from;
+        }
+      }
       quietly = turned;
       turned = false;
       back = wasOpen && !quietly;
@@ -436,7 +448,12 @@ final class SpeechLine implements Hearing {
       renew = asked != wanted;
       if (end > c.at + CHUNK_MS) events.log("speech: sending " + (end - c.at) / 1000.0 + " s of kept sound");
     }
-    if (lostTo > lostFrom) events.lost(lostFrom, lostTo);
+    if (lostTo > lostFrom) {
+      events.lost(lostFrom, lostTo);
+      synchronized (this) {
+        done = Math.max(done, lostTo); // Whoever was told of it sees to it: told first, so an end in between misses nothing.
+      }
+    }
     if (back) events.back(again);
     if (!quietly) events.state(State.OPEN, "", "");
     if (!socket.open()) { // It ended before it was taken up.
@@ -600,10 +617,16 @@ final class SpeechLine implements Hearing {
       c = now;
       if (c == null || c.socket == null) return;
       long t = System.currentTimeMillis();
-      if (c.ending && t - c.endedAt > LAST_WORDS_MS) why = "";
+      if (c.ending && t - c.endedAt > LAST_WORDS_MS) why = ""; // No answer: what is still open is written down from the recording.
       else if (t - Math.max(c.socket.lastFrameAt, c.lastSent > t - 1000 && c.at < end() ? t : 0) > DEAD_MS) why = "nothing came back for " + DEAD_MS / 1000 + " s";
     }
     c.count(false);
+    boolean nudge;
+    synchronized (this) {
+      nudge = why == null && c == now && open && !nudged && !draining && System.currentTimeMillis() - lastAudio > IDLE_MS;
+      nudged |= nudge;
+    }
+    if (nudge) finish(); // No sound comes any more: the service would wait for the pause behind the last words.
     if (why == null) {
       rest(c);
       return;
@@ -617,7 +640,7 @@ final class SpeechLine implements Hearing {
 
   private void rest(Connection c) {
     synchronized (this) {
-      if (c != now || draining || open || end() - lastVoice < QUIET_MS || c.at < end() - 5 * CHUNK_MS) return;
+      if (c != now || draining || open || end() - lastVoice < QUIET_MS && System.currentTimeMillis() - lastAudio < QUIET_MS || c.at < end() - 5 * CHUNK_MS) return;
       now = null;
       state = State.CLOSED;
       resting = true;
@@ -652,9 +675,11 @@ final class SpeechLine implements Hearing {
           public void line(LiveSpeech.Line l) {
             synchronized (SpeechLine.this) {
               tries = 0;
-              if (l.endMs() >= 0) done = Math.max(done, c.from + l.endMs());
             }
             events.line(new LiveSpeech.Line(l.text(), l.lang(), voice(l.voice()), l.tr(), l.startMs() < 0 ? -1 : c.from + l.startMs(), l.endMs() < 0 ? -1 : c.from + l.endMs()));
+            synchronized (SpeechLine.this) { // Told first: an end in between finds the words, or that they're missing.
+              if (l.endMs() >= 0) done = Math.max(done, c.from + l.endMs());
+            }
           }
 
           public void moreTranslation(String t, String voice) {
@@ -721,8 +746,8 @@ final class SpeechLine implements Hearing {
     synchronized (this) {
       ending = c.ending && !c.turning && c == now;
     }
-    if (ending) { // The service closes after the last words.
-      drained(c, true);
+    if (ending) { // The service closes after the last words. Before it said that they were all, some are missing.
+      drained(c, c.speech.finished());
       return;
     }
     if (leave(c)) again(code, why);
@@ -752,10 +777,11 @@ final class SpeechLine implements Hearing {
     daemon(this::open, "speech-connect").start();
   }
 
+  /** complete: the service said that its words are finished. Else what isn't in a finished line is left for the recording. */
   private void drained(Connection c, boolean complete) {
     synchronized (this) {
       if (c != now) return;
-      done = c.at;
+      if (complete) done = c.at;
       brokenAt = -1;
       open = false;
     }

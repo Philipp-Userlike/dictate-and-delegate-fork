@@ -956,4 +956,10 @@
     <string name="t_fe626dae" formatted="false">la única clave que basta para todo</string>
     <string name="t_fec26ec0" formatted="false">El sonido conservado se ha eliminado</string>
     <string name="t_ffaa5e79" formatted="false">Conectado con %1$s</string>
+    <string name="t_dce2bc81" formatted="false">Lo que se grababa cuando se cerró la aplicación aún no está guardado.</string>
+    <string name="t_84b45a6b" formatted="false">Ahora mismo no se graba nada: %1$s Sigue solo en cuanto vuelva a haber sonido.</string>
+    <string name="t_e74d1bb4" formatted="false">Aún no está guardado. El sonido se conserva y se vuelve a intentar guardar. (%1$s)</string>
+    <string name="t_202cf888" formatted="false">La última parte aún no está guardada. ¿Memoria llena?</string>
+    <string name="t_56affa0b" formatted="false">No se pudo guardar tu cambio. ¿Está lleno el almacenamiento del teléfono?</string>
+    <string name="t_6a91305a" formatted="false">El micrófono no da sonido</string>
 </resources>

@@ -93,6 +93,14 @@ final class ChatHub {
   private final List<String> busy = new CopyOnWriteArrayList<>();
   /** Stretches being written down: chat ID and item. */
   private final Set<String> filling = new HashSet<>();
+  /** Ended, and not in their notes yet (a full disk): kept here, their sound in its file, and tried again. */
+  private final java.util.Map<String, End> unsaved = new java.util.concurrent.ConcurrentHashMap<>();
+  /** Whose chat couldn't take over what was written down, or that it wasn't: why. */
+  private final java.util.Map<String, String> unwritten = new java.util.concurrent.ConcurrentHashMap<>();
+  /** What couldn't be saved is tried again after this. Lowered by tests. */
+  private static volatile long SAVE_AGAIN_MS = 20_000;
+  /** Those with a try to come, and those that were told of after the app's start. On the chats' thread. */
+  private final Set<String> waitsToSave = new HashSet<>(), told = new HashSet<>();
   /** Chats looked at right now (a screen, the window): no notification for what comes in them. */
   final Set<String> seenNow = java.util.Collections.synchronizedSet(new HashSet<>());
 
@@ -173,14 +181,35 @@ final class ChatHub {
     }
     HistoryEntry e = DictationService.load(app, id);
     if (e == null) return null;
+    End end = unsaved.get(id);
+    if (end != null) {
+      Chat c = end.r.session.view().chat().copy();
+      int to = end.give != Chat.NOBODY ? end.give : end.to;
+      if (to != Chat.NOBODY) for (Chat.Item i : c.unsent()) hand(i, next(id, end.r.session.view().chat()), to); // It goes once it's saved.
+      return new Shown(id, c, null, false, "", stillKept(end.r.saveError), false, end.r.before + end.r.ms(), e);
+    }
+    String not = unwritten.get(id);
+    if (not != null) return new Shown(id, chat(e), null, false, "", stillKept(not), false, Math.round(e.duration() * 1000), e);
     Chat c = chat(e);
     boolean writing = DictationService.transcribing(id) || e.json.optString("status").equals("pending");
     String why = e.json.optString("transcribeFailed"), problem = "";
     if (!writing && e.json.optString("status").equals("needs attention")) problem = why.isEmpty() ? tr("Not written down yet.") : why;
+    else if (e.json.optString("status").equals("recording")) problem = stillKept(tr("What was recorded when the app was closed isn't saved yet."));
     else if (e.json.optString("status").equals("no speech")) problem = e.json.optString("silent", "");
     else if (e.json.has("finalFailed")) problem = tr("This is the live text; writing it down more accurately failed: %1$s", e.json.optString("finalFailed"));
     boolean again = e.json.optString("status").equals("needs attention") && DictationService.recording(app, id).exists() || e.json.has("finalFailed");
     return new Shown(id, c, null, writing, writing ? waits(id) : "", problem, again && !writing, Math.round(e.duration() * 1000), e);
+  }
+
+  private static String stillKept(String why) {
+    return tr("Not saved yet. Its sound is kept, and saving is tried again. (%1$s)", why.replaceFirst("\\.$", ""));
+  }
+
+  /** Why something couldn't be saved, in words. */
+  private static String unsavedWhy(Exception ex) {
+    String m = String.valueOf(ex.getMessage());
+    boolean full = ex instanceof android.database.sqlite.SQLiteFullException || m.contains("ENOSPC") || m.contains("disk is full");
+    return tr("What is said couldn't be saved on this phone: %1$s", full ? tr("the storage is nearly full") : m);
   }
 
   private final java.util.Map<String, String> waiting = new java.util.concurrent.ConcurrentHashMap<>();
@@ -325,6 +354,10 @@ final class ChatHub {
     HistoryEntry e = more ? DictationService.load(app, goOn) : null;
     if (more && e == null) throw new IOException(tr("This was deleted."));
     if (more && DictationService.transcribing(goOn)) throw new IOException(tr("It's still being written down."));
+    if (more && (unsaved.containsKey(goOn) || e.json.optString("status").equals("recording"))) { // A new part would take the place of the one that isn't saved.
+      run(() -> saveAgain(goOn));
+      throw new IOException(tr("Its last part isn't saved yet. Is the phone's storage full?"));
+    }
     if (e == null) e = HistoryEntry.create(java.util.UUID.randomUUID().toString(), new Profile(prefs).fixedModel(), 0);
     if (!more || !e.json.has("parts")) e.counted(); // New, or from before 5.0: its cost is all there. Going on in one of 5.0 to 5.4, a part of it stays unknown.
     Chat chat = chat(e);
@@ -739,8 +772,8 @@ final class ChatHub {
         return true;
       } catch (Exception ex) {
         if (taken[0] != null) back(taken[0]);
-        saveError = tr("What is said couldn't be saved on this phone: %1$s", String.valueOf(ex.getMessage()));
-        ChatHub.this.log("chat: " + saveError);
+        saveError = unsavedWhy(ex);
+        ChatHub.this.log("chat: " + saveError + " (" + ex.getMessage() + ")");
         return false;
       }
     }
@@ -856,69 +889,170 @@ final class ChatHub {
       log("chat: the sound's file: " + ex.getMessage());
     }
     sends.execute(r::endCall);
-    List<Chat.Item> rest = new ArrayList<>();
-    for (Chat.Item i : chat.items) if (i.part == r.part && i.request.isEmpty() && (i.who == Chat.Who.GAP || i.person())) rest.add(i);
     int to = r.cut.isEmpty() && !r.closed ? v.assistant() : Chat.NOBODY; // Cut off without your Stop: it may be half a sentence.
-    boolean words = chat.anyWords();
     // What the live service wrote is the text. The recording is written down only where it heard nothing: all of it, or the gaps (tail).
-    boolean whole = !words && r.part == 0;
+    boolean whole = !chat.anyWords() && r.part == 0;
     String cut = r.cut;
     log("chat: recording ended, " + r.ms() / 1000 + " s" + (cut.isEmpty() ? "" : ", cut off: " + cut) + (whole ? "" : ", kept as it was written down live"));
-    boolean saved;
-    if (whole) {
-      List<Integer> jobs = new ArrayList<>();
-      for (Chat.Item i : rest) jobs.add(i.id);
-      File sound = DictationService.recording(app, r.id);
-      saved = finish(r, "pending", chat, jobs, to);
-      if (saved) {
-        try {
-          DictationService.recordings(app).mkdirs();
-          java.nio.file.Files.move(r.pcm.toPath(), sound.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException ex) {
-          log("chat: the sound couldn't be moved: " + ex.getMessage());
-        }
-      }
-    } else {
-      saved = finish(r, "complete", chat, List.of(), to);
-      if (saved) keepSound(r.id, r.part, r.pcm);
-    }
+    End end = new End(r, to, whole);
+    cancel(r.id); // That there was no sound is over.
+    boolean saved = keep(end);
+    if (!saved) unsaved.put(r.id, end);
     now = null;
-    if (!saved) problem(r.id, tr("Not saved"), r.saveError);
-    else if (!cut.isEmpty()) problem(r.id, tr("The recording ended by itself"), tr("%1$s What was said until then is kept.", cut));
+    if (!saved) {
+      problem(r.id, tr("Not saved"), stillKept(r.saveError));
+      later(r.id);
+    } else if (!cut.isEmpty()) problem(r.id, tr("The recording ended by itself"), tr("%1$s What was said until then is kept.", cut));
     Link.cool(app);
-    if (saved && whole) {
-      hold(r.id);
-      try {
-        DictationService.write(app, r.id);
-      } catch (RuntimeException ex) {
-        written(r.id, tr("Android didn't let it be written down now: %1$s", String.valueOf(ex.getMessage())));
-      }
-      release(r.id);
-    } else if (saved) tail(r.id, r.part, r.ms());
-    if (saved) translateRest(r.id);
+    if (saved) goOn(end);
     changed();
   }
 
+  /** A recording that ended. to: who it's for; whole: nothing was written down live. */
+  private static final class End {
+    final Recording r;
+    final int to;
+    final boolean whole;
+    final long at = System.currentTimeMillis();
+    /** What you attached belongs to it now, and not what you attach later. */
+    boolean claimed;
+    /** The assistant you tapped meanwhile, and when. */
+    volatile int give = Chat.NOBODY;
+    long giveAt;
+
+    End(Recording r, int to, boolean whole) {
+      this.r = r;
+      this.to = to;
+      this.whole = whole;
+    }
+  }
+
+  /** Its chat into the note, its sound to where it belongs. False: nothing is lost, and it can be tried again. */
+  private boolean keep(End end) {
+    Recording r = end.r;
+    if (!finish(end)) return false;
+    if (!end.whole) {
+      keepSound(r.id, r.part, r.pcm);
+      return true;
+    }
+    try {
+      toWriteDown(r.id, r.pcm);
+      return true;
+    } catch (IOException ex) {
+      r.saveError = tr("The sound can't be kept: %1$s", String.valueOf(ex.getMessage()));
+      log("chat: the sound couldn't be moved: " + ex.getMessage());
+      return false;
+    }
+  }
+
+  private void toWriteDown(String id, File pcm) throws IOException {
+    File to = DictationService.recording(app, id);
+    if (!pcm.exists() && to.exists()) return; // Done already.
+    DictationService.recordings(app).mkdirs();
+    java.nio.file.Files.move(pcm.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  }
+
+  /** It's saved: what is missing is written down, and it goes to whom it's for. */
+  private void goOn(End end) {
+    String id = end.r.id;
+    if (end.whole) {
+      hold(id);
+      try {
+        DictationService.write(app, id);
+      } catch (RuntimeException ex) {
+        written(id, tr("Android didn't let it be written down now: %1$s", String.valueOf(ex.getMessage())));
+      }
+      release(id);
+    } else tail(id, end.r.part, end.r.ms());
+    translateRest(id);
+  }
+
+  /** On the chats' thread: a recording whose end isn't saved yet, once more, and again until it is. */
+  private void saveAgain(String id) {
+    Recording r = now;
+    if (r != null && r.id.equals(id)) return;
+    End end = unsaved.get(id);
+    if (end == null) {
+      boolean any = false;
+      for (File f : files(app))
+        if (f.getName().startsWith(id + ".")) {
+          any = true;
+          recoverFile(f);
+        }
+      HistoryEntry e = any ? null : DictationService.load(app, id);
+      if (e != null && e.json.optString("status").equals("recording")) note(id, x -> x.json.put("status", "complete")); // Its sound is gone.
+      else if (any) {
+        e = DictationService.load(app, id);
+        if (e != null && e.json.optString("status").equals("pending") && DictationService.recording(app, id).exists() && !DictationService.transcribing(id)) {
+          cancel(id);
+          finalAgain(id);
+        }
+        else fill(id);
+      }
+      return;
+    }
+    if (gone(id)) {
+      unsaved.remove(id);
+      return;
+    }
+    if (!keep(end)) {
+      changed();
+      later(id);
+      return;
+    }
+    unsaved.remove(id);
+    log("chat: a recording that couldn't be saved is saved now");
+    cancel(id);
+    if (!end.r.cut.isEmpty()) problem(id, tr("The recording ended by itself"), tr("%1$s What was said until then is kept.", end.r.cut));
+    goOn(end);
+    if (end.give != Chat.NOBODY) give(id, end.give, end.giveAt);
+    changed();
+  }
+
+  /** Saving is tried again in a while: one try waits for each recording. */
+  private void later(String id) {
+    if (waitsToSave.add(id))
+      later(SAVE_AGAIN_MS, () -> {
+        waitsToSave.remove(id);
+        saveAgain(id);
+      });
+  }
+
+  /** Its note was deleted; false also when that can't be told, because the notes can't be read. */
+  private boolean gone(String id) {
+    synchronized (DictationService.NOTES) {
+      try (HistoryStore h = new HistoryStore(app)) {
+        return h.get(id) == null;
+      } catch (Exception ex) {
+        log("chat: a note can't be read, its sound stays: " + ex.getMessage());
+        return false;
+      }
+    }
+  }
+
   /** The chat goes into its note, with what is still to be done for it. */
-  private boolean finish(Recording r, String status, Chat chat, List<Integer> jobs, int to) {
-    long ended = System.currentTimeMillis();
+  private boolean finish(End end) {
+    Recording r = end.r;
+    int to = end.to;
+    Chat chat = r.session.view().chat().copy(); // Another try begins with it as it was.
     return r.write(
-        status,
+        end.whole ? "pending" : "complete",
         e -> {
-          for (int j : jobs) chat.get(j).job = true;
+          if (end.whole) for (Chat.Item i : chat.items) if (i.part == r.part && i.request.isEmpty() && (i.who == Chat.Who.GAP || i.person())) i.job = true;
           boolean any = false;
           for (Chat.Item i : chat.items) any |= i.job || i.request.isEmpty() && (i.person() && !i.text.isBlank() || i.who == Chat.Who.GAP && i.part == r.part);
-          if (to != Chat.NOBODY && any) {
-            String request = next(e.id(), chat);
-            new Attachments(app).claimPending(request);
-            e.json.put("chatAsk", new JSONObject().put("to", to).put("request", request).put("at", ended));
+          String request = to != Chat.NOBODY && any ? next(e.id(), chat) : "";
+          if (any && !end.claimed) new Attachments(app).claimPending(request.isEmpty() ? r.id : request); // Nothing said: what you attached waits for what you say next.
+          end.claimed = true;
+          if (!request.isEmpty()) {
+            e.json.put("chatAsk", new JSONObject().put("to", to).put("request", request).put("at", end.at));
             for (Chat.Item i : chat.items) if (i.request.isEmpty() && (i.person() || i.job || i.who == Chat.Who.GAP && i.part == r.part)) hand(i, request, to);
-          } else if (any) new Attachments(app).claimPending(r.id); // Nothing said: what you attached waits for what you say next.
+          }
           put(e, chat);
-          e.json.put("endedAt", ended);
+          e.json.put("endedAt", end.at);
           if (!r.cut.isEmpty()) {
             e.json.put("interrupted", true);
-            NoteFlow.event(e.json, ended, "ended without Stop: " + r.cut);
+            NoteFlow.event(e.json, end.at, "ended without Stop: " + r.cut);
           }
         });
   }
@@ -947,6 +1081,12 @@ final class ChatHub {
   private void put(HistoryEntry e, Chat chat) throws Exception {
     String said = Chat.said(chat.items, this::name, false);
     e.json.put("chat", chat.json());
+    boolean job = false, person = false;
+    for (Chat.Item i : chat.items) {
+      job |= i.job;
+      person |= i.person();
+    }
+    if ((job || !person) && !e.text().isBlank()) return; // Just written down, and not in the chat yet (written).
     if (!said.isEmpty() || !e.json.optString("status").equals("pending")) e.json.put("text", e.json.optString("status").equals("pending") ? "" : said);
     e.json.put("original", said);
   }
@@ -1033,8 +1173,16 @@ final class ChatHub {
    * hears of it here; false for what is no chat of the window.
    */
   boolean written(String id, String failed) {
+    return written(id, failed, false);
+  }
+
+  private boolean written(String id, String failed, boolean again) {
     waiting.remove(id);
     HistoryEntry e = DictationService.load(app, id);
+    if (again && (e == null || DictationService.transcribing(id) || failed == null && e.json.optString("status").equals("pending"))) { // Deleted, or being written down anew.
+      unwritten.remove(id);
+      return false;
+    }
     if (e == null || e.json.optJSONObject("chat") == null) {
       changed();
       return shown.equals(id);
@@ -1070,11 +1218,23 @@ final class ChatHub {
                 keepSound(id, 0, sound);
                 java.nio.file.Files.deleteIfExists(sound.toPath());
               }
-            }
+            } else if (x.json.optString("status").equals("pending")) x.json.put("status", "needs attention").put("transcribeFailed", failed); // Its job couldn't save that.
           });
     } catch (Exception ex) {
       log("chat: what was written down couldn't be saved: " + ex.getMessage());
-      Outbox.failure(app, "chat-save", "chat", "Saving a chat", String.valueOf(ex.getMessage()));
+      if (!again) {
+        Outbox.failure(app, "chat-save", "chat", "Saving a chat", String.valueOf(ex.getMessage()));
+        problem(id, tr("Not saved"), stillKept(unsavedWhy(ex)));
+      }
+      unwritten.put(id, unsavedWhy(ex));
+      changed();
+      later(SAVE_AGAIN_MS, () -> written(id, failed, true));
+      return true;
+    }
+    unwritten.remove(id);
+    if (again) {
+      cancel(id);
+      if (failed != null && !live) finalAgain(id); // The storage was in its way.
     }
     if (failed == null || live) run(() -> ask(id));
     changed();
@@ -1257,15 +1417,28 @@ final class ChatHub {
    * the whole of what was said, once more.
    */
   void give(String id, int to) {
+    give(id, to, 0);
+  }
+
+  /** tapped: when, if that was before it was saved (0: now). It goes by itself only while that is recent (ask). */
+  private void give(String id, int to, long tapped) {
     run(
         () -> {
           Recording r = now;
           if (r != null && r.id.equals(id)) return; // Then choose() is meant.
+          if (unsaved.containsKey(id)) saveAgain(id);
+          End end = unsaved.get(id);
+          if (end != null) {
+            end.give = to;
+            end.giveAt = System.currentTimeMillis();
+            changed();
+            return;
+          }
           HistoryEntry e = DictationService.load(app, id);
           if (e == null) return;
           // Its final text, or a part of it, is a moment away: it goes when that's there (ask).
-          boolean waits = e.json.optString("status").equals("pending");
-          for (Chat.Item i : chat(e).items) waits |= i.job || i.who == Chat.Who.GAP && filling(id, i);
+          boolean waits = tapped > 0 || e.json.optString("status").equals("pending");
+          for (Chat.Item i : chat(e).items) waits |= i.job || i.who == Chat.Who.GAP && (filling(id, i) || i.why.isEmpty() && file(id, i.part).exists());
           JSONObject asked = e.json.optJSONObject("chatAsk");
           boolean later = waits;
           String[] request = {""}, text = {""};
@@ -1274,7 +1447,7 @@ final class ChatHub {
               id,
               x -> {
                 x.json.remove("chatAsk"); // Another one was tapped before it went: only that one gets it.
-                if (later && !request[0].isEmpty()) x.json.put("chatAsk", new JSONObject().put("to", to).put("request", request[0]).put("at", System.currentTimeMillis()));
+                if (later && !request[0].isEmpty()) x.json.put("chatAsk", new JSONObject().put("to", to).put("request", request[0]).put("at", tapped > 0 ? tapped : System.currentTimeMillis()));
               },
               c -> {
                 List<Chat.Item> of = c.unsent();
@@ -1301,6 +1474,10 @@ final class ChatHub {
             return;
           }
           if (!later) hand(null, id, request[0], to, text[0], 0, at[0], List.of(), false);
+          else {
+            fill(id); // When it wasn't begun yet.
+            if (tapped > 0 && !DictationService.transcribing(id) && !e.json.optString("status").equals("pending")) ask(id);
+          }
         });
   }
 
@@ -1425,6 +1602,10 @@ final class ChatHub {
     if (r != null && r.id.equals(id) && !r.over) {
       r.session.answer(request, from, number, text, insert, title, more);
       return true;
+    }
+    if (insert && number > 0 && unsaved.containsKey(id)) {
+      saveAgain(id);
+      if (unsaved.containsKey(id)) return false; // The link keeps a text to insert and brings it again; of talk it doesn't ask whether it was kept.
     }
     boolean ok =
         change(
@@ -1552,14 +1733,27 @@ final class ChatHub {
   /** You changed a bubble's words. */
   /** Puts a text into the text's own place: from a bubble, or changed by you. What was there stays as another version. */
   void text(String id, int from, String title, String text, int over) {
-    run(() -> change(id, c -> c.text(from, title, text, over, System.currentTimeMillis())));
+    run(() -> edited(id, change(id, c -> c.text(from, title, text, over, System.currentTimeMillis()))));
   }
 
   void edit(String id, int item, String text) {
-    run(() -> change(id, c -> {
+    run(() -> edited(id, change(id, c -> {
       Chat.Item i = c.get(item);
       if (i != null) i.text = text;
-    }));
+    })));
+  }
+
+  private void edited(String id, boolean saved) {
+    if (!saved) problem(id, tr("Not saved"), tr("Your change couldn't be saved. Is the phone's storage full?"));
+  }
+
+  /** The microphone gives nothing, and that lasts: said aside from the window too. */
+  void deaf(Recording r) {
+    problem(r.id, tr("No sound from the microphone"), r.warning);
+  }
+
+  void hears(Recording r) {
+    cancel(r.id);
   }
 
   // ------------------------------------------------------------------ changing a kept chat
@@ -1574,6 +1768,15 @@ final class ChatHub {
     if (r != null && r.id.equals(id) && !r.over) {
       r.session.change(what);
       return true;
+    }
+    if (unsaved.containsKey(id)) {
+      saveAgain(id);
+      End end = unsaved.get(id);
+      if (end != null) { // It's in what will be saved.
+        end.r.session.change(what);
+        changed();
+        return true;
+      }
     }
     try {
       DictationService.update(
@@ -1645,7 +1848,7 @@ final class ChatHub {
           Recording r = now;
           if (r != null && r.id.equals(id) || DictationService.transcribing(id)) return;
           HistoryEntry e = DictationService.load(app, id);
-          if (e == null || e.json.optString("status").equals("pending")) return;
+          if (e == null || e.json.optString("status").equals("pending") || e.json.optString("status").equals("recording")) return;
           Chat chat = chat(e);
           boolean any = false;
           for (Chat.Item g : chat.items) {
@@ -1653,7 +1856,7 @@ final class ChatHub {
             any = true;
             File pcm = file(id, g.part);
             if (!pcm.exists()) continue;
-            String key = id + "/" + g.part + "/" + g.from;
+            String key = key(id, g);
             synchronized (filling) {
               if (!filling.add(key)) continue;
             }
@@ -1673,7 +1876,7 @@ final class ChatHub {
                       () -> {
                         change(id, c -> {
                           for (Chat.Item i : new ArrayList<>(c.items)) {
-                            if (i.who != Chat.Who.GAP || i.part != part || i.from != from) continue;
+                            if (i.who != Chat.Who.GAP || i.part != part || i.from != from || i.to != to) continue;
                             if (got == null) {
                               i.why = failed;
                               if (!i.request.isEmpty() && i.sent == Chat.Sent.SENDING) ChatSession.mark(c, i.request, Chat.Sent.SENDING, failed); // It waits for this.
@@ -1701,15 +1904,20 @@ final class ChatHub {
         });
   }
 
+  private static String key(String id, Chat.Item g) {
+    return id + "/" + g.part + "/" + g.from + "-" + g.to;
+  }
+
   boolean filling(String id, Chat.Item g) {
     synchronized (filling) {
-      return filling.contains(id + "/" + g.part + "/" + g.from);
+      return filling.contains(key(id, g));
     }
   }
 
   /** The recording's own file goes once everything in it is written down. */
   private void settleSound(String id) {
     HistoryEntry e = DictationService.load(app, id);
+    if (e == null && !gone(id) || e != null && (e.json.optString("status").equals("recording") || e.json.optString("status").equals("pending"))) return; // The sound is all there is of it.
     Chat c = e == null ? new Chat() : chat(e);
     Recording r = now;
     for (File f : files(app)) {
@@ -1752,6 +1960,11 @@ final class ChatHub {
             HistoryEntry e = DictationService.load(app, id);
             if (e == null) return;
             if (DictationService.recording(app, id).exists()) {
+              if (e.json.optString("status").equals("no speech")) // Its sound had no room among the kept ones.
+                DictationService.update(app, id, x -> {
+                  x.json.put("status", "pending").put("offset", 0);
+                  if (!model.isEmpty()) x.json.put("model", model);
+                });
               DictationService.write(app, id);
               return;
             }
@@ -1783,49 +1996,84 @@ final class ChatHub {
   void recover() {
     run(
         () -> {
-          for (File f : files(app)) {
-            String name = f.getName();
-            int dot = name.indexOf('.');
-            Recording r = now;
-            if (dot < 0 || r != null && r.pcm.equals(f)) continue;
-            String id = name.substring(0, dot);
-            HistoryEntry e = DictationService.load(app, id);
-            if (e == null) {
-              //noinspection ResultOfMethodCallIgnored
-              f.delete(); // Its chat was deleted.
-              continue;
-            }
-            if (!e.json.optString("status").equals("recording")) continue;
-            int part = Math.max(0, e.json.optInt("parts", 1) - 1);
-            long length = f.length() / LiveSpeech.BYTES_PER_MS;
-            keepSound(id, part, f);
-            change(
-                id,
-                x -> {
-                  x.json.put("status", "complete").put("interrupted", true).put("endedAt", f.lastModified()).put("duration", Math.max(x.duration(), length / 1000.0));
-                  NoteFlow.event(x.json, System.currentTimeMillis(), "the app was closed while it was recorded");
-                },
-                c -> {
-                  long heard = 0;
-                  for (Chat.Item i : c.items) {
-                    if (i.part == part) heard = Math.max(heard, i.to);
-                    i.open = false;
-                  }
-                  if (length - heard < 800) return;
-                  Chat.Item g = new Chat.Item();
-                  g.who = Chat.Who.GAP;
-                  g.at = f.lastModified();
-                  g.part = part;
-                  g.from = heard;
-                  g.to = length;
-                  c.add(g);
-                });
-            problem(id, tr("A recording ended by itself"), tr("Android closed the app around %1$s. What was said until then is kept.", Words.clockTime(f.lastModified())));
-          }
+          for (File f : files(app)) recoverFile(f);
+          keepSilent();
           writeOn();
           settleMessages();
           fillAll();
         });
+  }
+
+  /** Recordings without words whose sound had no room among the kept ones. */
+  private void keepSilent() {
+    for (String id : DictationService.unfinished(app)) {
+      HistoryEntry e = DictationService.load(app, id);
+      if (e == null || !e.json.optString("status").equals("no speech")) continue;
+      File sound = DictationService.recording(app, id);
+      try {
+        if (new AudioArchive(app).retain(e.recordingId(), sound)) java.nio.file.Files.deleteIfExists(sound.toPath());
+      } catch (IOException ex) {
+        log("chat: a sound isn't among the kept ones yet: " + ex.getMessage());
+      }
+    }
+  }
+
+  /** On the chats' thread. f: the sound of a recording that may never have come to its end. */
+  private void recoverFile(File f) {
+    java.util.regex.Matcher name = java.util.regex.Pattern.compile("(.+)\\.(\\d+)\\.pcm").matcher(f.getName());
+    if (!name.matches()) return;
+    String id = name.group(1);
+    Recording r = now;
+    if (r != null && r.id.equals(id) || unsaved.containsKey(id) || !f.exists()) return;
+    HistoryEntry e = DictationService.load(app, id);
+    if (e == null) {
+      if (gone(id))
+        //noinspection ResultOfMethodCallIgnored
+        f.delete(); // Its chat was deleted.
+      return;
+    }
+    int part = Math.max(0, e.json.optInt("parts", 1) - 1);
+    if (Integer.parseInt(name.group(2)) != part) return; // Of an earlier part: a stretch of it still waits.
+    String status = e.json.optString("status");
+    if (status.equals("pending") && part == 0 && !DictationService.transcribing(id) && !DictationService.recording(app, id).exists())
+      try {
+        toWriteDown(id, f); // The app was closed just before.
+      } catch (IOException ex) {
+        log("chat: the sound couldn't be moved: " + ex.getMessage());
+        if (told.add(id)) problem(id, tr("Not saved"), stillKept(tr("The sound can't be kept: %1$s", String.valueOf(ex.getMessage()))));
+        later(id);
+      }
+    if (!status.equals("recording")) return;
+    long length = f.length() / LiveSpeech.BYTES_PER_MS, closed = f.lastModified();
+    boolean saved =
+        change(
+            id,
+            x -> {
+              x.json.put("status", "complete").put("interrupted", true).put("endedAt", closed).put("duration", Math.max(x.duration(), length / 1000.0));
+              NoteFlow.event(x.json, System.currentTimeMillis(), "the app was closed while it was recorded");
+            },
+            c -> {
+              long heard = 0;
+              for (Chat.Item i : c.items) {
+                if (i.part == part) heard = Math.max(heard, i.to);
+                i.open = false;
+              }
+              if (length - heard < 400) return;
+              Chat.Item g = new Chat.Item();
+              g.who = Chat.Who.GAP;
+              g.at = closed;
+              g.part = part;
+              g.from = heard;
+              g.to = length;
+              c.add(g);
+            });
+    if (!saved) {
+      if (told.add(id)) problem(id, tr("Not saved"), stillKept(tr("What was recorded when the app was closed isn't saved yet.")));
+      later(id);
+      return;
+    }
+    keepSound(id, part, f); // Only now: a later part is put behind the others, and that once.
+    problem(id, tr("A recording ended by itself"), tr("Android closed the app around %1$s. What was said until then is kept.", Words.clockTime(closed)));
   }
 
   /** Recordings the app was closed in while their final text was being made: it goes on, or says that it waits for you. */
@@ -1850,7 +2098,18 @@ final class ChatHub {
       if (!e.json.has("chat")) continue;
       if (now == null || !now.id.equals(e.id())) translateRest(e.id());
       String status = e.json.optString("status");
-      if (status.equals("recording") && now == null) note(e.id(), x -> x.json.put("status", "complete")); // Its sound is gone.
+      if (status.equals("recording")) {
+        saveAgain(e.id());
+        continue;
+      }
+      // Written down, and the app was closed before its chat had it.
+      boolean job = false;
+      Chat of = chat(e);
+      for (Chat.Item i : of.items) job |= i.job;
+      if (status.equals("complete") && e.json.has("raw") && !e.text().isBlank() && (job || !of.anyWords()) || status.equals("no speech") && job) {
+        written(e.id(), null);
+        continue;
+      }
       if (e.json.has("chatAsk")) {
         if (!status.equals("pending") && !status.equals("needs attention")) ask(e.id());
         continue;
@@ -1881,6 +2140,8 @@ final class ChatHub {
     DictationService.recording(app, id).delete();
     new Attachments(app).deleteNote(id);
     for (File f : files(app)) if (f.getName().startsWith(id + ".")) java.nio.file.Files.deleteIfExists(f.toPath());
+    unsaved.remove(id);
+    unwritten.remove(id);
     cancel(id);
     Problems.clear(app, id);
     if (shown.equals(id)) shown = "";
@@ -1891,6 +2152,7 @@ final class ChatHub {
     for (File f : files(c))
       //noinspection ResultOfMethodCallIgnored
       f.delete();
+    get(c).unsaved.clear();
     get(c).shown = "";
   }
 

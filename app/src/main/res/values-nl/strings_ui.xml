@@ -951,4 +951,10 @@
     <string name="t_fe626dae" formatted="false">de ene sleutel die voor alles genoeg is</string>
     <string name="t_fec26ec0" formatted="false">Het bewaarde geluid is verwijderd</string>
     <string name="t_ffaa5e79" formatted="false">Verbonden met %1$s</string>
+    <string name="t_dce2bc81" formatted="false">Wat werd opgenomen toen de app werd gesloten, is nog niet opgeslagen.</string>
+    <string name="t_84b45a6b" formatted="false">Er wordt nu niets opgenomen: %1$s Het gaat vanzelf verder zodra er weer geluid is.</string>
+    <string name="t_e74d1bb4" formatted="false">Nog niet opgeslagen. Het geluid blijft bewaard, het opslaan wordt opnieuw geprobeerd. (%1$s)</string>
+    <string name="t_202cf888" formatted="false">Het laatste deel is nog niet opgeslagen. Is de opslag vol?</string>
+    <string name="t_56affa0b" formatted="false">Je wijziging kon niet worden opgeslagen. Is de opslag van de telefoon vol?</string>
+    <string name="t_6a91305a" formatted="false">Geen geluid van de microfoon</string>
 </resources>
