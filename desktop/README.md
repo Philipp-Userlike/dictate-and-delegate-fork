@@ -38,8 +38,8 @@ with the arrow. Close it with ✕ while you talk and the recording ends, is kept
 **Then, with one click:**
 
 - **Insert** puts the text where your cursor is. What was on the clipboard is put back.
-- **A robot** gives what you said to an assistant. The built-in one makes the text you need: tidied up,
-  an email, a summary. Your own one answers, and can send text to insert. You can click it while you still talk.
+- **A robot** gives what you said to an assistant. The built-in one works out what your text is for and
+  improves it towards that: a message, an email, a summary. Your own one answers, and can send text to insert. You can click it while you still talk.
 - **Go on** continues the same recording.
 
 **Everything is one recording,** with these switched on in it, before or while you talk:

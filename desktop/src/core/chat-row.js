@@ -55,7 +55,7 @@ function live(s, host, looks) {
   }
   if (!host.over) attach(out, host);
   out.push({ k: 'space' });
-  if (!chosen) robots(out, looks, 'choose', !host.over);
+  if (!chosen) robots(out, looks, 'choose', !host.over, host.over);
   else {
     const { color } = looks.robot(v.assistant), who = looks.name(v.assistant);
     robot(out, looks, v.assistant, { act: 'choose', arg: NOBODY, on: true, title: tr('%1$s is in the chat. Click to let go', who) });
@@ -81,20 +81,21 @@ function stopped(s, host, looks) {
   if (!host.over) attach(out, host);
   out.push({ k: 'space' });
   if (any) {
-    if (who === NOBODY) robots(out, looks, 'give', true);
+    if (who === NOBODY) robots(out, looks, 'give', true, host.over);
     else robot(out, looks, who, { act: 'letGo', on: true, title: tr('%1$s is in the chat. Click to choose another', looks.name(who)) });
   }
   if (who !== NOBODY || !any || !host.over) out.push({ k: 'round', act: 'more', icon: 'mic', word: tr('Say more'), title: tr('Say more'), color: who === NOBODY ? '' : looks.robot(who).color, tint: who !== NOBODY });
   return windowButtons(out, host);
 }
 
-function robots(out, looks, act, words) {
-  for (const a of looks.offered()) robot(out, looks, a, { act, arg: a, words, title: tr('Hand it to %1$s', looks.name(a)) });
+/** Each by its name, the app's own too: it is an assistant like the others, not one thing it does. over: little room. */
+function robots(out, looks, act, words, over) {
+  for (const a of looks.offered()) robot(out, looks, a, { act, arg: a, word: !words ? '' : a === BUILT_IN && over ? tr('Built-in') : looks.name(a), title: tr('Hand it to %1$s', looks.name(a)) });
 }
 
-function robot(out, looks, a, { act, arg, on = false, words = false, title }) {
+function robot(out, looks, a, { act, arg, on = false, word = '', title }) {
   const { image, color } = looks.robot(a);
-  out.push({ k: 'robot', act, arg, image, color, on, text: words ? (a === BUILT_IN && act === 'give' ? tr('Clean up') : looks.name(a)) : '', title });
+  out.push({ k: 'robot', act, arg, image, color, on, text: word, title });
 }
 
 function attach(out, host) {

@@ -256,7 +256,7 @@
     <string name="t_42d9ce09" formatted="false">Olvidar</string>
     <string name="t_4300bc70" formatted="false">Intentado %1$d veces en %2$d s (%3$s), siempre ocupado. Última respuesta: %4$s</string>
     <string name="t_431bd872" formatted="false">Falta la dirección: abre el enlace que te enviaron.</string>
-    <string name="t_43273a17" formatted="false">Hace de lo que dijiste el texto que necesitas: ordenado, un correo, una respuesta, un resumen. Di lo que quieres mientras hablas, o di más después.</string>
+    <string name="t_431be9d6" formatted="false">Reconoce para qué es tu texto y lo mejora con ese fin: un mensaje, un correo, una lista. O di lo que quieres, mientras hablas o después: una respuesta, un resumen, una explicación.</string>
     <string name="t_446b3ccc" formatted="false">%1$d h %2$d min</string>
     <string name="t_449d8bae" formatted="false">Eliminar %1$s</string>
     <string name="t_44a50df7" formatted="false">a partir de la grabación, por ejemplo tras perder la conexión</string>
@@ -552,7 +552,6 @@
     <string name="t_92dca809" formatted="false">Sesión cerrada</string>
     <string name="t_9396e48b" formatted="false">Pegar el enlace</string>
     <string name="t_939996ca" formatted="false">Grabación en segundo plano</string>
-    <string name="t_93b4c6bd" formatted="false">Pasar a limpio</string>
     <string name="t_93c3dae0" formatted="false">En otras apps</string>
     <string name="t_93e8b41b" formatted="false">No enviar más solo</string>
     <string name="t_940a1733" formatted="false">Mantén pulsado subir volumen, o toca el botón de la parte superior de la pantalla</string>
@@ -962,4 +961,5 @@
     <string name="t_202cf888" formatted="false">La última parte aún no está guardada. ¿Memoria llena?</string>
     <string name="t_56affa0b" formatted="false">No se pudo guardar tu cambio. ¿Está lleno el almacenamiento del teléfono?</string>
     <string name="t_6a91305a" formatted="false">El micrófono no da sonido</string>
+    <string name="t_090e5f62" formatted="false">Integrado</string>
 </resources>

@@ -506,7 +506,7 @@ final class HomePages {
 
   /** The app's own assistant: how it looks, and what it knows and uses. */
   void builtIn(LinearLayout c) {
-    a.heading(tr("Assistants"), tr("Built-in assistant"), tr("Makes the text you need from what you said: tidied up, an email, a reply, a summary, an answer. Say what you want while you talk, or say more afterwards."));
+    a.heading(tr("Assistants"), tr("Built-in assistant"), tr("Works out what your text is for and improves it towards that: a message, an email, a list. Or say what you want, while you talk or afterwards: a reply, a summary, an answer."));
     robot(c, Chat.BUILT_IN);
     LinearLayout rows = ui.add(c, ui.card(Ui.BG, Ui.LINE), 22);
     rows.setPadding(0, 0, 0, 0);

@@ -290,7 +290,7 @@ final class ChatRow extends LinearLayout {
     LinearLayout l = ui.horizontal();
     l.setBackground(back);
     l.addView(v, new LayoutParams(ui.dp(34), ui.dp(34)));
-    TextView t = ui.text(a == Chat.BUILT_IN ? tr("Clean up") : hub.name(a), 13, look.over(color));
+    TextView t = ui.text(a == Chat.BUILT_IN ? tr("Built-in") : hub.name(a), 13, look.over(color));
     t.setTypeface(Ui.BOLD);
     t.setSingleLine(true);
     t.setPadding(0, 0, ui.dp(11), 0);

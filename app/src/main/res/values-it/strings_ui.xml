@@ -256,7 +256,7 @@
     <string name="t_42d9ce09" formatted="false">Dimentica</string>
     <string name="t_4300bc70" formatted="false">Provato %1$d volte in %2$d s (%3$s), sempre occupato. Ultima risposta: %4$s</string>
     <string name="t_431bd872" formatted="false">Indirizzo mancante: apri il link ricevuto.</string>
-    <string name="t_43273a17" formatted="false">Ricava da quello che hai detto il testo che ti serve: riordinato, un\'email, una risposta, un riassunto. Di\' cosa vuoi mentre parli, o aggiungi altro dopo.</string>
+    <string name="t_431be9d6" formatted="false">Capisce a cosa serve il tuo testo e lo migliora per quello scopo: un messaggio, un’email, un elenco. Oppure di’ cosa vuoi, mentre parli o dopo: una risposta, un riassunto, una spiegazione.</string>
     <string name="t_446b3ccc" formatted="false">%1$d h %2$d min</string>
     <string name="t_449d8bae" formatted="false">Rimuovi %1$s</string>
     <string name="t_44a50df7" formatted="false">dalla registrazione, per esempio dopo una connessione persa</string>
@@ -552,7 +552,6 @@
     <string name="t_92dca809" formatted="false">Disconnesso</string>
     <string name="t_9396e48b" formatted="false">Incolla il link</string>
     <string name="t_939996ca" formatted="false">Registrazione in background</string>
-    <string name="t_93b4c6bd" formatted="false">Sistema il testo</string>
     <string name="t_93c3dae0" formatted="false">Nelle altre app</string>
     <string name="t_93e8b41b" formatted="false">Non inviare più da solo</string>
     <string name="t_940a1733" formatted="false">Tieni premuto volume su, o tocca il riquadro in cima allo schermo</string>
@@ -962,4 +961,5 @@
     <string name="t_202cf888" formatted="false">L’ultima parte non è ancora salvata. Memoria piena?</string>
     <string name="t_56affa0b" formatted="false">Non è stato possibile salvare la modifica. La memoria del telefono è piena?</string>
     <string name="t_6a91305a" formatted="false">Nessun suono dal microfono</string>
+    <string name="t_090e5f62" formatted="false">Integrato</string>
 </resources>

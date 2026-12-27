@@ -176,7 +176,7 @@ test('aStretchKeepsItsTextWhoeverGetsItFirst', () => {
   assert.equal(c.mine(english), 'Middle.');
   gap.who = 'GAP';
   gap.text = '';
-  words.handedTo = BUILT_IN; // Then Clean up.
+  words.handedTo = BUILT_IN; // Then the built-in assistant.
   words.request = 'b';
   assert.equal(c.mine(english), 'Start.');
   assert.equal(c.sheet(english).items.length, 2, 'The hole is shown');

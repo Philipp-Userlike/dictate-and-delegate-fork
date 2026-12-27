@@ -255,7 +255,7 @@
     <string name="t_42d9ce09" formatted="false">Vergeten</string>
     <string name="t_4300bc70" formatted="false">%1$d keer geprobeerd in %2$d s (%3$s), steeds overbelast. Laatste antwoord: %4$s</string>
     <string name="t_431bd872" formatted="false">Het adres ontbreekt: open de link die je hebt ontvangen.</string>
-    <string name="t_43273a17" formatted="false">Maakt van wat je zei de tekst die je nodig hebt: opgeruimd, een e-mail, een antwoord, een samenvatting. Zeg wat je wilt terwijl je praat, of zeg daarna meer.</string>
+    <string name="t_431be9d6" formatted="false">Begrijpt waar je tekst voor is en verbetert hem daarvoor: een bericht, een e-mail, een lijst. Of zeg wat je wilt, terwijl je praat of daarna: een antwoord, een samenvatting, een uitleg.</string>
     <string name="t_446b3ccc" formatted="false">%1$d u %2$d min</string>
     <string name="t_449d8bae" formatted="false">%1$s verwijderen</string>
     <string name="t_44a50df7" formatted="false">uit de opname, bijvoorbeeld na een verbroken verbinding</string>
@@ -549,7 +549,6 @@
     <string name="t_92dca809" formatted="false">Uitgelogd</string>
     <string name="t_9396e48b" formatted="false">Link plakken</string>
     <string name="t_939996ca" formatted="false">Opname op de achtergrond</string>
-    <string name="t_93b4c6bd" formatted="false">Netjes maken</string>
     <string name="t_93c3dae0" formatted="false">In andere apps</string>
     <string name="t_93e8b41b" formatted="false">Niet meer vanzelf versturen</string>
     <string name="t_940a1733" formatted="false">Houd volume omhoog ingedrukt, of tik op de tegel boven aan het scherm</string>
@@ -957,4 +956,5 @@
     <string name="t_202cf888" formatted="false">Het laatste deel is nog niet opgeslagen. Is de opslag vol?</string>
     <string name="t_56affa0b" formatted="false">Je wijziging kon niet worden opgeslagen. Is de opslag van de telefoon vol?</string>
     <string name="t_6a91305a" formatted="false">Geen geluid van de microfoon</string>
+    <string name="t_090e5f62" formatted="false">Ingebouwd</string>
 </resources>

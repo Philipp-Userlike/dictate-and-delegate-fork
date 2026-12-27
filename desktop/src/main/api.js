@@ -865,13 +865,13 @@ function createMethods(ctx, shell) {
       const inCloud = openrouter.inCloud();
       prefs.set(inCloud ? textModel.CLOUD_MODEL : textModel.PREF_MODEL, i);
       prefs.set(inCloud ? textModel.CLOUD_NAME : textModel.PREF_NAME, String(name || i).substring(0, 200));
-      return tr('Refine now uses %1$s', String(name || i));
+      return tr('The built-in assistant now uses %1$s', String(name || i));
     },
     setClaudeModel(id) {
       const c = anthropic.claude(id);
       if (!c) throw new Error('no model');
       prefs.set(textModel.PREF_CLAUDE, c.id);
-      return tr('Refine now uses %1$s', c.name);
+      return tr('The built-in assistant now uses %1$s', c.name);
     },
 
     // ---------------------------------------------------------------- data

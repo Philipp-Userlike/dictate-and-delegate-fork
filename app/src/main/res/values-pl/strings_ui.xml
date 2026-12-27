@@ -257,7 +257,7 @@
     <string name="t_42d9ce09" formatted="false">Zapomnij</string>
     <string name="t_4300bc70" formatted="false">Próby: %1$d w ciągu %2$d s (%3$s), zawsze zajęty. Ostatnia odpowiedź: %4$s</string>
     <string name="t_431bd872" formatted="false">Brak adresu: otwórz otrzymany link.</string>
-    <string name="t_43273a17" formatted="false">Robi z tego, co mówisz, potrzebny tekst: uporządkowany, e-mail, odpowiedź, podsumowanie. Powiedz, czego chcesz, podczas mówienia albo dopowiedz potem.</string>
+    <string name="t_431be9d6" formatted="false">Rozpoznaje, do czego służy twój tekst, i ulepsza go pod tym kątem: wiadomość, e-mail, lista. Albo powiedz, czego chcesz, w trakcie mówienia lub potem: odpowiedź, podsumowanie, wyjaśnienie.</string>
     <string name="t_446b3ccc" formatted="false">%1$d godz. %2$d min</string>
     <string name="t_449d8bae" formatted="false">Usuń %1$s</string>
     <string name="t_44a50df7" formatted="false">z nagrania, na przykład po utracie połączenia</string>
@@ -555,7 +555,6 @@
     <string name="t_92dca809" formatted="false">Wylogowano</string>
     <string name="t_9396e48b" formatted="false">Wklej link</string>
     <string name="t_939996ca" formatted="false">Nagrywanie w tle</string>
-    <string name="t_93b4c6bd" formatted="false">Popraw</string>
     <string name="t_93c3dae0" formatted="false">W innych aplikacjach</string>
     <string name="t_93e8b41b" formatted="false">Nie wysyłaj już samo</string>
     <string name="t_940a1733" formatted="false">Przytrzymaj przycisk pogłaśniania lub dotknij kafelka u góry ekranu</string>
@@ -967,4 +966,5 @@
     <string name="t_202cf888" formatted="false">Ostatnia część nie jest jeszcze zapisana. Czy pamięć jest pełna?</string>
     <string name="t_56affa0b" formatted="false">Nie udało się zapisać zmiany. Czy pamięć telefonu jest pełna?</string>
     <string name="t_6a91305a" formatted="false">Brak dźwięku z mikrofonu</string>
+    <string name="t_090e5f62" formatted="false">Wbudowany</string>
 </resources>

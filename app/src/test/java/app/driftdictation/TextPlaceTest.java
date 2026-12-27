@@ -206,7 +206,7 @@ public class TextPlaceTest {
     assertEquals("Middle.", c.mine(Chat::english));
     gap.who = Chat.Who.GAP;
     gap.text = "";
-    words.handedTo = Chat.BUILT_IN; // Then Clean up.
+    words.handedTo = Chat.BUILT_IN; // Then the built-in assistant.
     words.request = "b";
     assertEquals("Start.", c.mine(Chat::english));
     assertEquals("The hole is shown", 2, c.sheet(Chat::english).items.size());

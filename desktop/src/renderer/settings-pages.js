@@ -65,7 +65,7 @@ function robotPicker(a) {
 
 function pageBuiltIn(root) {
   const a = S.assistants.find((x) => x.a === -1), L = S.labels;
-  heading(root, 'Built-in assistant', 'Makes the text you need from what you said: tidied up, an email, a reply, a summary, an answer. Say what you want while you talk, or say more afterwards.');
+  heading(root, 'Built-in assistant', 'Works out what your text is for and improves it towards that: a message, an email, a list. Or say what you want, while you talk or afterwards: a reply, a summary, an answer.');
   if (!a.ready) add(root, card('warncard gap-12', p(a.line, 'warn')));
   add(root, [robotPicker(a), card('list gap-24',
     row({ title: 'Model', sub: L.refineModel, onclick: () => open('refineModel') }),

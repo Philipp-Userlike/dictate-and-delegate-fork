@@ -37,7 +37,7 @@ The window has one row of buttons, and below it what was said last. Its size nev
 | **Robots** | Your assistants. Tap one and it joins the chat. |
 | **✕** | Ends the recording. It stays in the history and goes to nobody. |
 
-**After Stop** the text you saw while talking is the text, and the window offers **Insert** and **Copy**. Tap **Clean up**, or one of your own assistants, to hand it over. If it was said to an assistant, the window shows the chat.
+**After Stop** the text you saw while talking is the text, and the window offers **Insert** and **Copy**. Tap **Built-in**, or one of your own assistants, to hand it over. If it was said to an assistant, the window shows the chat.
 
 Only you end a recording. If the app or the phone goes down, what was recorded is written down at the next start.
 
@@ -45,7 +45,7 @@ Only you end a recording. If the app or the phone goes down, what was recorded i
 
 At most three: one is built in, two can be connected. You choose one by tapping its robot; nothing ever goes to one because of what you said. Without one, a recording stays on the phone (apart from being written down).
 
-**The built-in assistant** makes the text you need out of what you said: tidied up, an email, a reply, a summary, a translation, an answer. Say what you want while you talk, or afterwards with the small microphone. Assistants → Built-in assistant has your standing instructions, your templates and the model it uses. A **template** is a text you write again and again: name it while you talk, and it is filled in.
+**The built-in assistant** works out what your text is for and improves it towards that: a message, an email, a reply, a summary, a translation, an answer. Say what you want while you talk, or afterwards with the small microphone. Assistants → Built-in assistant has your standing instructions, your templates and the model it uses. A **template** is a text you write again and again: name it while you talk, and it is filled in.
 
 **A connected assistant** is an agent of your own, on your computer or a server. The app knows it by one link, an address and a key: Assistants → **Connect an assistant** → paste the link, or open or scan it on the phone. The app tries it at once and says in plain words what works or doesn't. Each device needs a link of its own. [dd-link](https://github.com/Philipp258/dd-link) is a service that makes such links.
 

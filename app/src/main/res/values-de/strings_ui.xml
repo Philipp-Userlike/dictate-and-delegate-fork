@@ -255,7 +255,7 @@
     <string name="t_42d9ce09" formatted="false">Vergessen</string>
     <string name="t_4300bc70" formatted="false">%1$d Versuche in %2$d s (%3$s), alle ausgelastet. Letzte Antwort: %4$s</string>
     <string name="t_431bd872" formatted="false">Die Adresse fehlt: Öffne den Link, den du erhalten hast.</string>
-    <string name="t_43273a17" formatted="false">Macht aus dem Gesagten den Text, den du brauchst: aufgeräumt, eine E-Mail, eine Antwort, eine Zusammenfassung. Sag beim Sprechen, was du möchtest, oder sag danach mehr.</string>
+    <string name="t_431be9d6" formatted="false">Erkennt, wofür dein Text ist, und verbessert ihn dafür: eine Nachricht, eine E-Mail, eine Liste. Oder sag beim Sprechen oder danach, was du möchtest: eine Antwort auf etwas, eine Zusammenfassung, eine Auskunft.</string>
     <string name="t_446b3ccc" formatted="false">%1$d h %2$d min</string>
     <string name="t_449d8bae" formatted="false">%1$s entfernen</string>
     <string name="t_44a50df7" formatted="false">aus der Aufnahme, zum Beispiel nach einem Verbindungsabbruch</string>
@@ -549,7 +549,6 @@
     <string name="t_92dca809" formatted="false">Abgemeldet</string>
     <string name="t_9396e48b" formatted="false">Link einfügen</string>
     <string name="t_939996ca" formatted="false">Aufnahme im Hintergrund</string>
-    <string name="t_93b4c6bd" formatted="false">Aufräumen</string>
     <string name="t_93c3dae0" formatted="false">In anderen Apps</string>
     <string name="t_93e8b41b" formatted="false">Nicht mehr von selbst senden</string>
     <string name="t_940a1733" formatted="false">Lauter-Taste halten oder die Kachel oben am Bildschirm antippen</string>
@@ -957,4 +956,5 @@
     <string name="t_202cf888" formatted="false">Der letzte Teil ist noch nicht gespeichert. Ist der Speicher voll?</string>
     <string name="t_56affa0b" formatted="false">Deine Änderung konnte nicht gespeichert werden. Ist der Speicher des Handys voll?</string>
     <string name="t_6a91305a" formatted="false">Kein Ton vom Mikrofon</string>
+    <string name="t_090e5f62" formatted="false">Eingebaut</string>
 </resources>

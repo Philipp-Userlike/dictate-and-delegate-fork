@@ -256,7 +256,7 @@
     <string name="t_42d9ce09" formatted="false">L\'oublier</string>
     <string name="t_4300bc70" formatted="false">Essayé %1$d fois en %2$d s (%3$s), toujours saturé. Dernière réponse : %4$s</string>
     <string name="t_431bd872" formatted="false">L\'adresse manque : ouvre le lien qu\'on t\'a envoyé.</string>
-    <string name="t_43273a17" formatted="false">Fait de tes paroles le texte dont tu as besoin : mis au propre, un e-mail, une réponse, un résumé. Dis ce que tu veux en parlant, ou complète ensuite.</string>
+    <string name="t_431be9d6" formatted="false">Comprend à quoi sert ton texte et l’améliore dans ce but : un message, un e-mail, une liste. Ou dis ce que tu veux, en parlant ou après : une réponse, un résumé, une explication.</string>
     <string name="t_446b3ccc" formatted="false">%1$d h %2$d min</string>
     <string name="t_449d8bae" formatted="false">Supprimer %1$s</string>
     <string name="t_44a50df7" formatted="false">à partir de l’enregistrement, par exemple après une coupure</string>
@@ -552,7 +552,6 @@
     <string name="t_92dca809" formatted="false">Déconnecté</string>
     <string name="t_9396e48b" formatted="false">Coller le lien</string>
     <string name="t_939996ca" formatted="false">Enregistrement en arrière-plan</string>
-    <string name="t_93b4c6bd" formatted="false">Mettre au propre</string>
     <string name="t_93c3dae0" formatted="false">Dans les autres applis</string>
     <string name="t_93e8b41b" formatted="false">Ne plus envoyer tout seul</string>
     <string name="t_940a1733" formatted="false">Maintiens volume haut, ou touche la tuile en haut de l’écran</string>
@@ -962,4 +961,5 @@
     <string name="t_202cf888" formatted="false">La dernière partie n’est pas encore sauvegardée. Mémoire pleine ?</string>
     <string name="t_56affa0b" formatted="false">Votre modification n’a pas pu être sauvegardée. La mémoire du téléphone est-elle pleine ?</string>
     <string name="t_6a91305a" formatted="false">Aucun son du microphone</string>
+    <string name="t_090e5f62" formatted="false">Intégré</string>
 </resources>
