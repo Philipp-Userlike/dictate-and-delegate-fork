@@ -87,7 +87,7 @@ final class Jev {
    * The hands-free question: where the speaker is at a pause, one choice with its reason. The send
    * word is judged from its context, not by rules on its spelling or punctuation, which change with
    * the speech model. The examples are made up, so a test set from real calls
-   * (macos/scripts/qa/turn-eval.js) measures how this generalizes.
+   * (desktop/scripts/qa/turn-eval.js) measures how this generalizes.
    */
   static final String TURN =
       "The speaker talks to their AI assistant on a hands-free phone call. This is everything"

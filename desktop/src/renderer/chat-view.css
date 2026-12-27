@@ -1,0 +1,130 @@
+/* A chat: the row of buttons, the light sheet, the bubbles. :root's colours are the app's (app.css);
+   body.over is the small window, always dark (Android's ChatLook). */
+.hidden { display: none !important; }
+.pic { display: inline-flex; flex: none; }
+
+body.over {
+  --ink: #e9e6df; --muted: #9aa0aa; --dim: #6d7480; --line: #454c58; --soft: #20242b; --bg: #1b1f26;
+  --me: #3a3222; --other: #262b33; --bad: #ffa08f; --card: #171a1f; --back: #1b1f26;
+}
+:root {
+  --rec: #ff5d55; --you: #f2c14e; --tr: #4fd1b5; --on: #0e1013;
+  --me: #fcf0cf; --other: #eef2f0; --bad: #a8321f; --back: #ffffff; --dim: #8b9591;
+  --paper: #fbf8f0; --paper-line: #e2dac6; --paper-ink: #1c1b18; --paper-muted: #5d594e; --paper-dim: #99958a; --paper-bad: #a8321f; --paper-soft: #efe8d8;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --me: #3a3222; --other: #2a302e; --bad: #ffa08f; --back: #1f2221; --dim: #77827d;
+    --paper: #ece7da; --paper-line: #d8d0bd; --paper-soft: #ddd5c2; }
+}
+body.over { --paper: #f3efe4; --paper-line: #d8d0bd; --paper-soft: #e7e0cf; }
+
+/* ---- the row */
+.cv-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cv-row button { font: inherit; color: var(--c, var(--ink)); border: 0; cursor: default; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border-radius: 17px; background: var(--soft); padding: 0; min-width: 34px; flex: none; transition: filter .12s, background .12s; }
+.cv-row button:hover { filter: brightness(1.12); }
+.cv-row button:active { filter: brightness(.9); }
+.cv-row button:focus-visible, .cv-picker button:focus-visible, .cv-tab:focus-visible, .cv-tool:focus-visible, .cv-arrow:focus-visible, .cv-chip:focus-visible, .cv-tools button:focus-visible, .cv-mark:focus-visible { outline: 2px solid var(--teal, #4fd1b5); outline-offset: 2px; }
+.cv-row button.filled { background: var(--fill); color: var(--on); }
+.cv-row .cv-pill { padding: 0 13px 0 10px; font-weight: 600; font-size: 13px; }
+.cv-row .cv-robot { color: var(--c); background: color-mix(in srgb, var(--c) 22%, transparent); padding: 0 6px; }
+.cv-row .cv-robot:has(.word) { padding: 0 13px 0 8px; }
+.cv-row .cv-robot.on { background: var(--c); color: var(--on); }
+.cv-row .tint { background: color-mix(in srgb, var(--c) 20%, transparent); }
+.cv-row .quiet { background: transparent; color: var(--muted); min-width: 28px; }
+.cv-row .quiet:hover { color: var(--ink); background: var(--soft); }
+.cv-row .dim { opacity: .5; }
+.cv-row .word { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.cv-row .cv-round:has(.word) { padding: 0 14px 0 11px; }
+.cv-sources { padding: 0 10px !important; gap: 7px !important; }
+.cv-sources .pic:last-child { color: var(--dim); }
+.cv-sources.on .pic:last-child { color: var(--tr); }
+.cv-sources.wait .pic:last-child { animation: cv-pulse 1s infinite alternate; }
+.cv-space { flex: 1; min-width: 2px; }
+.cv-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rec); flex: none; margin: 0 1px 0 4px; animation: cv-pulse 1s infinite alternate; }
+.cv-timer { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 14px; color: var(--ink); min-width: 36px; }
+.cv-words { font-size: 13px; color: var(--muted); padding-left: 6px; }
+@keyframes cv-pulse { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .cv-dot, .cv-sources.wait .pic, .cv-dots i { animation: none !important; } }
+@media (prefers-color-scheme: light) {
+  /* On white a pale colour doesn't read: as a line it is darker. */
+  body:not(.over) .cv-row .cv-robot:not(.on), body:not(.over) .cv-row .tint { color: color-mix(in srgb, var(--c) 58%, #000); }
+}
+
+/* ---- what can be chosen */
+.cv-picker { padding: 8px 6px 4px; overflow: auto; }
+.cv-picker-title { font-size: 12.5px; color: var(--muted); margin: 0 4px 7px; }
+.cv-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.cv-choice { font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 15px; padding: 5px 12px; cursor: default; max-width: 260px; }
+.cv-choice span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-choice:hover { background: var(--soft); }
+.cv-choice.on { border-color: var(--you); }
+
+/* ---- the tabs */
+.cv-tabs { display: flex; gap: 4px; padding: 0 4px; }
+.cv-tab { font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 5px 12px; cursor: default; display: inline-flex; align-items: center; gap: 6px; }
+.cv-tab:hover { color: var(--ink); }
+.cv-tab.on { color: var(--ink); border-color: currentColor; }
+.cv-tab.text.on { border-color: var(--you); }
+.cv-new { width: 8px; height: 8px; border-radius: 50%; background: var(--you); display: inline-block; flex: none; }
+
+/* ---- text and chat */
+.cv-sheet { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.cv-sheet.paper { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--paper-line); border-radius: 12px; }
+.cv-sheet.covered { display: none; }
+.cv-head { display: flex; align-items: center; gap: 4px; padding: 5px 8px 0 14px; font-size: 12px; color: var(--paper-muted); min-height: 24px; flex: none; }
+.cv-what { font-weight: 600; color: #8a6410; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-gap { flex: 1; }
+.cv-arrow { font: inherit; font-size: 17px; line-height: 1; border: 0; background: transparent; color: var(--paper-ink); width: 24px; height: 22px; border-radius: 6px; cursor: default; }
+.cv-arrow:disabled { opacity: .25; }
+.cv-arrow:not(:disabled):hover, .cv-tool:hover { background: var(--paper-soft); }
+.cv-tool { font: inherit; font-size: 12.5px; font-weight: 600; color: var(--paper-ink); border: 0; background: transparent; border-radius: 8px; padding: 5px 9px; display: inline-flex; gap: 5px; align-items: center; cursor: default; }
+.cv-body { flex: 1; min-height: 0; overflow-y: auto; outline: none; scrollbar-width: thin; }
+.cv-page { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: 8px 14px 12px; }
+.cv-pale { opacity: .5; }
+.cv-hint { color: var(--muted); white-space: pre-line; padding: 8px 14px 12px; }
+.paper .cv-hint { color: var(--paper-muted); }
+.cv-gapline { font-size: 12.5px; color: var(--muted); padding: 5px 14px; }
+.paper .cv-gapline { color: var(--paper-muted); }
+.cv-again { font: inherit; font-weight: 600; text-decoration: underline; border: 0; background: transparent; color: var(--bad); padding: 0; cursor: default; }
+.paper .cv-again { color: var(--paper-bad); }
+
+.cv-line { display: flex; gap: 7px; padding: 5px 4px; align-items: flex-start; }
+.cv-line.follows { padding-top: 0; }
+.cv-line.me { justify-content: flex-end; }
+.cv-col { min-width: 0; max-width: 82%; display: flex; flex-direction: column; }
+.me .cv-col { align-items: flex-end; }
+.me .cv-tools { order: -1; }
+.cv-face { width: 28px; height: 28px; border-radius: 9px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--c); background: color-mix(in srgb, var(--c) 24%, transparent); }
+.cv-face:empty { background: none; }
+.cv-bubble { background: var(--other); border-radius: 14px; padding: 8px 13px; overflow-wrap: anywhere; user-select: text; }
+.me .cv-bubble { background: var(--me); }
+.robot .cv-bubble { background: color-mix(in srgb, var(--c) 20%, var(--back)); }
+.cv-said { white-space: pre-wrap; }
+.robot .cv-said { white-space: normal; }
+.cv-name { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.cv-tr { margin-top: 5px; padding-top: 5px; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); white-space: pre-wrap; color: color-mix(in srgb, var(--tr) 70%, var(--ink)); }
+.cv-mark { font: inherit; font-size: 12px; color: var(--muted); padding: 3px 4px 0; border: 0; background: transparent; text-align: inherit; }
+.cv-mark .pic { vertical-align: -2px; }
+.cv-mark.bad { color: var(--bad); cursor: default; }
+.cv-mark.bad:hover { text-decoration: underline; }
+.cv-chip { font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); border-radius: 14px; padding: 6px 12px; display: inline-flex; gap: 5px; align-items: center; cursor: default; }
+.cv-chip:hover { background: color-mix(in srgb, var(--c) 14%, transparent); }
+.cv-tools { display: flex; gap: 2px; opacity: 0; transition: opacity .1s; flex: none; padding-top: 3px; }
+.cv-line:hover .cv-tools, .cv-tools:focus-within { opacity: 1; }
+.cv-tools button { border: 0; background: transparent; color: var(--muted); width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; cursor: default; }
+.cv-tools button:hover { background: var(--soft); color: var(--ink); }
+.cv-dots { display: inline-flex; gap: 5px; padding: 6px 2px; }
+.cv-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); animation: cv-pulse .6s infinite alternate; }
+.cv-dots i:nth-child(2) { animation-delay: .2s; } .cv-dots i:nth-child(3) { animation-delay: .4s; }
+
+.md-gap { margin-top: .6em; }
+.md-heading { font-weight: 700; margin-top: .35em; }
+.md-item { position: relative; }
+.md-mark { display: inline-block; min-width: 16px; margin-left: -16px; color: var(--muted); }
+.md-quote { border-left: 3px solid var(--line); padding-left: 9px; color: var(--muted); }
+.md-code { margin: 0; font: 12.5px ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 0 8px; }
+code { font: .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: color-mix(in srgb, var(--ink) 9%, transparent); border-radius: 4px; padding: 0 4px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
+.cv-line a { color: inherit; }
+/* A name at the start of a line: "your assistant" is one until it has its own. */
+.cv-name::first-letter, .cv-hint::first-letter, .cv-head > :first-child::first-letter { text-transform: uppercase; }

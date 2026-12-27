@@ -1,6 +1,6 @@
 # Using Dictate & Delegate
 
-This guide is for the Android app, from version 5.0. The Mac app has its own page: [macos/README.md](../macos/README.md). It still works the way the Android app did before 5.0.
+This guide is for the Android app, from version 5.0. The app for Mac, Windows and Linux works the same way and has its own page: [desktop/README.md](../desktop/README.md).
 
 ## The idea
 
@@ -108,7 +108,7 @@ Everything Dictate & Delegate keeps is on the phone, in its private storage, whi
 
 **With a cloud:** what you record and give to the built-in assistant goes through the server you were invited to, and from there to the same providers. The server keeps no speech and no text, only your name, your devices, and how many credits were used when and for what. Recordings stay on the phone.
 
-**Settings on another device:** **Save settings to a file** writes all settings, with your templates and words, to one file; **Load settings from a file** reads it on another phone or on the Mac, and the other way round. The settings there are replaced, templates and words are added. The file has no keys, assistants' links or recordings: enter those there.
+**Settings on another device:** **Save settings to a file** writes all settings, with your templates and words, to one file; **Load settings from a file** reads it on another phone or on a computer, and the other way round. The settings there are replaced, templates and words are added. The file has no keys, assistants' links or recordings: enter those there.
 
 **Telling your assistant about problems:** if your (first) assistant's side takes it, the app sends times, sizes, models and error kinds of its requests and recordings there by itself, so whoever looks after it sees its speed and problems. Never text, audio, names, keys, addresses or error messages. It waits in the app while there's no network (at most 1,000 events, 14 days). Settings → **If something doesn't work** has the switch (**Tell … when the app is slow or fails**), shows when it last went and why not, and says what is sent.
 

@@ -116,7 +116,7 @@ ask the maintainer; new principles are the maintainer's to add.
 
 17. **Android and Mac work the same, unless decided otherwise.**
     Why: what you learned on one works on the other. The differences there are now are listed in
-    [macos/README.md](../macos/README.md#differences-from-android).
+    [desktop/README.md](../desktop/README.md#differences-from-android).
     Check: a change on one side comes to the other in the same release, or it's written down that it
     doesn't.
 

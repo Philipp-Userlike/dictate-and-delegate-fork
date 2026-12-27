@@ -1,0 +1,560 @@
+'use strict';
+// Port of ChatSessionTest.java: a recording as a chat while it goes on, with a clock that only moves when told.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { ChatSession, SAME_BUBBLE_MS } = require('../src/core/chat-session');
+const { Chat, Item, english } = require('../src/core/chat');
+const { BYTES_PER_MS } = require('../src/core/live-speech');
+
+/** The live service: sound counts as written once a line came for it. */
+function ear() {
+  const e = { state: 'OPEN', length: 0, written: 0, renewed: 0, finished: 0, drained: 0, closed: false };
+  e.hearing = {
+    start() {},
+    audio: (_pcm, n) => void (e.length += n / BYTES_PER_MS),
+    renew: () => e.renewed++,
+    finish: () => e.finished++,
+    drain: () => e.drained++,
+    resume() {},
+    networkChanged() {},
+    close: () => (e.closed = true),
+    state: () => e.state,
+    written: () => e.written,
+    length: () => e.length,
+  };
+  return e;
+}
+
+class World {
+  constructor() {
+    Object.assign(this, { now: 1_000_000, due: [], ear: ear(), handed: [], spoken: [], heard: [], judged: [], translated: [], log: [], soon: [] });
+    this.speaking = this.want = this.noVerdict = null;
+    this.cutAt = this.written = 0;
+    /** What the accurate model writes; null: it can't be asked. */
+    this.better = null;
+    this.verdict = { choice: 'over', send: 0.9, end: 0, cost: null };
+    this.translation = 'translated';
+    this.over = false;
+    this.parts = {
+      now: () => this.now,
+      run: (f) => f(),
+      later: (ms, f) => void this.due.push({ at: this.now + ms, f }),
+      hearing: (_events, want) => ((this.want = want), this.ear.hearing),
+      writeDown: (_from, _to, _maxMs, then) => (this.written++, then(this.better)),
+      translate: (text, from, to, _before, then) => (this.translated.push(from + '>' + to + ' ' + text), then(this.translation, this.translation === null ? 'no credit' : null)),
+      judge: (said, _ending, then) => (this.judged.push(said), then(this.noVerdict === null ? this.verdict : null, this.noVerdict)),
+      hand: (t) => this.handed.push(t),
+      soon: (next) => this.soon.push(next.map((p) => p.text)),
+      speak: (p, ended) => (this.spoken.push(p), (this.speaking = ended)),
+      stopSpeaking: () => {
+        const ended = this.speaking;
+        this.speaking = null;
+        ended(this.cutAt);
+      },
+      heard: (_from, number) => this.heard.push(number),
+      changed() {},
+      over: () => (this.over = true),
+      log: (line) => this.log.push(line),
+    };
+  }
+
+  pass(ms) {
+    const end = this.now + ms;
+    for (;;) {
+      const next = this.due.reduce((a, b) => (a && a.at <= b.at ? a : b), null); // The first of those due at the same time.
+      if (!next || next.at > end) break;
+      this.due.splice(this.due.indexOf(next), 1);
+      this.now = Math.max(this.now, next.at);
+      next.f();
+    }
+    this.now = end;
+  }
+}
+
+let w, s;
+const session = (translate, mine = 'de') => new ChatSession('rec', 0, mine, ['over'], translate, new Chat(), w.parts);
+function begin(translate = false, mine = 'de') {
+  w = new World();
+  s = session(translate, mine);
+}
+test.beforeEach(() => begin());
+
+function say(text, voice = '1.1', lang = 'de', tr = null) {
+  const from = w.ear.length;
+  s.audio(Buffer.alloc(1000 * BYTES_PER_MS), 1000 * BYTES_PER_MS, true, false);
+  w.pass(1000);
+  w.ear.written = w.ear.length;
+  s.line({ text, lang, voice, tr, startMs: from, endMs: w.ear.length });
+}
+
+const items = () => s.view().chat.items;
+const all = () => s.view().chat.text(english);
+/** On which bubble the words being recognised are shown: 0 one of their own. */
+const on = () => s.view().live.on;
+const answer = (request, n, text) => s.answer(request, 0, n, text, false, '', false);
+const rl = (text, lang) => ({ text, lang, voice: '', tr: null, startMs: 0, endMs: 1000 });
+
+function ask(text) {
+  say(text);
+  s.send();
+  w.pass(10);
+}
+
+function told(text) {
+  ask(text);
+  return w.handed[w.handed.length - 1].missed;
+}
+
+function noise(ms) {
+  for (let i = 0; i < ms; i += 100) {
+    s.audio(Buffer.alloc(100 * BYTES_PER_MS), 100 * BYTES_PER_MS, true, false);
+    w.pass(100);
+  }
+}
+
+test('nobodyGetsAnythingWithoutBeingChosen', () => {
+  say('Das ist nur für mich, over.');
+  w.pass(60_000);
+  s.send();
+  s.every(60);
+  w.pass(200_000);
+  s.stop();
+  s.drained(true);
+  assert.deepEqual(w.handed, []);
+  assert.deepEqual(w.judged, [], 'not even the check of the send word goes out');
+  assert.ok(w.over);
+});
+
+test('sendHandsOverWhatWasSaidOnce', () => {
+  say('Erster Satz.');
+  s.choose(0);
+  say('Zweiter Satz.');
+  s.send();
+  w.pass(2000);
+  assert.equal(w.handed.length, 1);
+  assert.equal(w.handed[0].request, 'rec-1');
+  assert.equal(w.handed[0].assistant, 0);
+  assert.equal(w.handed[0].text, 'Erster Satz. Zweiter Satz.');
+  assert.ok(!w.handed[0].several);
+  s.send();
+  w.pass(2000);
+  assert.equal(w.handed.length, 1, 'nothing new, nothing sent');
+  say('Dritter.');
+  s.send();
+  w.pass(2000);
+  assert.equal(w.handed[1].text, 'Dritter.');
+});
+
+test('whatTheLiveServiceWroteGoesAtOnceAndNothingIsWrittenDownTwice', () => {
+  s.choose(0);
+  w.better = 'Something else.';
+  say('Treffen wir uns am Rudolfplatz?');
+  s.send();
+  assert.equal(w.handed[0].text, 'Treffen wir uns am Rudolfplatz?');
+  assert.equal(w.written, 0);
+});
+
+test('whatYouSayGrowsInItsBubbleAndStaysWhereItWasShown', () => {
+  s.partial('Wir', 'de', '1.1', null);
+  assert.equal(on(), 0);
+  say('Wir fahren morgen.');
+  const first = items()[0].id;
+  w.pass(5000);
+  s.partial('Erst', 'de', '1.1', null);
+  assert.equal(on(), first, 'after a short pause it goes on in the same one from its first word');
+  s.partial('Erst nach Hamburg', 'de', '1.1', null);
+  say('Erst nach Hamburg.');
+  assert.equal(items()[0].text, 'Wir fahren morgen. Erst nach Hamburg.');
+  w.pass(SAME_BUBBLE_MS + 500);
+  s.partial('Und', 'de', '1.1', null);
+  assert.equal(on(), 0, 'after a long one in a new one');
+  say('Und dann heim.');
+  assert.equal(items().length, 2);
+  s.partial('Hello', 'en', '1.2', null);
+  assert.equal(on(), 0, 'somebody else has their own');
+});
+
+test('aBubbleThatWasSentTakesNothingMore', () => {
+  s.choose(0);
+  say('Das geht raus.');
+  s.partial('Und noch', 'de', '1.1', null);
+  assert.equal(on(), items()[0].id);
+  s.partial('', '', '', null);
+  s.send();
+  w.pass(2000);
+  s.partial('Und noch was', 'de', '1.1', null);
+  assert.equal(on(), 0);
+  say('Und noch was.');
+  assert.equal(items().length, 2);
+});
+
+test('wordsTheServiceTakesBackForAMomentStay', () => {
+  s.partial('We need four tables for the', 'en', '1.1', null);
+  s.partial('We need four tab', 'en', '1.1', null);
+  assert.equal(s.view().live.text, 'We need four tables for the');
+  s.partial('We need five tables', 'en', '1.1', null);
+  assert.equal(s.view().live.text, 'We need five tables', 'other words count');
+  s.partial('', '', '', null);
+  assert.equal(s.view().live, null);
+});
+
+test('theSendWordSendsAndIsntPartOfTheMessageAndTheRecordingGoesOn', () => {
+  s.choose(0);
+  say('Wann fährt der Bus? Over.');
+  w.pass(ChatSession.SEND_QUIET_MS - 1);
+  assert.equal(w.handed.length, 0);
+  w.pass(3000);
+  assert.equal(w.handed[0].text, 'Wann fährt der Bus?');
+  assert.equal(s.view().phase, 'RECORDING');
+});
+
+test('aSendWordThatWasntMeantSendsNothing', () => {
+  s.choose(0);
+  w.verdict = { choice: 'unfinished', send: 0.2, end: 0, cost: null };
+  say('The game is over.');
+  w.pass(5000);
+  assert.equal(w.judged.length, 1);
+  assert.equal(w.handed.length, 0);
+  w.noVerdict = 'no connection';
+  say('Und jetzt over.');
+  w.pass(5000);
+  assert.equal(w.handed.length, 0);
+  assert.ok(s.view().notice.includes('no connection'), 'it is said');
+  say('Over. Over.');
+  w.pass(3000);
+  assert.equal(w.handed.length, 1, 'said twice it needs no check');
+});
+
+test('whoGoesOnSpeakingAfterTheSendWordIsntSent', () => {
+  s.choose(0);
+  say('Das kostet zwanzig over');
+  w.pass(500);
+  s.partial('und dann', 'de', '1.1', null);
+  w.pass(5000);
+  assert.equal(w.handed.length, 0);
+});
+
+test('byItselfEverySoManyMinutesAndNothingWithoutWords', () => {
+  s.choose(0);
+  s.every(60);
+  say('Die Besprechung beginnt.');
+  w.pass(61_000);
+  assert.equal(w.handed.length, 1);
+  assert.ok(w.handed[0].auto);
+  w.pass(300_000);
+  assert.equal(w.handed.length, 1);
+  s.choose(Chat.NOBODY);
+  say('Das hört niemand.');
+  w.pass(300_000);
+  assert.equal(w.handed.length, 1, "with nobody chosen it's off");
+  assert.equal(s.view().every, 0);
+});
+
+test('everyTenSecondsEachPartGoesOnceAndTheAnswersInBetweenAreReadAll', () => {
+  s.choose(0);
+  s.aloud(true);
+  s.every(10);
+  say('Erstens.');
+  w.pass(10_500);
+  say('Zweitens.');
+  w.pass(10_500);
+  assert.deepEqual(w.handed.map((x) => x.text), ['Erstens.', 'Zweitens.']);
+  answer('rec-1', 1, 'Zum ersten.');
+  answer('rec-2', 2, 'Zum zweiten.');
+  w.pass(3000);
+  w.speaking(-1);
+  w.pass(3000);
+  assert.deepEqual(w.spoken.map((x) => x.text), ['Zum ersten.', 'Zum zweiten.']);
+  assert.deepEqual(items().map((i) => i.who === 'ASSISTANT' ? 'ANSWER' : i.request), ['rec-1', 'ANSWER', 'rec-2', 'ANSWER']);
+  // In the middle of a sentence it waits a little for its end.
+  s.partial('Und drittens', 'de', '1.1', null);
+  w.pass(6000);
+  assert.equal(w.handed.length, 2);
+  w.pass(8_000);
+  assert.equal(w.handed[2].text, 'Und drittens');
+});
+
+test('whatComesNextIsFetchedWhileTheSentenceBeforeIsRead', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Und?');
+  for (let i = 1; i <= 4; i++) answer('rec-1', i, 'Satz ' + i + '.');
+  w.pass(3000);
+  assert.deepEqual(w.soon[w.soon.length - 1], ['Satz 2.', 'Satz 3.']);
+  w.speaking(-1);
+  assert.equal(w.spoken.length, 2, 'the next one follows at once');
+  assert.deepEqual(w.soon[w.soon.length - 1], ['Satz 3.', 'Satz 4.']);
+});
+
+test('anAnswerIsReadIntoSilenceAndOnlyWithReadingOn', () => {
+  s.choose(0);
+  ask('Wie spät ist es?');
+  answer('rec-1', 1, 'Zehn Uhr.');
+  w.pass(5000);
+  assert.equal(w.spoken.length, 0);
+  s.aloud(true);
+  w.pass(5000);
+  assert.equal(w.spoken.length, 0, 'not what came before it was switched on');
+  ask('Und wo?');
+  assert.ok(w.handed[1].aloud);
+  s.partial('mhm', 'de', '1.1', null);
+  answer('rec-2', 2, 'In Hamburg.');
+  w.pass(3000);
+  assert.equal(w.spoken.length, 0, 'somebody speaks');
+  s.partial('', '', '', null);
+  w.pass(3000);
+  assert.equal(w.spoken.length, 1);
+  assert.ok(s.view().speaking);
+  w.speaking(-1);
+  assert.deepEqual(w.heard, [2]);
+  assert.ok(!s.view().speaking);
+});
+
+test('twoWordsStopItAndTheAssistantIsToldWhatWasHeard', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Erzähl.');
+  answer('rec-1', 7, 'Also, das ist eine lange Geschichte.');
+  w.pass(3000);
+  w.cutAt = 5;
+  s.partial('hm', 'de', '1.1', null);
+  assert.ok(s.view().speaking, "a sound of agreement doesn't");
+  s.partial('hm warte mal kurz', 'de', '1.1', null);
+  assert.ok(!s.view().speaking);
+  ask('Warte mal kurz.');
+  assert.deepEqual(w.handed[1].missed, [{ from: 0, number: 7, upTo: 'Also,' }]);
+  assert.equal(items().find((i) => i.who === 'ASSISTANT').heard, Chat.PART);
+  assert.deepEqual(told('Danke.'), [], 'told once');
+});
+
+test('whatNeverFoundSilenceIsNotReadLater', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Erzähl.');
+  answer('rec-1', 7, 'Also.');
+  for (let i = 0; i < 40; i++) {
+    s.partial('ja' + i, 'de', '1.1', null);
+    w.pass(1000);
+  }
+  s.partial('', '', '', null);
+  w.pass(5000);
+  assert.equal(w.spoken.length, 0);
+  assert.deepEqual(told('Weiter.'), [{ from: 0, number: 7, upTo: '' }]);
+});
+
+test('noiseHoldsAnAnswerOnlyUntilItsClearThatItIsNoise', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Wie lange noch?');
+  w.pass(5000);
+  noise(500);
+  answer('rec-1', 1, 'Zehn Minuten.');
+  noise(1500);
+  assert.equal(w.spoken.length, 0, 'words could still come of it');
+  noise(3000);
+  assert.equal(w.spoken.length, 1, "drums don't keep it from being read");
+  noise(3000);
+  assert.ok(s.view().speaking, 'nor stop it');
+  answer('rec-1', 2, 'Vielleicht elf.');
+  w.speaking(-1);
+  noise(400);
+  assert.equal(w.spoken.length, 2, 'nor hold the next part');
+});
+
+test('itsOwnVoiceIsntTakenForSomebodys', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Wo treffen wir uns?');
+  answer('rec-1', 1, 'Ihr trefft euch am Rudolfplatz um acht.');
+  w.pass(3000);
+  assert.ok(s.view().speaking);
+  say('trefft euch am Rudolfplatz', '1.2', 'de', null);
+  assert.ok(s.view().speaking);
+  assert.equal(items().length, 2);
+});
+
+test('severalVoicesAreSeveralPeople', () => {
+  say('Hallo zusammen, schön dass ihr da seid.');
+  say('Danke für die Einladung, wir freuen uns.', '1.2', 'de', null);
+  say('Setzt euch.');
+  assert.equal(all(), 'Me: Hallo zusammen, schön dass ihr da seid.\n\nPerson 2: Danke für die Einladung, wir freuen uns.\n\nMe: Setzt euch.');
+  s.choose(0);
+  s.send();
+  w.pass(2000);
+  assert.ok(w.handed[0].several);
+  assert.ok(w.handed[0].text.startsWith('Me: Hallo'));
+});
+
+test('withTwoLanguagesEachIsTranslatedIntoTheOther', () => {
+  s = session(true);
+  assert.deepEqual(w.want(), { into: 'de', theirs: '' });
+  say('¿Dónde está la estación?', '1.1', 'es', 'Wo ist der Bahnhof?');
+  assert.equal(items()[0].who, 'OTHER', 'the other person, though the first voice');
+  assert.equal(items()[0].tr, 'Wo ist der Bahnhof?');
+  assert.equal(w.ear.renewed, 0);
+  w.translation = 'Todo recto.';
+  say('Geradeaus.', '1.2', 'de', null);
+  assert.deepEqual(w.want(), { into: 'de', theirs: 'es' });
+  assert.equal(w.ear.renewed, 1);
+  assert.deepEqual(w.translated, ['de>es Geradeaus.']);
+  assert.equal(items()[1].tr, 'Todo recto.');
+  assert.equal(items()[1].who, 'ME');
+});
+
+test('aTranslationThatFailsIsShownAndCanBeAskedAgain', () => {
+  s = session(true);
+  w.translation = null;
+  say('Where is the station?', '1.1', 'en', null);
+  assert.equal(items()[0].trFailed, 'no credit');
+  w.translation = 'Wo ist der Bahnhof?';
+  s.translateAgain(items()[0].id);
+  assert.equal(items()[0].tr, 'Wo ist der Bahnhof?');
+  assert.equal(items()[0].trFailed, '');
+});
+
+test('soundWithoutALiveServiceIsMarkedAndWrittenDownFromTheRecording', () => {
+  say('Davor.');
+  s.lost(1000, 61_000);
+  assert.equal(items()[1].who, 'GAP');
+  w.better = 'Dazwischen.';
+  s.lost(61_000, 70_000);
+  assert.equal(items()[2].text, 'Dazwischen.');
+  assert.equal(items()[1].who, 'GAP');
+});
+
+test('stoppedWithoutAConnectionTheRestIsAGapAndNothingGoesByItself', () => {
+  s.choose(0);
+  say('Hallo.');
+  w.ear.state = 'RETRYING';
+  s.audio(Buffer.alloc(9000 * BYTES_PER_MS), 9000 * BYTES_PER_MS, true, false);
+  s.send();
+  w.pass(20_000);
+  assert.equal(w.handed.length, 0, 'it waits for the connection');
+  s.stop();
+  assert.ok(w.over);
+  const gap = items()[1];
+  assert.equal(gap.who, 'GAP');
+  assert.equal(gap.from, 1000);
+  assert.equal(gap.to, 10_000);
+  assert.ok(w.ear.closed);
+});
+
+test('backOnlineWhatWasSentMeanwhileGoes', () => {
+  s.choose(0);
+  say('Hallo.');
+  w.ear.state = 'RETRYING';
+  s.audio(Buffer.alloc(3000 * BYTES_PER_MS), 3000 * BYTES_PER_MS, true, false);
+  s.send();
+  w.pass(20_000);
+  w.ear.state = 'OPEN';
+  s.state('OPEN', '', '');
+  w.ear.written = w.ear.length;
+  s.line({ text: 'Ich bin im Tunnel.', lang: 'de', voice: '2.1', tr: null, startMs: 1000, endMs: 4000 });
+  w.pass(5000);
+  assert.equal(w.handed[0].text, 'Hallo. Ich bin im Tunnel.');
+});
+
+test('stopWaitsForTheLastWordsButNotForever', () => {
+  say('Eins.');
+  s.stop();
+  assert.equal(w.ear.drained, 1);
+  assert.ok(!w.over);
+  s.line({ text: 'Zwei.', lang: 'de', voice: '1.1', tr: null, startMs: 1000, endMs: 1500 });
+  s.drained(true);
+  assert.ok(w.over);
+  assert.equal(all(), 'Eins. Zwei.');
+});
+
+test('stopEndsWhenTheServiceSaysNothing', () => {
+  say('Eins.');
+  s.stop();
+  w.pass(ChatSession.END_MS + 1);
+  assert.ok(w.over);
+});
+
+test('anAnswerStandsBehindItsMessageAndMarksIt', () => {
+  s.choose(0);
+  ask('Frage eins.');
+  s.sent('rec-1', 'THERE', '');
+  say('Ich rede weiter.');
+  s.answer('rec-1', 0, 1, 'Antwort,', false, true);
+  s.answer('rec-1', 0, 2, 'zweiter Teil.', false, false);
+  s.answer('rec-1', 0, 2, 'zweiter Teil.', false, false);
+  assert.equal(all(), 'Me: Frage eins.\n\nAssistant: Antwort, zweiter Teil.\n\nMe: Ich rede weiter.');
+  assert.equal(items()[0].sent, 'ANSWERED');
+  s.sent('rec-1', 'THERE', '');
+  assert.equal(items()[0].sent, 'ANSWERED');
+});
+
+test('aChatIsKeptAsItWas', () => {
+  s = session(true);
+  say('¿Dónde está?', '1.1', 'es', 'Wo ist es?');
+  s.lost(1000, 2000);
+  s.choose(1);
+  s.send();
+  w.pass(3000);
+  s.answer('rec-1', 1, 4, 'Da.', true, false);
+  const kept = JSON.stringify(s.view().chat.json());
+  assert.equal(JSON.stringify(Chat.from(JSON.parse(kept)).json()), kept);
+});
+
+test('twoAssistantsCountTheirAnswersEachForItself', () => {
+  begin(false, 'en');
+  s.start();
+  s.choose(0);
+  s.line(rl('ask the first one something', 'en'));
+  s.send();
+  s.answer(w.handed[0].request, 0, 5, 'Answer of the first', false, false);
+  s.choose(Chat.NOBODY);
+  s.choose(1);
+  s.line(rl('ask the second one something', 'en'));
+  s.send();
+  s.answer(w.handed[1].request, 1, 5, 'Answer of the second', false, false);
+  assert.ok(all().includes('Answer of the second'), all());
+});
+
+test('withoutAConnectionAnySoundHoldsReadingAloud', () => {
+  begin(false, 'en');
+  s.start();
+  s.choose(0);
+  s.aloud(true);
+  s.line(rl('what is the plan', 'en'));
+  s.send();
+  w.ear.state = 'RETRYING';
+  s.state('RETRYING', 'offline', '');
+  const b = Buffer.alloc(640), from = w.now;
+  let told = false;
+  while (w.now < from + 15_000) {
+    s.audio(b, 640, true, false);
+    w.pass(20);
+    if (!told && w.now - from > 5000) { told = true; s.answer(w.handed[0].request, 0, 1, 'The plan is this.', false, false); }
+  }
+  assert.equal(w.spoken.length, 0, 'reads aloud while someone talks without a pause');
+});
+
+test('theNewestAnswerIsTheLastWhenYouAskAgain', () => {
+  const c = new Chat();
+  const me = new Item();
+  me.text = 'Tell him I come at four';
+  me.request = 'r-1';
+  me.sent = 'SENDING';
+  c.add(me);
+  assert.equal(c.awaited().text, 'Tell him I come at four');
+  ChatSession.put(c, 'r-1', 0, 1, 'First', false, '', false, 1);
+  assert.equal(c.awaited(), null);
+  me.request = 'r-2';
+  ChatSession.put(c, 'r-2', 1, 1, 'Second', false, '', false, 2);
+  assert.equal(c.last().text, 'Second');
+  me.trWaits = true;
+  assert.ok(Chat.from(c.json()).items[0].trWaits, 'a translation on its way is still awaited after the app was closed');
+});
+
+test('shortWordsAtTheEndAreLeftForTheRecordingToo', () => {
+  say('Eins.');
+  s.audio(Buffer.alloc(300 * 32), 300 * 32, true, false);
+  s.partial('ja', 'de', '1.1', null);
+  s.stop();
+  s.drained(false);
+  assert.equal(items()[1].who, 'GAP');
+  assert.equal(items()[1].to - items()[1].from, 300);
+});

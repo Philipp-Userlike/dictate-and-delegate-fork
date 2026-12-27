@@ -1,13 +1,13 @@
 # Dictate & Delegate
 
-**Talk in any app on your Android phone or Mac. Get your words as text, a finished text made from them, or hand the task to an AI agent of your own.**
+**Talk in any app on your Android phone, Mac, Windows or Linux computer. Get your words as text, a finished text made from them, or hand the task to an AI agent of your own.**
 
 You press a key and talk; a small panel stays next to what you're doing. The app uses your own keys at the model providers, with no account, subscription or server of its own. With an invite it can also work through a cloud, with an account instead of keys.
 
 - **Android** 14 or newer, in eight languages: [install](#android) · [how to use it](docs/GUIDE.md)
-- **macOS** 12 or newer, Apple Silicon and Intel, in English: [install](#mac) · [how to use it](macos/README.md)
+- **Mac, Windows and Linux**, in English: [install](#mac-windows-linux) · [how to use it](desktop/README.md)
 
-The pictures show the phone. On the Mac the panel is the same and a keyboard shortcut starts it.
+The pictures show the phone. On a computer a keyboard shortcut starts it, and a small window stays on top of what you're doing.
 
 ### Dictate while you do anything
 
@@ -72,14 +72,14 @@ The app passes on what you say; your agent works on your computer or a server. Y
 
 ### Everything is one recording
 
-On Android (from version 5.0) there are no modes. You talk, and get a text to insert. Tap an assistant's robot, and it is a chat with that assistant; a text it makes for you stands beside the chat, ready to insert. The rest is switched on in the recording:
+There are no modes. You talk, and get a text to insert. Tap an assistant's robot, and it is a chat with that assistant; a text it makes for you stands beside the chat, ready to insert. The rest is switched on in the recording:
 
 - **Talk with your agent without your hands:** switch on reading aloud. Say "over" to send, pause as long as you like, and talk over an answer whenever you want; it never talks over you.
 - **Let your agent follow a discussion:** switch on the clock, and it gets what was said every few minutes.
 - **A conversation in two languages:** tap the globe. Your language is set once, the other is recognised, and both stand below each other while you speak.
-- **Subtitles:** add the phone's sound.
+- **Subtitles:** add the sound of the phone or computer.
 
-Live text comes from [Soniox](https://soniox.com) or from Microsoft's MAI through [Vercel's AI Gateway](https://vercel.com/ai-gateway), each with your own key, or from ElevenLabs through your OpenRouter key. The Mac app still has calls, live transcripts and conversations as separate things ([how](macos/README.md)).
+Live text comes from [Soniox](https://soniox.com) or from Microsoft's MAI through [Vercel's AI Gateway](https://vercel.com/ai-gateway), each with your own key, or from ElevenLabs through your OpenRouter key.
 
 ## How it works
 
@@ -89,13 +89,13 @@ Your words always come back to you first, a few seconds after you stop talking. 
 
 ### The floating panel
 
-Hold a volume key or tap a Quick Settings tile (on the Mac: ⌃⇧Space) in any app and talk. A small floating panel stays next to whatever you're doing, so you can keep browsing, reading or testing while you speak. When you're done, you can use the transcript anywhere.
+Hold a volume key or tap a Quick Settings tile (on a computer: ⌃⇧Space on the Mac, Win+Shift+D on Windows and Linux) in any app and talk. A small floating panel stays next to whatever you're doing, so you can keep browsing, reading or testing while you speak. When you're done, you can use the transcript anywhere.
 
 <img src="docs/images/panel-still.png" width="240" alt="The floating panel recording over a web page, with your words appearing in it">
 
 ### The built-in assistant: one model call, any instruction
 
-**The built-in assistant** (on the Mac: ✨ Refine) sends what you said through a single call to a text model. It makes the text you need, based on:
+**The built-in assistant** sends what you said through a single call to a text model. It makes the text you need, based on:
 
 - a default prompt (roughly "find the intention of the text and improve it towards it"),
 - your own text templates (like a return request),
@@ -105,7 +105,7 @@ Hold a volume key or tap a Quick Settings tile (on the Mac: ⌃⇧Space) in any 
 
 Without an agent, Dictate & Delegate is a dictation app, and everything above except the agent works.
 
-With one, it sends what you say to that agent, on your computer or a server. The app knows nothing about it but one link: an address and a key you paste once. What you say with its attachments, its answers and text to insert all go over that one connection. On Android you can connect two, say one for personal things and one for work; each has its own robot.
+With one, it sends what you say to that agent, on your computer or a server. The app knows nothing about it but one link: an address and a key you paste once. What you say with its attachments, its answers and text to insert all go over that one connection. You can connect two, say one for personal things and one for work; each has its own robot.
 
 The link comes from a service that runs next to your agent and speaks the app's protocol. [dd-link](https://github.com/Philipp258/dd-link) is one: it connects Claude Code, a chat in [bb](https://getbb.app) or any program of yours. How it all fits together, with an inbox and tasks for your agents: [agent-system](https://github.com/Philipp258/agent-system).
 
@@ -123,9 +123,9 @@ How the app has to behave, each rule with its reason and how to check it, is in 
 
 ## Install
 
-**You need** an [OpenRouter](https://openrouter.ai) key with a few dollars of credit. Everything else is optional: a Soniox key for live text that tells voices apart and translates while someone speaks, a Vercel key for live text from MAI, an Anthropic key for the built-in assistant, a link to your own agent (on the Mac also an AssemblyAI or ElevenLabs key for live words in calls).
+**You need** an [OpenRouter](https://openrouter.ai) key with a few dollars of credit. Everything else is optional: a Soniox key for live text that tells voices apart and translates while someone speaks, a Vercel key for live text from MAI, an Anthropic key for the built-in assistant, a link to your own agent.
 
-Both apps are on one [Releases](https://github.com/Philipp258/dictate-and-delegate/releases) page. Versions with the tag **`v…`** (like `v4.1.1`) are for Android, those with **`mac-v…`** (like `mac-v1.1.0`) for the Mac. The one GitHub marks as "Latest" may be for the other platform, so go by the tag.
+All apps are on one [Releases](https://github.com/Philipp258/dictate-and-delegate/releases) page. Versions with the tag **`v…`** (like `v4.1.1`) are for Android, those with **`mac-v…`** (like `mac-v2.0.0`) for Mac, Windows and Linux. The one GitHub marks as "Latest" may be the other one, so go by the tag.
 
 ### Android
 
@@ -133,16 +133,16 @@ Both apps are on one [Releases](https://github.com/Philipp258/dictate-and-delega
 2. Open Dictate & Delegate and paste your OpenRouter key. Setup walks you through the microphone, the start key and Insert.
 3. Optional: paste your agent's link (**Assistants** → **Connect an assistant**), or open or scan it on the phone.
 
-### Mac
+### Mac, Windows, Linux
 
-1. Download the `.dmg` from the newest `mac-v…` release: `mac-arm64` for Apple Silicon, `mac-x64` for Intel. Drag the app into **Applications**.
-2. The app isn't signed with an Apple certificate, so macOS blocks it the first time: open **System Settings → Privacy & Security** and click **Open Anyway**. [macos/README.md](macos/README.md#install-and-first-start) has the details.
-3. Setup asks for your OpenRouter key, the microphone and Accessibility (so Insert can paste into other apps).
+1. Download from the newest `mac-v…` release: the `.dmg` for the Mac (`arm64` for an Apple chip, `x64` for Intel), `…-setup.exe` for Windows, `.deb`, `.rpm` or `.AppImage` for Linux.
+2. The app has no paid certificate, so the system asks once: on the Mac **System Settings → Privacy & Security → Open Anyway**, on Windows **More info → Run anyway**.
+3. The first start asks for your OpenRouter key and the microphone. [What works on which system](desktop/README.md#what-works-where).
 
-After that both apps look for new versions on GitHub about once a day and offer them with one tap; Android asks you to confirm the install.
+The apps look for new versions on GitHub about once a day and install them only when you say so.
 
 ## More
 
-- [Using the Android app](docs/GUIDE.md) · [Using the Mac app](macos/README.md)
+- [Using the Android app](docs/GUIDE.md) · [Using it on a computer](desktop/README.md)
 - [How it works in detail](docs/HOW-IT-WORKS.md)
 - [Principles](docs/PRINCIPLES.md) · [Build and test](docs/DEVELOPMENT.md) · [Release notes](docs/releases)

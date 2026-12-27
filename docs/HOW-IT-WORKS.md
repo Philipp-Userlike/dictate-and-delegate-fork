@@ -1,6 +1,6 @@
 # How Dictate & Delegate works
 
-The short version is in the [README](../README.md), how to use it in the [guide](GUIDE.md). This page describes the Android app from version 5.0. The Mac app still works the way the Android app did before ([macos/README.md](../macos/README.md)).
+The short version is in the [README](../README.md), how to use it in the [guide](GUIDE.md). This page describes the Android app from version 5.0. The app for Mac, Windows and Linux (from 2.0) has the same logic; what differs is in [desktop/README.md](../desktop/README.md).
 
 ## One thing: a recording, as a chat
 

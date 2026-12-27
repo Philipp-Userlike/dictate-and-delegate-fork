@@ -5,4 +5,4 @@
 - Also before release: a separate failure-case review (wrong tap, service offline, repeated or cancelled actions, no network, app killed; every case ends visibly and in a clean state), and for anything with a UI a separate review as a user (their real goal, their real screen sizes: hierarchy, clarity, standard patterns, wasted space).
 - Nothing private goes into the repository: no personal data, no real dictations or calls in tests or comments, no keys, no private addresses.
 - Not enforced by a script: whoever releases (`scripts/publish.sh`) makes sure these reviews happened and names the result in the release report.
-- Build and release: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); Mac port conventions: [macos/CONVENTIONS.md](macos/CONVENTIONS.md). Behaviour changes go into both apps.
+- Build and release: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); Mac port conventions: [desktop/CONVENTIONS.md](desktop/CONVENTIONS.md). Behaviour changes go into both apps.

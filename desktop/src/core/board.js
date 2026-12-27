@@ -1,0 +1,451 @@
+'use strict';
+// What one window shows of a chat, and what a click in it does: the small window over other apps
+// (Android's ChatPanel) and the right side of the app's own window (ChatActivity). No Electron and no
+// DOM in here: state() is plain data the window draws, act() what comes back from it.
+//
+// shell: { copy(text), insert(text, earlier) → { ok, say, inserted }, start({ assistant, goOn, aloud }),
+//   computerSound(on), open(id): in the app's window, attached() → [{ id, name }], detach(id),
+//   pasteCopied(), chooseFiles(), autoInsert(), keys() → { stop, send, insert }, serviceName(translating) }
+
+const { EventEmitter } = require('events');
+const { NOBODY, BUILT_IN, YOU } = require('./chat');
+const { Places, SAID } = require('./places');
+const { row, withWhom, how, every, EVERY, COLORS } = require('./chat-row');
+const { tr } = require('./util');
+
+/** Nothing goes on any more: the small window goes by itself after this long without a touch, later while an answer is awaited. */
+const IDLE_MS = 60_000, WAIT_MS = 5 * 60_000, INSERTED_MS = 8_000;
+/** Insert waits this long for the final text, then takes the live one. */
+const FINAL_MS = 4000;
+
+const person = (i) => i.who === 'ME' || i.who === 'OTHER';
+const sentence = (why) => require('./places').sentence(why);
+
+class Board extends EventEmitter {
+  constructor({ hub, shell, over = false, now = () => Date.now() }) {
+    super();
+    this.hub = hub;
+    this.shell = shell;
+    this.over = over;
+    this.clock = now;
+    this.places = new Places({ hub, over });
+    this.id = '';
+    this.reset();
+    this.expanded = false;
+    this.sent = new Map();
+    this.timers = new Set();
+  }
+
+  reset() {
+    this.message = null; // { text, bad, until }
+    this.inserting = false;
+    this.inserted = null;
+    this.letGo = false;
+    /** The shortcut for Insert was pressed while it recorded: Stop, then Insert. */
+    this.insertWhenStopped = false;
+    this.picker = '';
+    this.had = '';
+    this.wasLive = false;
+    this.touched = this.clock();
+  }
+
+  /** The chat it shows, "" none. */
+  show(id) {
+    if (id === this.id) return;
+    if (this.id) this.hub.seenNow.delete(this.id);
+    this.id = id;
+    this.reset();
+    this.places.newest();
+    if (this.over) this.expanded = false;
+    this.sent.clear();
+    this.emit('change');
+  }
+
+  /** The window was loaded (again): it has nothing yet. */
+  fresh() {
+    this.sent.clear();
+  }
+
+  later(ms, fn) {
+    const t = setTimeout(() => {
+      this.timers.delete(t);
+      this.hub.run(fn);
+    }, ms);
+    this.timers.add(t);
+    if (t.unref) t.unref();
+  }
+
+  end() {
+    for (const t of this.timers) clearTimeout(t);
+    if (this.id) this.hub.seenNow.delete(this.id);
+  }
+
+  touch() {
+    this.touched = this.clock();
+  }
+
+  looks() {
+    const h = this.hub;
+    return { offered: () => h.offered(), robot: (a) => h.robot(a), name: (a) => h.name(a) };
+  }
+
+  /** What it was made from is gone (deleted), or there is no chat: null. visible: somebody can see it, so what came is seen. */
+  state({ visible = true } = {}) {
+    const s = this.id ? this.hub.of(this.id) : null;
+    if (!s) return null;
+    this.news(s);
+    if (visible) this.hub.seenNow.add(this.id);
+    else this.hub.seenNow.delete(this.id);
+    if (this.wasLive && !s.view) this.stopped(s);
+    this.wasLive = !!s.view;
+    if (s.view) this.letGo = false;
+    if (this.inserting && !s.view && !s.writing) this.insertNow(s);
+    const places = this.places.show(s, this.hint(s));
+    const attached = this.shell.attached();
+    const keys = this.shell.keys();
+    const host = { over: this.over, wide: true, expanded: this.expanded, text: !!places.sheet, inserting: this.inserting, letGo: this.letGo, attached: attached.length, keys };
+    const out = {
+      id: s.id,
+      live: !!s.view,
+      writing: s.writing,
+      level: s.level || 0,
+      row: row(s, host, this.looks()),
+      places,
+      picker: this.pick(s, attached),
+      expanded: this.expanded,
+    };
+    if (this.over) {
+      out.line = this.line(s, places);
+      if (visible) this.saw(s);
+    } else {
+      Object.assign(out, this.head(s));
+      if (visible && this.unseen(s)) this.hub.seen(s.id, ...Object.values(this.places.seen(s)));
+    }
+    // One bubble of a long chat grows, the others stand there already: only what changed goes to the window.
+    for (const part of [places.sheet, places.chat]) if (part) part.rows = part.rows.map((r) => this.once(r));
+    return out;
+  }
+
+  once(r) {
+    const as = JSON.stringify(r);
+    if (this.sent.get(r.key) === as) return r.key;
+    this.sent.set(r.key, as);
+    return r;
+  }
+
+  unseen(s) {
+    const { texts, talk } = this.places.seen(s);
+    return s.chat.items.some((i) => i.fresh && (i.insert ? texts : talk));
+  }
+
+  /** In the small one, folded, only what stands there is seen. */
+  saw(s) {
+    if (!this.unseen(s)) return;
+    const { texts, talk } = this.places.seen(s);
+    this.hub.seen(s.id, texts, talk);
+  }
+
+  /** An answer, the final text or a failure came: from then on there is time to read it. */
+  news(s) {
+    let has = s.id + s.writing;
+    for (const i of s.chat.items)
+      if (i.who === 'ASSISTANT') has += ` ${i.id}.${i.text.length}`;
+      else if (i.sent === 'FAILED') has += ' !' + i.request;
+    if (this.had !== has) this.touch();
+    this.had = has;
+  }
+
+  hint(s) {
+    if (s.view) {
+      if (!s.heard) return tr('Opening the microphone…');
+      if (s.view.line === 'CONNECTING') return tr("Connecting… it's recording already.");
+      return this.over ? tr("Say something. It's written down here.") : tr("Say something. It's written down here.\n\nClick a robot to have it do something with what you say: it gets it when you click Send or Stop.");
+    }
+    return s.writing ? tr('Writing it down…') : tr('No speech recognized.');
+  }
+
+  // ---------------------------------------------------------------- the app's window: above the chat
+
+  head(s) {
+    const v = s.view, kind = this.hub.kind(s), said = how(s, this.looks(), this.hub.sendWords(), this.shell.keys().send);
+    let wrong = s.writing ? (s.waits ? tr('Trying again: %1$s', s.waits) : '') : s.problem;
+    let again = s.again && !s.writing;
+    if (this.message && this.message.bad) {
+      wrong = this.message.text;
+      again = false;
+    }
+    return {
+      kind,
+      title: v ? kind : title(s.chat, s.entry) || kind,
+      under: v ? said || tr('Written down by %1$s', this.shell.serviceName(!!v.into)) : '',
+      created: v || !s.entry ? 0 : s.entry.created(),
+      ms: s.recordedMs,
+      toast: this.message && !this.message.bad ? this.message.text : '',
+      problem: wrong ? { text: wrong, again } : null,
+      with: withWhom(s.chat),
+    };
+  }
+
+  // ---------------------------------------------------------------- the small window: the one line about how it stands
+
+  line(s, places) {
+    const h = this.hub, muted = 'muted';
+    if (this.message) return { text: this.message.text, color: this.message.bad ? 'bad' : COLORS.TRANSLATION };
+    let wrong = s.problem;
+    if (!wrong && s.writing && s.waits) wrong = tr('Trying again: %1$s', s.waits);
+    if (wrong) return { text: wrong, color: 'bad', act: s.again ? 'tryAgain' : 'open' };
+    const awaited = s.chat.awaited();
+    // A message that failed is told also while you go on talking.
+    if (s.view && awaited && awaited.sent === 'FAILED') return { text: tr('%1$s: %2$s Click to try again.', h.name(awaited.handedTo), sentence(awaited.why)), color: 'bad', act: 'sendAgain', arg: awaited.request };
+    let ready = null, answered = null;
+    for (const i of s.chat.items)
+      if (i.who === 'ASSISTANT' && i.fresh)
+        if (i.insert) ready = i;
+        else answered = i;
+    if (ready && !places.sheet) return { text: ready.title ? tr('%1$s is ready. Show it', ready.title) : tr('A text is ready. Show it'), color: COLORS.YOU, act: 'version', arg: ready.id };
+    if (!s.view && awaited) {
+      const l = this.places.state(s, awaited);
+      if (l) return l.color === 'bad' ? { ...l, text: tr('%1$s Click to try again.', l.text) } : l;
+    }
+    if (places.note) return places.note;
+    if (answered && places.sheet) return { text: tr('%1$s answered. Show it', h.name(answered)), color: h.robot(answered.number).color, act: 'toChat' };
+    const said = how(s, this.looks(), h.sendWords(), this.shell.keys().send);
+    return said ? { text: said, color: muted } : null;
+  }
+
+  // ---------------------------------------------------------------- what can be chosen, in the window itself
+
+  /** Shown above or in place of the text, never as a menu of its own: that would take the focus on some systems. */
+  pick(s, attached) {
+    if (this.picker === 'often' && s.view && s.view.assistant !== NOBODY) {
+      const now = s.view.every;
+      return {
+        title: tr('Send by itself every'),
+        choices: [...EVERY.map((n) => ({ act: 'every', arg: n, text: every(n), on: n === now })), ...(now ? [{ act: 'every', arg: 0, text: tr('Off'), icon: 'close' }] : [])],
+      };
+    }
+    if (this.picker === 'attach')
+      return {
+        title: attached.length ? tr('Goes along with what you give an assistant next') : tr('Attach something for an assistant'),
+        choices: [...attached.map((f) => ({ act: 'detach', arg: f.id, text: f.name, icon: 'close', title: tr('Remove %1$s', f.name), on: true })), { act: 'pasteCopied', text: tr('What you copied'), icon: 'copy' }, { act: 'chooseFiles', text: tr('Choose files…'), icon: 'clip' }],
+      };
+    this.picker = '';
+    return null;
+  }
+
+  // ---------------------------------------------------------------- clicks
+
+  /** Returns what the window asked for, if anything (the words to change). */
+  act(name, arg, more) {
+    this.touch();
+    const h = this.hub, id = this.id, s = id ? h.of(id) : null;
+    if (!s) return undefined;
+    const live = !!s.view;
+    if (!['often', 'attach'].includes(name)) this.picker = ['detach', 'pasteCopied', 'dropped'].includes(name) ? 'attach' : '';
+    switch (name) {
+      case 'touch':
+        return undefined;
+      case 'stop':
+        if (live) h.stop();
+        break;
+      case 'computerSound':
+        if (live) this.shell.computerSound(!!arg);
+        break;
+      case 'translate':
+        if (live) h.translate(!!arg);
+        break;
+      case 'choose':
+        if (live) h.choose(Number(arg));
+        break;
+      case 'aloud':
+        if (live) h.aloud(!!arg);
+        break;
+      case 'often':
+      case 'attach':
+        this.picker = this.picker === name ? '' : name;
+        break;
+      case 'every':
+        if (live) h.every(Math.max(0, Number(arg) || 0));
+        break;
+      case 'send':
+        if (live) h.send();
+        break;
+      case 'give':
+        if (!live) h.give(id, Number(arg));
+        this.letGo = false;
+        break;
+      case 'letGo':
+        this.letGo = true;
+        break;
+      case 'more':
+        if (!live) this.shell.start({ assistant: this.letGo ? NOBODY : withWhom(s.chat), goOn: id });
+        break;
+      case 'insert':
+        this.insert(s);
+        break;
+      case 'copy':
+        this.copy(this.places.shown(s), this.places.words(s));
+        break;
+      case 'expand':
+        this.expanded = !this.expanded;
+        break;
+      case 'close':
+        h.close(id);
+        h.leftFailed(id);
+        break;
+      case 'open':
+        this.shell.open(id);
+        break;
+      case 'tryAgain':
+        if (live) h.now.session.again();
+        else h.finalAgain(id);
+        break;
+      case 'sendAgain':
+        h.sendAgain(id, String(arg));
+        break;
+      case 'toChat':
+        this.places.pick(false);
+        break;
+      case 'tab':
+        this.places.pick(arg === 'text');
+        break;
+      case 'version':
+        this.places.version(Number(arg));
+        break;
+      case 'again': {
+        const i = s.chat.get(Number(arg));
+        // A stretch in the text isn't a bubble of the chat: whatever isn't written down is tried again.
+        if (!i || i.who === 'GAP') h.fill(id);
+        else if (i.trFailed) h.translateAgain(id, i.id);
+        else if (i.sent === 'FAILED') h.sendAgain(id, i.request);
+        break;
+      }
+      case 'copyMessage': {
+        const i = s.chat.get(Number(arg));
+        if (i) this.copy(i, i.insert ? i.text.trim() : s.chat.message(i, h.names) || i.text + (i.tr ? '\n' + i.tr : ''));
+        break;
+      }
+      case 'copyAll':
+        this.copy(null, s.chat.text(h.names));
+        break;
+      case 'asText': {
+        const i = s.chat.get(Number(arg));
+        if (!i || i.who !== 'ASSISTANT' || i.open) break;
+        h.text(id, i.number, '', i.text, 0);
+        this.places.toText();
+        break;
+      }
+      case 'words': // To change it: what stands there now.
+        return arg ? (s.chat.get(Number(arg)) || { text: '' }).text : this.places.words(s);
+      case 'change': {
+        const to = String(more || '').trim();
+        if (!to || live) break;
+        if (arg) h.edit(id, Number(arg), to);
+        else {
+          const shown = this.places.shown(s);
+          h.text(id, YOU, '', to, shown ? shown.id : 0);
+          if (!shown || shown.number !== YOU) this.places.toText();
+        }
+        break;
+      }
+      case 'detach':
+        this.shell.detach(arg);
+        break;
+      case 'dropped':
+        this.shell.addFiles((Array.isArray(arg) ? arg : []).map(String));
+        break;
+      case 'pasteCopied':
+        this.shell.pasteCopied();
+        break;
+      case 'chooseFiles':
+        this.shell.chooseFiles();
+        break;
+      default:
+        throw new Error('not known: ' + name);
+    }
+    this.emit('change');
+    return undefined;
+  }
+
+  copy(item, text) {
+    if (!text.trim()) return;
+    this.shell.copy(text);
+    this.hub.took(item);
+    this.say(tr('Copied'), false);
+  }
+
+  // ---------------------------------------------------------------- Insert
+
+  /** Stopped just now: with "insert by itself" on, what was only dictated goes in as soon as it's there. */
+  stopped(s) {
+    if (this.insertWhenStopped) {
+      this.insertWhenStopped = false;
+      return this.insert(s);
+    }
+    if (!this.over || !this.shell.autoInsert() || withWhom(s.chat) !== NOBODY) return;
+    if (s.chat.several() || s.chat.translated() || !(s.writing || s.chat.anyWords())) return undefined;
+    return this.insert(s);
+  }
+
+  insert(s) {
+    if (s.view && !s.stopped) return this.say(tr('Insert comes after Stop.'));
+    if (s.view || (s.writing && this.places.shown(s) === null)) {
+      // The final text is a moment away; then it goes in, or the live one does.
+      this.inserting = true;
+      const id = this.id;
+      this.later(FINAL_MS, () => {
+        const now = this.hub.of(id);
+        if (this.inserting && this.id === id && now) this.insertNow(now);
+      });
+    } else this.insertNow(s);
+    return undefined;
+  }
+
+  insertNow(s) {
+    this.inserting = false;
+    const i = this.places.shown(s), text = this.places.words(s), live = s.writing, id = this.id, earlier = this.inserted;
+    if (!text.trim()) return;
+    this.hub.took(i);
+    this.hub.work(async () => {
+      const r = await this.shell.insert(text, earlier);
+      if (this.id !== id) return;
+      if (r.how !== 'copied') this.inserted = text;
+      const copied = r.how === 'copied';
+      this.say(copied ? r.say : r.replaced ? tr('Replaced with this text') : live ? tr('Inserted (the live text: the final one took too long)') : r.say || tr('Inserted'), copied);
+    });
+  }
+
+  say(text, bad) {
+    this.touch();
+    const m = (this.message = { text, bad });
+    this.later(bad ? 9000 : this.over && this.inserted ? INSERTED_MS + 1000 : 3000, () => {
+      if (this.message !== m) return;
+      this.message = null;
+      this.emit('change');
+    });
+    this.emit('change');
+  }
+
+  /** The small window goes away by itself: whether it's time. */
+  idle() {
+    const s = this.id ? this.hub.of(this.id) : null;
+    if (!s || s.view) return false;
+    const waits = s.writing || this.inserting || !!s.problem || s.chat.items.some((i) => person(i) && ['SENDING', 'THERE', 'FAILED'].includes(i.sent));
+    const inserted = this.inserted !== null && this.message && !this.message.bad;
+    return this.clock() - this.touched >= (waits ? WAIT_MS : inserted ? INSERTED_MS : IDLE_MS);
+  }
+}
+
+/** The first words; what a list shows too. "" none. */
+function title(c, e) {
+  if (e && e.json.received) return String(e.json.received);
+  if (e && e.json.title) return String(e.json.title);
+  for (const i of c.items)
+    if (i.text.trim()) {
+      const t = i.text.replace(/\s+/g, ' ').trim();
+      return t.length > 60 ? t.slice(0, 60) + '…' : t;
+    }
+  return '';
+}
+
+module.exports = { Board, title, IDLE_MS, WAIT_MS, INSERTED_MS, FINAL_MS, SAID, BUILT_IN };

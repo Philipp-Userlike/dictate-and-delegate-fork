@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="chat-view.css">
+<title>Dictate &amp; Delegate</title></head>
+<body>
+<div id="app">
+  <aside id="sidebar" aria-label="Your recordings">
+    <div class="side-top"><button id="start" type="button"></button><div id="start-hint"></div></div>
+    <button id="month" class="hidden" type="button"></button>
+    <div class="side-search hidden" id="search-box"><input id="search" type="search" placeholder="Search" aria-label="Search your recordings" spellcheck="false" autocomplete="off"></div>
+    <div id="history" tabindex="0" role="listbox" aria-label="History"></div>
+    <nav id="nav">
+      <button type="button" class="nav" data-page="assistants">Assistants</button>
+      <button type="button" class="nav" data-page="settings">Settings</button>
+    </nav>
+  </aside>
+  <main id="main">
+    <div class="dragbar"></div>
+    <section id="chat" class="hidden"></section>
+    <div id="content" class="content"><div id="page"></div></div>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true"></div>
+<script src="shim.js"></script>
+<script src="../core/icons.js"></script>
+<script src="dom.js"></script>
+<script src="chat-view.js"></script>
+<script src="frame.js"></script>
+<script src="history.js"></script>
+<script src="chat-page.js"></script>
+<script src="setup-pages.js"></script>
+<script src="settings-pages.js"></script>
+<script src="app.js"></script>
+</body></html>

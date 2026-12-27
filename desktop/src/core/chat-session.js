@@ -1,0 +1,876 @@
+'use strict';
+// Port of ChatSession.java. A recording while it goes on, as a chat: what the live service hears
+// becomes bubbles, what you switch on (translation, an assistant, reading aloud, sending by itself)
+// works on them. The rules: only you end your turn or the recording; reading aloud never interrupts
+// anyone, and two words of anyone stop it; what wasn't heard is told to the assistant and never
+// played later; sound that got to no live service is marked and written down afterwards. No Electron,
+// no network and no clock in here (parts). Everything runs in order through parts.run.
+//
+// parts:
+//   now()
+//   run(fn)                               in order; at once or a moment later
+//   later(ms, fn)
+//   hearing(events, want)                 a SpeechLine; want(): { into, theirs }, see below
+//   writeDown(from, to, maxMs, then)      then(text), null when that isn't possible (now)
+//   translate(text, from, to, before, then)   then(translation, null), or then(null, why)
+//   judge(said, ending, then)             was the last word meant to send? then(verdict, null), or then(null, why)
+//   hand(turn)
+//   soon(pieces)                          optional: these come next, their sound can be fetched already
+//   speak(piece, ended)                   ended(chars): how many of its characters were heard, -1 all of them
+//   stopSpeaking()
+//   heard(from, number)                   its answer was read aloud to the end
+//   changed(content)                      content: the chat itself changed, it's to be saved
+//   over()                                everything that could be written down live is
+//   log(line)
+//   credits(left, low)                    optional: what the cloud says is left
+//
+// Its records, as plain objects:
+//   want    { into, theirs }              a translation into a language ("" none), and of that into another ("" none)
+//   turn    { request, assistant, text, several, auto, aloud, at, missed }   auto: it went by itself, by the clock
+//   missed  { from, number, upTo }        from: whose answer; upTo: the words that were heard, "" none
+//   piece   { item, request, from, number, text, since }   a part of an answer to read aloud
+//   live    { who, number, text, lang, tr, on }   words still being recognised; on: the bubble they go on in, 0 for one of their own
+//   view    { phase, line, code, detail, chat, live, assistant, aloud, every, into, speaking, sending, notice }
+
+const { Chat, Item, NOBODY, HEARD, PART, MISSED, said, english } = require('./chat');
+const markdown = require('./markdown');
+const sendWord = require('./send-word');
+const words = require('./words');
+const { SEND_AT } = require('./jev');
+const { BYTES_PER_MS } = require('./live-speech');
+
+/** What the window shows; its chat is a copy. phase: "RECORDING", "ENDING", "OVER"; line: SpeechLine's state. */
+class View {
+  constructor(values) {
+    Object.assign(this, values);
+  }
+
+  /** The same, showing this instead. */
+  with(chat, live) {
+    return new View({ ...this, chat, live });
+  }
+}
+
+/** A bubble goes on while the same person speaks: until this pause, or this many characters. */
+const SAME_BUBBLE_MS = 8000,
+  BUBBLE_CHARS = 600,
+  TRANSLATED_CHARS = 160;
+
+class ChatSession {
+  /** mine: your language's code. chat: what was said before in it, when you go on; part: which recording of it this is. */
+  constructor(id, part, mine, sendWords, translate, chat, parts) {
+    this.id = id;
+    /** Which recording of the chat this is: 0, and one more each time you went on. */
+    this.part = part;
+    this.mine = mine;
+    this.sendWords = sendWords;
+    this.chat = chat;
+    this.parts = parts;
+    this.phase = 'RECORDING';
+    this.code = this.detail = this.notice = '';
+    this.live = null;
+    this.want = { into: translate ? mine : '', theirs: '' };
+    this.assistant = NOBODY;
+    this.isAloud = false;
+    this.seconds = 0;
+    this.theirs = '';
+    /** The last other language heard and how often in a row, before it counts. */
+    this.heardLang = '';
+    this.heardTimes = 0;
+    this.lastWordAt = this.lastLineAt = 0;
+    /** Since when there has been sound without a pause, and when the last of it was: words, or only noise. */
+    this.soundSince = 0;
+    /** The last sound while something was read: only words count then. */
+    this.soundOver = 0;
+    /** Counts what is said, so a check knows whether it's still about the end. */
+    this.version = 0;
+    this.sendAsked = this.sendAuto = this.sendWord = false;
+    this.sendAskedAt = 0;
+    this.newest = '';
+    this.people = new Map();
+    this.myVoice = '';
+    this.others = 1;
+    this.phoneOn = false;
+    /** The tenths of a second in which the computer itself made sound. */
+    this.phoneSound = new Set();
+    this.heardMs = 0;
+    this.toSpeak = [];
+    this.speaking = null;
+    this.justRead = '';
+    this.readUntil = 0;
+    this.notHeard = [];
+    /** The parts of answers that are in: each assistant counts its own. */
+    this.numbers = new Set();
+    this.ticking = this.ended = false;
+    for (const i of chat.items) if (i.who === 'OTHER') this.others = Math.max(this.others, i.number);
+    this.turns = chat.items.filter((i) => i.request).length;
+    this.lastHandAt = this.lastVoiceAt = parts.now();
+    this.hearing = null;
+    this.shown = this.make();
+    this.hearing = parts.hearing(this, () => this.want);
+  }
+
+  view() {
+    return this.shown;
+  }
+
+  start() {
+    this.hearing.start();
+  }
+
+  changed(content) {
+    this.shown = this.make();
+    this.parts.changed(content);
+  }
+
+  make() {
+    return new View({
+      phase: this.phase,
+      line: this.hearing ? this.hearing.state() : 'CONNECTING',
+      code: this.code,
+      detail: this.detail,
+      chat: this.chat.copy(),
+      live: this.live,
+      assistant: this.assistant,
+      aloud: this.isAloud,
+      every: this.seconds,
+      into: this.want.into,
+      speaking: this.speaking !== null,
+      sending: this.sendAsked,
+      notice: this.notice,
+    });
+  }
+
+  // ------------------------------------------------------------------ what you do
+
+  /** From the microphone. voice: someone speaks; phone: the computer itself is playing. */
+  audio(pcm, length, voice, phone) {
+    this.hearing.audio(pcm, length);
+    this.heardMs += Math.trunc(length / BYTES_PER_MS);
+    if (phone) this.phoneSound.add(Math.trunc(this.heardMs / 100));
+    if (!voice) return;
+    const now = this.parts.now();
+    if (this.speaking) {
+      this.soundOver = now;
+      return;
+    }
+    if (now - this.lastVoiceAt > 700) this.soundSince = now;
+    this.lastVoiceAt = now;
+  }
+
+  /** The computer's sound is heard too, from now on, or no more. */
+  phone(on) {
+    this.parts.run(() => (this.phoneOn = on));
+  }
+
+  translate(on) {
+    this.parts.run(() => {
+      if (this.phase !== 'RECORDING' || on !== (this.want.into === '')) return;
+      this.want = { into: on ? this.mine : '', theirs: on ? this.theirs : '' };
+      this.hearing.renew();
+      this.changed(false);
+    });
+  }
+
+  /** NOBODY lets it go. */
+  choose(which) {
+    this.parts.run(() => {
+      if (this.phase !== 'RECORDING' || this.assistant === which) return;
+      this.assistant = which;
+      this.notice = '';
+      if (which === NOBODY) {
+        this.sendAsked = false;
+        this.seconds = 0;
+        this.quiet('');
+      }
+      this.lastHandAt = this.parts.now();
+      this.changed(true);
+      this.check();
+    });
+  }
+
+  aloud(on) {
+    this.parts.run(() => {
+      this.isAloud = on;
+      if (!on) this.quiet('');
+      this.changed(true);
+    });
+  }
+
+  /** Sends by itself every so many seconds; 0: only on Send. */
+  every(seconds) {
+    this.parts.run(() => {
+      this.seconds = seconds;
+      this.lastHandAt = this.parts.now();
+      this.changed(true);
+      this.tick();
+    });
+  }
+
+  send() {
+    this.parts.run(() => this.ask(false, false));
+  }
+
+  stop() {
+    this.parts.run(() => {
+      if (this.phase !== 'RECORDING') return;
+      this.phase = 'ENDING';
+      this.quiet(MISSED);
+      const s = this.hearing.state();
+      this.changed(false);
+      if (s === 'OPEN' || s === 'CONNECTING' || s === 'CLOSED') {
+        this.hearing.drain();
+        this.parts.later(ChatSession.END_MS, () => this.finish(false));
+      } else this.finish(false);
+    });
+  }
+
+  /** After stop(): it doesn't wait for the last words any longer; they're written down from the recording. */
+  hurry() {
+    this.parts.run(() => this.finish(false));
+  }
+
+  /** As if it had never begun. */
+  drop() {
+    this.parts.run(() => {
+      this.ended = true;
+      this.phase = 'OVER';
+      this.hearing.close();
+    });
+  }
+
+  networkChanged() {
+    this.hearing.networkChanged();
+  }
+
+  /** The live service refused; once more. */
+  again() {
+    this.hearing.resume();
+  }
+
+  /** You have seen what's in it. */
+  seen(texts, talk) {
+    this.parts.run(() => {
+      let any = false;
+      for (const i of this.chat.items) {
+        if (!i.fresh || !(i.insert ? texts : talk)) continue;
+        any = true;
+        i.fresh = false;
+      }
+      if (any) this.changed(false);
+    });
+  }
+
+  /** In order (parts.run): the chat is changed from outside (sent again, edited). */
+  change(fn) {
+    fn(this.chat);
+    this.changed(true);
+  }
+
+  // ------------------------------------------------------------------ what the live service says (SpeechLine's events)
+
+  partial(text, lang, voice, tr) {
+    this.parts.run(() => this.heardPartial(text, lang, voice, tr || ''));
+  }
+
+  heardPartial(text, lang, voice, tr) {
+    if (this.phase === 'OVER') return;
+    if (!text) {
+      if (!this.live) return;
+      this.live = null;
+      this.changed(false);
+      this.tryHand();
+      return;
+    }
+    if (this.reading() && words.echo(text, this.justRead)) return;
+    const end = this.hearing.length();
+    const person = this.whoIs(voice, lang, end - 1000, end, false),
+      number = person === 1 ? 0 : person,
+      who = person === 1 ? 'ME' : 'OTHER';
+    const { live, chat } = this;
+    const same = live !== null && live.who === who && live.number === number;
+    // Services take back their last words and bring them again a moment later: on screen they stay meanwhile.
+    if (same && !tr && !live.tr && words.begins(live.text, text)) text = live.text;
+    let on = same ? (live.on === 0 ? null : chat.get(live.on)) : this.goesOn(who, number, this.parts.now() - this.lastWordAt);
+    if (on && (on !== chat.last() || !this.isOpen(on, who, number) || (this.want.into && (on.trWaits || on.trFailed || on.lang !== lang)))) on = null;
+    const more = live === null || live.text !== text;
+    this.live = { who, number, text, lang, tr, on: on ? on.id : 0 };
+    if (more) this.wasSaid(text);
+    this.changed(false);
+  }
+
+  /** The last bubble, when it's this speaker's and nobody has it yet. */
+  isOpen(last, who, number) {
+    return last !== null && last.who === who && last.part === this.part && last.number === number && !last.request && last.sent === 'NO' && last.at > 0 && this.lastLineAt > 0;
+  }
+
+  /** The bubble that words after such a pause go on in, null for a new one. */
+  goesOn(who, number, pause) {
+    const last = this.chat.last();
+    return this.isOpen(last, who, number) && pause < SAME_BUBBLE_MS && last.text.length < (this.want.into || last.tr ? TRANSLATED_CHARS : BUBBLE_CHARS) ? last : null;
+  }
+
+  /** Words came: a check of the end starts anew, and who speaks has the floor. */
+  wasSaid(text) {
+    this.lastWordAt = this.parts.now();
+    this.version++;
+    if (this.speaking && words.real(text) >= 2 && !words.isReaction(text)) this.quiet(PART);
+    this.check();
+  }
+
+  line(l) {
+    this.parts.run(() => this.heardLine(l));
+  }
+
+  heardLine(l) {
+    if (this.phase === 'OVER' || !l.text.trim()) return;
+    const was = this.live;
+    this.live = null;
+    if (this.reading() && words.echo(l.text, this.justRead)) {
+      this.parts.log('chat: what the computer read aloud was heard again and left out');
+      this.changed(false);
+      return;
+    }
+    const to = l.endMs >= 0 ? l.endMs : this.hearing.length(),
+      from = l.startMs >= 0 ? l.startMs : -1;
+    // Without times: it came about a second after its last word (as in SpeechLine). What is behind it may not be written down yet.
+    const surely = l.endMs >= 0 ? to : Math.max(0, to - 1000);
+    const person = this.whoIs(l.voice, l.lang, from, to, true),
+      who = person === 1 ? 'ME' : 'OTHER',
+      number = person === 1 ? 0 : person;
+    const text = l.text.trim(),
+      tr = l.tr ? l.tr.trim() : '';
+    const last = this.chat.last(),
+      now = this.parts.now(),
+      translating = this.want.into !== '';
+    // Where its words were shown while they came, there the line stays.
+    const seen = was !== null && was.who === who && was.number === number;
+    const goesOn =
+      (seen
+        ? this.isOpen(last, who, number) && last.id === was.on
+        : this.goesOn(who, number, !last || last.to < 0 || l.startMs < 0 ? now - this.lastWordAt : from - last.to) !== null) &&
+      ((!translating && !last.tr) || (last.lang === l.lang && !last.tr === !tr && !last.trWaits && !last.trFailed));
+    let item;
+    if (goesOn) {
+      item = last;
+      item.text += ' ' + text;
+      if (tr) item.tr += ' ' + tr;
+      item.to = Math.max(item.to, surely);
+    } else item = this.chat.add(new Item({ who, number, text, lang: l.lang, tr, at: now, from, part: this.part, to: surely }));
+    this.lastLineAt = now;
+    if (translating) this.translated(item, l.lang, text);
+    this.wasSaid(l.text);
+    this.changed(true);
+    this.tryHand();
+  }
+
+  moreTranslation(text) {
+    this.parts.run(() => {
+      for (let i = this.chat.items.length - 1; i >= 0; i--) {
+        const x = this.chat.items[i];
+        if (!x.person()) continue;
+        if (!x.trWaits) {
+          x.tr = (x.tr + text).trim();
+          x.trLang = this.into(x.lang);
+          this.changed(true);
+        }
+        return;
+      }
+    });
+  }
+
+  nothing() {
+    this.parts.run(() => {
+      this.live = null;
+      this.changed(false);
+      this.tryHand();
+    });
+  }
+
+  state(s, c, d) {
+    this.parts.run(() => {
+      this.code = s === 'RETRYING' || s === 'REFUSED' ? c : '';
+      this.detail = this.code ? d : '';
+      if (s !== 'OPEN') this.live = null;
+      else if (this.sendAsked) {
+        this.hearing.finish();
+        this.sendAskedAt = this.parts.now();
+        this.parts.later(ChatSession.FINISH_MS + Math.trunc((this.hearing.length() - this.hearing.written()) / 2), () => this.tryHand());
+      }
+      if (s === 'REFUSED' && this.phase === 'ENDING') this.finish(false);
+      this.changed(false);
+    });
+  }
+
+  back() {
+    this.parts.run(() => {
+      this.live = null;
+      this.changed(false);
+    });
+  }
+
+  /** No connection got this sound: it's marked, and written down in one go as soon as that works. */
+  lost(from, to) {
+    this.parts.run(() => {
+      const gap = this.gap(from, to).id;
+      this.changed(true);
+      this.parts.log('chat: ' + Math.trunc((to - from) / 1000) + ' s of sound had no live service; written down from the recording');
+      this.parts.writeDown(from, to, 120_000, (text) => this.parts.run(() => this.filled(gap, text)));
+    });
+  }
+
+  gap(from, to) {
+    return this.chat.add(new Item({ who: 'GAP', at: this.parts.now(), part: this.part, from, to }));
+  }
+
+  filled(gap, text) {
+    const g = this.chat.get(gap);
+    if (!g || text === null || text === undefined || this.phase === 'OVER') return; // Left for the end of the recording.
+    if (!text.trim()) this.chat.remove(g);
+    else {
+      g.who = 'ME';
+      g.text = text.trim();
+    }
+    this.changed(true);
+  }
+
+  credits(left, low) {
+    if (this.parts.credits) this.parts.credits(left, low);
+  }
+
+  drained(complete) {
+    this.parts.run(() => this.finish(complete));
+  }
+
+  log(line) {
+    this.parts.log(line);
+  }
+
+  finish(complete) {
+    if (this.phase !== 'ENDING' || this.ended) return;
+    this.ended = true;
+    const written = this.hearing.written(),
+      end = this.hearing.length();
+    this.hearing.close();
+    // Unfinished words and sound nobody heard: the recording holds them, they're written down from it.
+    if (!complete && (end - written > 400 || (this.live !== null && end > written))) this.gap(written, end);
+    this.live = null;
+    this.phase = 'OVER';
+    this.changed(true);
+    this.parts.over();
+  }
+
+  // ------------------------------------------------------------------ who speaks
+
+  /** 1: you; else the number of another person. keep: it's certain enough to be remembered. */
+  whoIs(voice, lang, from, to, keep) {
+    if (this.phoneOn && this.phonePlays(from, to)) return this.other('phone:' + voice, keep);
+    if (this.want.into && lang) {
+      // In two languages the language says more than the voice does.
+      if (lang === this.mine) {
+        if (keep && voice) this.myVoice = voice;
+        return 1;
+      }
+      if (!voice || voice === this.myVoice) return Math.max(2, this.others);
+      return this.other(voice, keep);
+    }
+    if (!voice || voice === this.myVoice) return 1;
+    // A new connection counts its voices anew: the first one is taken for you again.
+    const connection = voice.substring(0, Math.max(0, voice.indexOf('.')));
+    if (!this.myVoice || !this.myVoice.startsWith(connection + '.')) {
+      if (keep) this.myVoice = voice;
+      return 1;
+    }
+    return this.other(voice, keep);
+  }
+
+  other(voice, keep) {
+    let n = this.people.get(voice);
+    if (n !== undefined) return n;
+    // On a new connection the same voice number is taken for the same person: as good as can be told.
+    const bare = (v) => v.substring(v.indexOf('.') + 1);
+    for (const [known, number] of this.people) if (bare(known) === bare(voice) && known.startsWith('phone:') === voice.startsWith('phone:')) n = number;
+    if (n === undefined) n = this.others + 1;
+    if (keep) {
+      this.people.set(voice, n);
+      this.others = Math.max(this.others, n);
+    }
+    return n;
+  }
+
+  /** The computer itself made sound for most of this stretch. */
+  phonePlays(from, to) {
+    if (from < 0) from = Math.max(0, to - 1500);
+    const a = Math.trunc(from / 100),
+      b = Math.max(a + 1, Math.trunc(to / 100));
+    let n = 0;
+    for (let i = a; i < b; i++) if (this.phoneSound.has(i)) n++;
+    return n * 2 >= b - a;
+  }
+
+  // ------------------------------------------------------------------ translating
+
+  into(lang) {
+    return lang === this.mine ? this.theirs : this.mine;
+  }
+
+  /** The line's translation, when the live service brought none; and which language the other person speaks. */
+  translated(item, lang, text) {
+    if (lang && lang !== this.mine && lang !== this.theirs && words.real(text) >= 2) {
+      this.heardTimes = lang === this.heardLang ? this.heardTimes + 1 : 1;
+      this.heardLang = lang;
+      if (!this.theirs || this.heardTimes >= 2) {
+        this.parts.log('chat: the other language is ' + lang);
+        this.theirs = lang;
+      }
+    } else if (lang === this.theirs) this.heardTimes = 0;
+    // Both ways as soon as both languages are there: until then nobody could say what yours goes into.
+    if (this.theirs && this.want.theirs !== this.theirs && this.chat.items.some((i) => i.person() && i.lang === this.mine)) {
+      this.want = { into: this.mine, theirs: this.theirs };
+      this.hearing.renew();
+    }
+    item.trLang = this.into(item.lang || lang);
+    if (!item.tr && item.trLang && item.trLang !== item.lang) this.byModel(item);
+    // What you said before the other language was known.
+    if (!this.theirs) return;
+    for (const i of this.chat.items)
+      if (i !== item && i.person() && i.part === this.part && !i.tr && !i.trWaits && !i.trFailed && i.lang === this.mine && i.sent === 'NO') {
+        i.trLang = this.theirs;
+        this.byModel(i);
+      }
+  }
+
+  translateAgain(item) {
+    this.parts.run(() => {
+      const i = this.chat.get(item);
+      if (!i || !i.trFailed) return;
+      i.trFailed = '';
+      this.byModel(i);
+      this.changed(false);
+    });
+  }
+
+  byModel(item) {
+    item.trWaits = true;
+    const which = item.id,
+      text = item.text,
+      at = this.chat.index(which);
+    const before = this.chat.items.slice(Math.max(0, at - 3), at).filter((i) => i.person()).map((i) => i.text);
+    this.parts.translate(text, item.lang, item.trLang, before, (tr, why) =>
+      this.parts.run(() => {
+        const i = this.chat.get(which);
+        if (!i) return;
+        const none = tr === null || tr === undefined;
+        i.trWaits = false;
+        if (none) i.trFailed = why || '?';
+        // Said again unchanged: it was in that language already.
+        else if (words.of(tr).join(' ') !== words.of(text).join(' ')) i.tr = tr;
+        if (i.text.length > text.length && !none) this.byModel(i); // More was said meanwhile.
+        this.changed(true);
+      }),
+    );
+  }
+
+  // ------------------------------------------------------------------ handing over
+
+  unsentText() {
+    const all = this.chat.unsent().map((i) => i.text);
+    if (this.live) all.push(this.live.text);
+    return all.join(' ');
+  }
+
+  /** Did what was said just now end with the send word? Asked once it's quiet; it only ever sends. */
+  check() {
+    if (this.assistant === NOBODY || this.phase !== 'RECORDING' || !this.sendWords.length) return;
+    const text = this.unsentText();
+    if (sendWord.endsWith(text, sendWord.sendCandidates(this.sendWords)) === null) return;
+    const asked = this.version,
+      repeated = sendWord.endings(text, this.sendWords) >= 2;
+    this.parts.later(repeated ? ChatSession.REPEATED_QUIET_MS : ChatSession.SEND_QUIET_MS, () => {
+      if (asked !== this.version || this.assistant === NOBODY || this.phase !== 'RECORDING' || this.sendAsked) return;
+      if (repeated) {
+        this.ask(false, true);
+        return;
+      }
+      const w = words.of(text);
+      this.parts.judge(text, { candidate: w[w.length - 1] || '', pauseBeforeMs: null, quietAfterMs: ChatSession.SEND_QUIET_MS }, (v, why) =>
+        this.parts.run(() => {
+          if (!v) {
+            this.notice = 'send word: ' + why;
+            this.parts.log("chat: whether the send word was meant couldn't be asked: " + why);
+            this.changed(false);
+            return;
+          }
+          this.parts.log('chat: send word? ' + v.choice + ' ' + Math.round(v.send * 100) + ' %');
+          if (asked === this.version && v.send >= SEND_AT) this.ask(false, true);
+        }),
+      );
+    });
+  }
+
+  /** The words still being recognised are finished first; without a connection it goes once it's back. */
+  ask(auto, word) {
+    if (this.assistant === NOBODY || this.phase !== 'RECORDING') return;
+    this.notice = '';
+    this.sendAsked = true;
+    this.sendAuto = auto;
+    this.sendWord = word;
+    this.sendAskedAt = this.parts.now();
+    if (this.hearing.state() === 'OPEN') {
+      if (!this.live && this.hearing.length() - this.hearing.written() < 700) {
+        this.tryHand();
+        return;
+      }
+      this.hearing.finish();
+      this.parts.later(ChatSession.FINISH_MS, () => this.tryHand());
+    } else this.tryHand();
+    this.changed(false);
+  }
+
+  tryHand() {
+    if (!this.sendAsked || this.phase !== 'RECORDING') return;
+    if (this.hearing.state() !== 'OPEN' && this.hearing.length() - this.hearing.written() > 700) return; // Once it's back.
+    if (this.live && this.parts.now() - this.sendAskedAt < ChatSession.FINISH_MS) return;
+    if (this.live) {
+      // It didn't finish them: they go as they were heard.
+      const l = this.live;
+      this.heardLine({ text: l.text, lang: l.lang, voice: '', tr: l.tr || null, startMs: -1, endMs: this.hearing.length() });
+      if (!this.sendAsked) return;
+    }
+    this.sendAsked = false;
+    this.handOver(this.sendAuto);
+  }
+
+  handOver(auto) {
+    this.lastHandAt = this.parts.now();
+    const of = this.chat.unsent();
+    if (this.sendWord && !auto && of.length) {
+      const end = of[of.length - 1];
+      end.text = this.withoutWord(end.text);
+      if (!end.text.trim() || sendWord.onlySendWords(end.text, this.sendWords)) {
+        this.chat.remove(end);
+        of.pop();
+      }
+    }
+    if (!of.length) {
+      this.changed(true);
+      return;
+    }
+    const request = this.id + '-' + ++this.turns,
+      to = this.assistant;
+    for (const i of of) Object.assign(i, { request, handedTo: to, sent: 'SENDING' });
+    this.newest = request;
+    this.changed(true);
+    this.hand(request, to, of, auto);
+  }
+
+  /** The send word, however it was heard, isn't part of the message. */
+  withoutWord(text) {
+    const without = sendWord.endsWith(text, sendWord.sendCandidates(this.sendWords));
+    if (without === null) return text.trim();
+    // Said twice, both go; "it's over. Over." keeps its sentence.
+    return sendWord.onlySendWords(without, this.sendWords) ? '' : without;
+  }
+
+  hand(request, to, of, auto) {
+    const missed = this.notHeard.filter((m) => m.from === to);
+    this.notHeard = this.notHeard.filter((m) => m.from !== to);
+    this.changed(true);
+    this.parts.hand({ request, assistant: to, text: said(of, english, true), several: of.some((i) => i.who === 'OTHER'), auto, aloud: this.isAloud, at: of[0].at, missed });
+  }
+
+  // ------------------------------------------------------------------ what comes back
+
+  /** In order (parts.run). A part of an answer (request "" news nobody asked for). insert: a text to insert. title may be left out. */
+  answer(request, from, number, text, insert, title, more) {
+    if (more === undefined) [title, more] = ['', title];
+    if (number > 0) {
+      const key = from + ':' + number;
+      if (this.numbers.has(key)) return;
+      this.numbers.add(key);
+    }
+    const i = put(this.chat, request, from, number, text, insert, title, more, this.parts.now());
+    if (this.isAloud && !insert && this.phase === 'RECORDING' && text.trim()) {
+      this.toSpeak.push({ item: i.id, request, from, number, text, since: this.parts.now() });
+      this.soon();
+      this.tick();
+    }
+    this.changed(true);
+  }
+
+  /** In order (parts.run). How far a message is; why: what it waits for, or why it failed. */
+  sent(request, state, why) {
+    if (mark(this.chat, request, state, why)) this.changed(true);
+  }
+
+  // ------------------------------------------------------------------ reading aloud
+
+  /** Something is being read, or was a moment ago: the microphone may hear it. */
+  reading() {
+    return this.speaking !== null || this.parts.now() < this.readUntil;
+  }
+
+  tick() {
+    if (this.ticking) return;
+    this.ticking = true;
+    this.parts.later(200, () => this.ticked());
+  }
+
+  ticked() {
+    this.ticking = false;
+    if (this.phase !== 'RECORDING') return;
+    this.speakNext();
+    const every = this.seconds * 1000;
+    if (every > 0 && this.assistant !== NOBODY && !this.sendAsked && this.parts.now() - this.lastHandAt >= every) {
+      // In the middle of a sentence it waits a little for its end.
+      if (!this.chat.unsent().length && !this.live) this.lastHandAt = this.parts.now();
+      else if (!this.live || this.parts.now() - this.lastHandAt >= every + Math.min(10_000, every / 2)) this.ask(true, false);
+    }
+    if (this.seconds > 0 || this.toSpeak.length || this.speaking) this.tick();
+  }
+
+  /** Only into silence, only for your newest message, never later. */
+  speakNext() {
+    const now = this.parts.now();
+    while (!this.speaking && this.toSpeak.length) {
+      const p = this.toSpeak[0];
+      // With the clock on, a new part goes out while the answer to the last one is still on its way: that one is read all the same.
+      const older = this.seconds === 0 && p.request !== '' && p.request !== this.newest;
+      const saidMore = this.seconds === 0 && this.wordsSince() >= 2;
+      if (older || saidMore || now - p.since > ChatSession.WAIT_FOR_QUIET_MS) {
+        this.toSpeak.shift();
+        this.unheard(p, '');
+        this.changed(true);
+        continue;
+      }
+      // A sound holds it until it's clear whether words come of it (they show a while later); noise doesn't.
+      // Without a connection no words can come, so any sound may be somebody speaking.
+      const sound = now - this.lastVoiceAt < ChatSession.QUIET_MS && (this.lastVoiceAt - this.soundSince < ChatSession.NOISE_MS || this.hearing.state() !== 'OPEN');
+      if (this.live || sound || now - this.lastWordAt < ChatSession.QUIET_MS) return;
+      this.toSpeak.shift();
+      this.speaking = p;
+      this.justRead = this.justRead.slice(-600) + ' ' + p.text;
+      this.changed(false);
+      this.parts.speak(p, (chars) => this.parts.run(() => this.spoke(p, chars)));
+      this.soon();
+    }
+  }
+
+  soon() {
+    if (this.speaking && this.toSpeak.length && this.parts.soon) this.parts.soon(this.toSpeak.slice(0, 2));
+  }
+
+  /** Your words since you last handed something over. */
+  wordsSince() {
+    let n = 0;
+    for (const i of this.chat.unsent()) if (i.who === 'ME') n += words.real(i.text);
+    if (this.live && this.live.who === 'ME') n += words.real(this.live.text);
+    return n;
+  }
+
+  spoke(p, chars) {
+    if (this.speaking !== p) return;
+    this.speaking = null;
+    const now = this.parts.now();
+    this.readUntil = now + 1500;
+    // A sound still going on as one part ends doesn't hold the next.
+    if (now - this.soundOver < 700) {
+      this.soundSince = now - ChatSession.NOISE_MS;
+      this.lastVoiceAt = now;
+    }
+    const i = this.chat.get(p.item);
+    if (chars < 0 || chars >= p.text.length) {
+      if (i && !i.heard) i.heard = HEARD;
+      if (p.number > 0) this.parts.heard(p.from, p.number);
+    } else this.unheard(p, p.text.substring(0, chars));
+    this.changed(true);
+    this.speakNext();
+    this.tick();
+  }
+
+  unheard(p, upTo) {
+    const i = this.chat.get(p.item);
+    if (i) i.heard = !upTo.trim() && i.heard !== HEARD && i.heard !== PART ? MISSED : PART;
+    if (p.number > 0) this.notHeard.push({ from: p.from, number: p.number, upTo });
+  }
+
+  /** Stops reading. why "": you switched it off, so nothing counts as missed. */
+  quiet(why) {
+    if (why) for (const p of this.toSpeak) this.unheard(p, '');
+    this.toSpeak = [];
+    if (this.speaking) this.parts.stopSpeaking(); // It tells how far it got (spoke).
+  }
+
+  /** What wasn't heard by the end. After over(). */
+  missed() {
+    return this.notHeard;
+  }
+}
+
+/** Puts it behind what it answers, so what you're saying meanwhile stays the newest. */
+function put(chat, request, from, number, text, insert, title, more, now) {
+  let after = -1,
+    same = null;
+  if (request)
+    for (const i of chat.items) {
+      if (i.request !== request) continue;
+      after = i.id;
+      if (i.who === 'ASSISTANT') same = i;
+      else {
+        i.sent = 'ANSWERED';
+        i.why = '';
+      }
+    }
+  if (same && same.open && !same.insert && !insert) {
+    same.text = markdown.join(same.text, text);
+    same.open = more;
+    same.fresh = true;
+    same.lastNumber = Math.max(same.lastNumber, number);
+    return same;
+  }
+  // What you said may have been answered before, by it or another one: the newest answer is the last.
+  if (after >= 0) for (let n = chat.index(after) + 1; n < chat.items.length && earlier(chat, chat.items[n], request); n++) after = chat.items[n].id;
+  const i = new Item({
+    who: 'ASSISTANT',
+    number: from,
+    request,
+    text: insert ? text.trim() : text.trimEnd(),
+    insert,
+    title: (title || '').trim(),
+    open: more && !insert,
+    fresh: true,
+    at: now,
+    lastNumber: number,
+  });
+  return after < 0 ? chat.add(i) : chat.addAfter(after, i);
+}
+
+/** An answer to what has been handed over anew since. */
+function earlier(chat, a, request) {
+  if (a.who !== 'ASSISTANT' || a.request === request) return false;
+  if (!a.request) return a.lastNumber === 0; // Of a version before 5.0; news has a number.
+  return !chat.items.some((i) => i.person() && i.request === a.request);
+}
+
+function mark(chat, request, state, why) {
+  let any = false;
+  for (const i of chat.items) {
+    if (i.request !== request) continue;
+    any = true;
+    if (i.who === 'ASSISTANT') {
+      if (state === 'ANSWERED' || state === 'FAILED') i.open = false;
+      continue;
+    }
+    // "There" can come after its first answer.
+    if (i.sent === 'ANSWERED' && state !== 'FAILED') continue;
+    i.sent = state;
+    i.why = why;
+  }
+  return any;
+}
+
+// Lowered by tests.
+Object.assign(ChatSession, { SEND_QUIET_MS: 1500, REPEATED_QUIET_MS: 700, FINISH_MS: 1500, QUIET_MS: 1100, NOISE_MS: 3000, WAIT_FOR_QUIET_MS: 30_000, END_MS: 6000 });
+Object.assign(ChatSession, { put, mark, View });
+
+module.exports = { ChatSession, View, put, mark, SAME_BUBBLE_MS, BUBBLE_CHARS, TRANSLATED_CHARS };

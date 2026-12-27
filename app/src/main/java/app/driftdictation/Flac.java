@@ -6,7 +6,7 @@ import java.security.MessageDigest;
  * 16 kHz mono 16-bit PCM as FLAC: lossless, so the speech model hears exactly the recording, in
  * about half the bytes of a WAV. On mobile data the upload is most of the wait for the text (1.9 MB
  * once took 17 s). A small encoder of its own (fixed predictors, Rice coding), no dependency;
- * macos/src/core/flac.js is the same one and gives the same bytes.
+ * desktop/src/core/flac.js is the same one and gives the same bytes.
  */
 final class Flac {
   private Flac() {}

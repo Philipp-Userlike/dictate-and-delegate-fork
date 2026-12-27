@@ -1,0 +1,192 @@
+'use strict';
+// The small window over other apps: placing it, moving it, its two heights, and when it comes and
+// goes. What stands in it is the Board's (core/board.js); it never takes the keyboard.
+
+const path = require('path');
+const { BrowserWindow, ipcMain, screen } = require('electron');
+
+const RENDERER = path.join(__dirname, '..', 'renderer');
+const WIDTH = 480, LOW = 158, HIGH = 340, HIGH_MIN = 190, HIGH_SHARE = 0.8, EDGE = 28;
+/** Where it was put, and how high it is unfolded. */
+const X = 'chatX', Y = 'chatY', HEIGHT = 'chatHeight';
+
+class SmallWindow {
+  /** covered(id): the app's own window is in front and shows this chat; then this one isn't needed. */
+  constructor({ ctx, hub, board, covered, openExternal, onTouch = () => {} }) {
+    Object.assign(this, { ctx, hub, board, covered, onTouch, dragged: null, last: '', timer: null });
+    const { floating } = ctx.platform;
+    this.win = new BrowserWindow({
+      width: WIDTH,
+      height: LOW,
+      frame: false,
+      transparent: !this.square(),
+      backgroundColor: this.square() ? '#1b1f26' : '#00000000',
+      resizable: false,
+      movable: true,
+      hasShadow: this.square(),
+      alwaysOnTop: true,
+      fullscreenable: false,
+      maximizable: false,
+      minimizable: false,
+      show: false,
+      title: ctx.flavor.name,
+      ...floating.options,
+      webPreferences: { preload: path.join(RENDERER, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
+    });
+    const { win } = this;
+    const prepare = (when) => ctx.windowLog.log('small window: ' + when, String(floating.prepare(win) || ''));
+    prepare('created');
+    win.on('show', () => prepare('shown'));
+    win.loadFile(path.join(RENDERER, 'small.html'));
+    win.on('close', (e) => {
+      if (this.quitting) return;
+      e.preventDefault(); // Closed by the desktop (Alt+F4, the taskbar): as with its own button.
+      board.act('close');
+    });
+    // A crash of its page must not take the way to Stop away.
+    win.webContents.on('render-process-gone', (_e, d) => {
+      ctx.log(`small window: its page ended (${d.reason}); loading it again`);
+      if (!win.isDestroyed()) win.webContents.reload();
+    });
+
+    const mine = (fn) => (e, ...a) => (!win.isDestroyed() && e.sender === win.webContents ? fn(...a) : undefined);
+    ipcMain.on('small:ready', mine(() => {
+      win.webContents.send('small:look', { square: this.square(), nativeDrag: ctx.platform.caps().floatingWindow.how === 'a window' });
+      board.fresh();
+      this.last = '';
+      this.draw();
+    }));
+    ipcMain.on('small:touch', mine(() => {
+      onTouch();
+      board.touch();
+    }));
+    ipcMain.handle('small:act', mine((name, arg, more) => {
+      onTouch();
+      return this.hub.run(() => board.act(name, arg, more));
+    }));
+    ipcMain.on('chat:url', mine((url) => openExternal(url)));
+    ipcMain.on('small:drag', mine((what, how, dx, dy) => this.drag(what, how, dx, dy)));
+    hub.on('change', () => this.soon());
+    board.on('change', () => this.soon());
+    this.tick = setInterval(() => this.second(), 1000);
+    // A screen was taken away or changed: it must stay where it can be reached.
+    for (const e of ['display-removed', 'display-metrics-changed']) screen.on(e, () => win.isVisible() && this.place());
+  }
+
+  /** Where a window can't be see-through (no compositor), its corners are square. */
+  square() {
+    return !!process.env.DD_SQUARE || (process.platform === 'linux' && !!process.env.DD_E2E);
+  }
+
+  soon() {
+    if (this.timer) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.hub.run(() => this.draw());
+    }, 40);
+  }
+
+  second() {
+    const { board, hub } = this;
+    if (hub.now && this.win.isVisible()) this.soon(); // The time in it.
+    if (!board.id || !this.win.isVisible() || !board.idle()) return;
+    const { id } = board;
+    hub.close(id);
+    hub.leftFailed(id);
+  }
+
+  draw() {
+    const { win, board, hub } = this;
+    if (win.isDestroyed()) return;
+    board.show(hub.shown);
+    const wanted = !!hub.shown && !this.covered(hub.shown);
+    const s = hub.shown ? board.state({ visible: wanted }) : null;
+    if (!s || !wanted) {
+      if (win.isVisible()) win.hide();
+      return;
+    }
+    win.webContents.send('small', s);
+    const height = s.expanded ? this.high() : LOW;
+    if (!win.isVisible()) {
+      this.place(height);
+      win.showInactive();
+      win.moveTop();
+    } else if (!this.dragged && win.getBounds().height !== height) this.place(height);
+    clearTimeout(this.again);
+    if (hub.now) this.again = setTimeout(() => this.soon(), 200); // How loud it is.
+  }
+
+  area() {
+    const p = this.at();
+    return (p ? screen.getDisplayNearestPoint(p) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea;
+  }
+
+  /** Where you put it, null when you never did. */
+  at() {
+    const x = this.ctx.prefs.get(X, null), y = this.ctx.prefs.get(Y, null);
+    return x === null || y === null ? null : { x, y };
+  }
+
+  high(area = this.area()) {
+    return Math.max(HIGH_MIN, Math.min(Number(this.ctx.prefs.get(HEIGHT, HIGH)) || HIGH, Math.round(area.height * HIGH_SHARE)));
+  }
+
+  /** At the bottom in the middle until you put it elsewhere; always whole on a screen. Low down it grows upwards. */
+  place(height = this.win.getBounds().height) {
+    const area = this.area(), p = this.at(), width = Math.min(WIDTH, area.width - 16);
+    const x = p ? p.x : Math.round(area.x + (area.width - width) / 2);
+    // Its lower edge stays when it was put into the lower half.
+    const bottom = p ? p.y + LOW : area.y + area.height - EDGE;
+    const low = bottom > area.y + area.height / 2;
+    const y = low ? bottom - height : p.y;
+    this.bounds(area, x, y, width, height);
+  }
+
+  bounds(area, x, y, width, height) {
+    const h = Math.min(height, area.height);
+    this.win.setBounds({
+      x: Math.round(Math.min(Math.max(x, area.x), area.x + area.width - width)),
+      y: Math.round(Math.min(Math.max(y, area.y), area.y + area.height - h)),
+      width,
+      height: h,
+    });
+  }
+
+  drag(what, how, dx, dy) {
+    const { win } = this;
+    if (what === 'start') {
+      this.dragged = { from: win.getBounds(), how };
+      return;
+    }
+    const d = this.dragged;
+    if (!d) return;
+    if (what === 'move') {
+      const at = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+      if (d.how === 'height') {
+        const most = Math.min(Math.round(at.height * HIGH_SHARE), at.y + at.height - d.from.y);
+        win.setBounds({ ...d.from, height: Math.max(HIGH_MIN, Math.min(d.from.height + Math.round(Number(dy) || 0), most)) });
+      } else this.bounds(at, d.from.x + (Number(dx) || 0), d.from.y + (Number(dy) || 0), d.from.width, d.from.height);
+      d.moved = true;
+      return;
+    }
+    this.dragged = null;
+    if (!d.moved) return;
+    const b = win.getBounds(), { prefs } = this.ctx;
+    if (d.how === 'height') prefs.set(HEIGHT, b.height);
+    // Kept as where the folded one stands: its lower edge in the lower half, else its upper one.
+    const area = screen.getDisplayNearestPoint({ x: b.x, y: b.y }).workArea, low = b.y + b.height > area.y + area.height / 2;
+    prefs.set(X, b.x);
+    prefs.set(Y, low ? b.y + b.height - LOW : b.y);
+  }
+
+  end() {
+    this.quitting = true;
+    clearInterval(this.tick);
+    clearTimeout(this.timer);
+    clearTimeout(this.again);
+    this.board.end();
+    if (!this.win.isDestroyed()) this.win.destroy();
+  }
+}
+
+module.exports = { SmallWindow, X, Y, HEIGHT };

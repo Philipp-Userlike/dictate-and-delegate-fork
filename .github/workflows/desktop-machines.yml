@@ -1,0 +1,53 @@
+# The computer app on real Windows and Mac machines. Only by hand (desktop/scripts/ci/run.sh): private
+# repositories pay for these minutes, the Mac's most of all, and each job counts in whole minutes.
+name: desktop machines
+on:
+  workflow_dispatch:
+    inputs:
+      runner: { description: 'windows-2025, windows-11-arm, macos-26, macos-15, macos-15-intel …', required: true }
+      part: { description: 'layer: src/platform by itself (test/layer). app: the packages of a release here (scripts/ci/try-app.js)', default: layer }
+      only: { description: 'Only these checks', default: '' }
+      times: { description: 'layer: the browsers this often', default: '1' }
+      release: { description: 'app: the tag to install, then the one to update to (a b)', default: '' }
+run-name: ${{ inputs.part }} on ${{ inputs.runner }} ${{ inputs.only }}
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    defaults: { run: { shell: bash, working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js
+        if: inputs.part == 'layer'
+      - name: A sound card (these machines have none)
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - name: What a person allows in macOS's questions (nobody answers them here)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
+            sudo sqlite3 "$db" "insert or replace into access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier,flags) select 'kTCCServiceAudioCapture',client,client_type,2,auth_reason,auth_version,'UNUSED',0 from access where service='kTCCServiceMicrophone'"
+            for s in Microphone AudioCapture Accessibility PostEvent ListenEvent ScreenCapture; do
+              sudo sqlite3 "$db" "insert or replace into access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier,flags) values ('kTCCService$s','app.driftdictation.mac',0,2,4,1,'UNUSED',0)"
+            done
+          done
+      - name: Try it
+        timeout-minutes: 8
+        env: { DD_TIMES: '${{ inputs.times }}', DD_ONLY: '${{ inputs.only }}', DD_REPORT: out/report.jsonl, GH_TOKEN: '${{ github.token }}', DD_RELEASES: '${{ inputs.release }}' }
+        run: |
+          mkdir -p out
+          if [ "${{ inputs.part }}" = app ]; then node scripts/ci/try-app.js
+          else node_modules/electron/dist/$([ "$RUNNER_OS" = Windows ] && echo electron.exe || echo Electron.app/Contents/MacOS/Electron) test/layer; fi
+      # Twice: on Windows it now and then ends without having done or said anything.
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: out, path: desktop/out, retention-days: 2 }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: again, path: desktop/out, retention-days: 2 }
