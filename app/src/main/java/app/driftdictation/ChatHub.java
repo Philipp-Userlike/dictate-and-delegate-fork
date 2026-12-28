@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.File;
@@ -462,6 +463,7 @@ final class ChatHub {
     volatile boolean phoneSound;
     volatile String input = "";
     private volatile Speaker speaker;
+    private final SentSound sentSound = new SentSound();
     private final AtomicBoolean saveQueued = new AtomicBoolean();
     private volatile boolean over;
     /** Not in the note yet: by the part of the cost it belongs to ("" writing down), and by live service. */
@@ -650,6 +652,14 @@ final class ChatHub {
     public void stopSpeaking() {
       Speaker s = speaker;
       if (s != null) s.stop();
+    }
+
+    public void sentSound() {
+      try {
+        sentSound.play(app.getSystemService(AudioManager.class).getMode() == AudioManager.MODE_IN_COMMUNICATION);
+      } catch (RuntimeException ex) { // The recording goes on without it.
+        log("chat: the sound for a sent message couldn't be played: " + ex);
+      }
     }
 
     public void heard(int a, long number) {
@@ -879,6 +889,7 @@ final class ChatHub {
   private void ended(Recording r) {
     ChatService.closeMicrophone();
     r.closeSpeaker();
+    r.sentSound.release();
     ChatSession.View v = r.session.view();
     Chat chat = v.chat();
     r.over = true;

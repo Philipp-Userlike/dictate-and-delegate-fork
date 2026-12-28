@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ChatSession, SAME_BUBBLE_MS } = require('../src/core/chat-session');
-const { Chat, Item, english } = require('../src/core/chat');
+const { Chat, Item, BUILT_IN, english } = require('../src/core/chat');
 const { BYTES_PER_MS } = require('../src/core/live-speech');
 
 /** The live service: sound counts as written once a line came for it. */
@@ -27,7 +27,7 @@ function ear() {
 
 class World {
   constructor() {
-    Object.assign(this, { now: 1_000_000, due: [], ear: ear(), handed: [], spoken: [], heard: [], judged: [], translated: [], log: [], soon: [] });
+    Object.assign(this, { now: 1_000_000, due: [], ear: ear(), handed: [], spoken: [], heard: [], judged: [], translated: [], log: [], soon: [], sounds: 0 });
     this.speaking = this.want = this.noVerdict = null;
     this.cutAt = this.written = 0;
     /** What the accurate model writes; null: it can't be asked. */
@@ -51,6 +51,7 @@ class World {
         this.speaking = null;
         ended(this.cutAt);
       },
+      sentSound: () => this.sounds++,
       heard: (_from, number) => this.heard.push(number),
       changed() {},
       over: () => (this.over = true),
@@ -499,6 +500,64 @@ test('anAnswerStandsBehindItsMessageAndMarksIt', () => {
   assert.equal(items()[0].sent, 'ANSWERED');
   s.sent('rec-1', 'THERE', '');
   assert.equal(items()[0].sent, 'ANSWERED');
+});
+
+function over(text) {
+  say(text + ' Over.');
+  w.pass(3000);
+}
+
+test('aSoundSaysOnceThatWhatYouEndedWithTheSendWordIsThere', () => {
+  s.choose(0);
+  over('Wann fährt der Bus?');
+  s.sent('rec-1', 'SENDING', 'no connection');
+  assert.deepEqual([w.handed.length, w.sounds], [1, 0], 'on its way');
+  s.sent('rec-1', 'THERE', 'not reached');
+  assert.equal(w.sounds, 0, 'the assistant waits');
+  s.sent('rec-1', 'THERE', '');
+  s.sent('rec-1', 'THERE', '');
+  answer('rec-1', 1, 'Um acht.');
+  assert.equal(w.sounds, 1);
+  over('Und der Zug?');
+  answer('rec-2', 2, 'Um neun.');
+  assert.equal(w.sounds, 2, 'its answer came first');
+});
+
+test('noSoundForSendFailuresAndAfterStop', () => {
+  s.choose(0);
+  ask('Mit dem Knopf.');
+  s.sent('rec-1', 'THERE', '');
+  over('Das geht schief.');
+  s.sent('rec-2', 'FAILED', 'refused');
+  over('Und das Letzte.');
+  s.stop();
+  s.sent('rec-3', 'THERE', '');
+  assert.deepEqual([w.handed.length, w.sounds], [3, 0]);
+});
+
+test('noSentSoundOnceYouHaveGoneOnTalking', () => {
+  s.choose(0);
+  over('Wann fährt der Bus?');
+  say('Und noch etwas.');
+  s.sent('rec-1', 'THERE', '');
+  assert.equal(w.sounds, 0);
+});
+
+test('theBuiltInAssistantHasItAtOnce', () => {
+  s.choose(BUILT_IN);
+  over('Schreib eine Mail.');
+  assert.equal(w.sounds, 1);
+});
+
+test('theSentSoundIsNotSomebodySpeaking', () => {
+  s.choose(0);
+  s.aloud(true);
+  over('Wann fährt der Bus?');
+  s.sent('rec-1', 'THERE', '');
+  noise(200);
+  answer('rec-1', 1, 'Um acht.');
+  w.pass(300);
+  assert.equal(w.spoken.length, 1);
 });
 
 test('aChatIsKeptAsItWas', () => {

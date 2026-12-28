@@ -13,7 +13,7 @@
 //   openRouter  transcribe, ready()
 //   judge(said, words, ending), builtIn(chat, request, aloud, name), generation(id)
 //   attachments, archive, soundFile, assistantName(a), offered(), robot(a)
-//   speaker({log, trouble, paid}), microphone { reopen(), close() }
+//   makeSpeaker({log, trouble, paid}), playSent(), microphone { reopen(), close() }
 //   problem({id, title, text}), resolved(id), credits(left, low)
 
 const fs = require('fs');
@@ -1447,6 +1447,10 @@ class Recording {
     this.speaks = null;
     this.voiceNote = '';
     if (s) s.close();
+  }
+
+  sentSound() {
+    this.hub.playSent();
   }
 
   heard(from, number) {

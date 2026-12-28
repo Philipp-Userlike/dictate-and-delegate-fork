@@ -62,6 +62,9 @@ final class ChatSession implements SpeechLine.Events {
     /** Its answer was read aloud to the end. */
     void heard(int from, long number);
 
+    /** A message sent with the send word has reached the assistant's side: a sound says so, as you may not be looking. */
+    void sentSound();
+
     /** content: the chat itself changed, it's to be saved. */
     void changed(boolean content);
 
@@ -103,6 +106,8 @@ final class ChatSession implements SpeechLine.Events {
 
   // Lowered by tests.
   static long SEND_QUIET_MS = 1500, REPEATED_QUIET_MS = 700, FINISH_MS = 1500, QUIET_MS = 1100, NOISE_MS = 3000, WAIT_FOR_QUIET_MS = 30_000, END_MS = 6000;
+  /** The microphone may hear the sound for a sent message (sentSound): for so long nothing counts as somebody speaking. */
+  static final long SENT_SOUND_MS = 300;
   /** A bubble goes on while the same person speaks: until this pause, or this many characters. */
   static final long SAME_BUBBLE_MS = 8000;
   static final int BUBBLE_CHARS = 600, TRANSLATED_CHARS = 160;
@@ -114,6 +119,9 @@ final class ChatSession implements SpeechLine.Events {
   private final List<String> sendWords;
   private final Hearing hearing;
   private final Chat chat;
+  /** Messages sent with the send word that haven't reached the assistant's side yet, as far as is known. */
+  private final java.util.Set<String> byWord = new java.util.HashSet<>();
+  private volatile long sentSoundUntil;
 
   private Phase phase = Phase.RECORDING;
   private String code = "", detail = "", notice = "";
@@ -199,8 +207,8 @@ final class ChatSession implements SpeechLine.Events {
       synchronized (phoneSound) {
         phoneSound.set((int) (at / 100));
       }
-    if (voice) {
-      long now = parts.now();
+    long now = parts.now();
+    if (voice && now >= sentSoundUntil) {
       if (speaking != null) {
         soundOver = now;
         return;
@@ -769,10 +777,12 @@ final class ChatSession implements SpeechLine.Events {
       i.sent = Chat.Sent.SENDING;
     }
     newest = request;
+    if (word) byWord.add(request);
     changed(true);
     List<Integer> ids = new ArrayList<>();
     for (Chat.Item i : of) ids.add(i.id);
     hand(request, to, ids, auto);
+    if (to == Chat.BUILT_IN) there(request); // It's in the app itself: handed over is there.
   }
 
   /** The send word, however it was heard, isn't part of the message. */
@@ -805,6 +815,7 @@ final class ChatSession implements SpeechLine.Events {
 
   void answer(String request, int from, long number, String text, boolean insert, String title, boolean more) {
     if (number > 0 && !numbers.add(from + ":" + number)) return;
+    there(request);
     Chat.Item i = put(chat, request, from, number, text, insert, title, more, parts.now());
     if (aloud && !insert && phase == Phase.RECORDING && !text.isBlank()) {
       toSpeak.add(new Piece(i.id, request, from, number, text, parts.now()));
@@ -861,7 +872,15 @@ final class ChatSession implements SpeechLine.Events {
 
   /** On its thread. How far a message is; why: what it waits for, or why it failed. */
   void sent(String request, Chat.Sent state, String why) {
+    if (state == Chat.Sent.THERE && why.isEmpty()) there(request);
     if (mark(chat, request, state, why)) changed(true);
+  }
+
+  /** It's on the assistant's side. No sound once you've gone on talking: it can take minutes without a connection. */
+  private void there(String request) {
+    if (!byWord.remove(request) || phase != Phase.RECORDING || live != null || !chat.unsent().isEmpty()) return;
+    sentSoundUntil = parts.now() + SENT_SOUND_MS;
+    parts.sentSound();
   }
 
   static boolean mark(Chat chat, String request, Chat.Sent state, String why) {
