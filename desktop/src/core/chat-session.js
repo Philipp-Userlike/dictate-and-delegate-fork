@@ -289,7 +289,7 @@ class ChatSession {
       this.tryHand();
       return;
     }
-    if (this.reading() && words.echo(text, this.justRead)) return;
+    if (this.reading() && words.echo(text, this.justRead, true)) return;
     const end = this.hearing.length();
     const person = this.whoIs(voice, lang, end - 1000, end, false),
       number = person === 1 ? 0 : person,
@@ -764,7 +764,7 @@ class ChatSession {
       // A sound holds it until it's clear whether words come of it (they show a while later); noise doesn't.
       // Without a connection no words can come, so any sound may be somebody speaking.
       const sound = now - this.lastVoiceAt < ChatSession.QUIET_MS && (this.lastVoiceAt - this.soundSince < ChatSession.NOISE_MS || this.hearing.state() !== 'OPEN');
-      if (this.live || sound || now - this.lastWordAt < ChatSession.QUIET_MS) return;
+      if (this.live || sound || now < this.sentSoundUntil || now - this.lastWordAt < ChatSession.QUIET_MS) return;
       this.toSpeak.shift();
       this.speaking = p;
       this.justRead = this.justRead.slice(-600) + ' ' + p.text;

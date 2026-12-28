@@ -350,7 +350,7 @@ final class ChatSession implements SpeechLine.Events {
       tryHand();
       return;
     }
-    if (reading() && Words.echo(text, justRead)) return;
+    if (reading() && Words.echo(text, justRead, true)) return;
     int person = who(voice, lang, hearing.length() - 1000, hearing.length(), false), number = person == 1 ? 0 : person;
     Chat.Who who = person == 1 ? Chat.Who.ME : Chat.Who.OTHER;
     boolean same = live != null && live.who() == who && live.number() == number;
@@ -392,7 +392,7 @@ final class ChatSession implements SpeechLine.Events {
     if (phase == Phase.OVER || l.text().isBlank()) return;
     Live was = live;
     live = null;
-    if (reading() && Words.echo(l.text(), justRead)) {
+    if (reading() && Words.echo(l.text(), justRead, false)) {
       parts.log("chat: what the phone read aloud was heard again and left out");
       changed(false);
       return;
@@ -942,7 +942,7 @@ final class ChatSession implements SpeechLine.Events {
       // A sound holds it until it's clear whether words come of it (they show a while later); noise doesn't.
       // Without a connection no words can come, so any sound may be somebody speaking.
       boolean sound = now - lastVoiceAt < QUIET_MS && (lastVoiceAt - soundSince < NOISE_MS || hearing.state() != SpeechLine.State.OPEN);
-      if (live != null || sound || now - lastWordAt < QUIET_MS) return;
+      if (live != null || sound || now < sentSoundUntil || now - lastWordAt < QUIET_MS) return;
       toSpeak.poll();
       speaking = p;
       justRead = (justRead.length() > 600 ? justRead.substring(justRead.length() - 600) : justRead) + " " + p.text();

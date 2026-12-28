@@ -512,6 +512,10 @@ public class ChatSessionTest {
 
   /** An answer is being read; heard: what the microphone brings meanwhile. */
   private static World readingOver(String heard) {
+    return readingOver(heard, "The blue bicycle is ready, and you can pick it up at the shop on Friday.");
+  }
+
+  private static World readingOver(String heard, String read) {
     World w = new World();
     ChatSession s = new ChatSession("rec", 0, "en", List.of("over"), false, new Chat(), w);
     s.choose(0);
@@ -519,7 +523,7 @@ public class ChatSessionTest {
     s.line(rl("What is new?", "en"));
     s.send();
     w.pass(3000);
-    s.answer("rec-1", 0, 1, "The blue bicycle is ready, and you can pick it up at the shop on Friday.", false, false);
+    s.answer("rec-1", 0, 1, read, false, false);
     w.pass(3000);
     assertTrue(s.view().speaking());
     s.partial(heard, "en", "1.1", null);
@@ -542,6 +546,34 @@ public class ChatSessionTest {
   public void itsOwnVoiceHeardALittleWrongDoesntStopIt() {
     for (String heard : List.of("the blue bicycle is ready and you can", "the blue icicle is ready and you can pick it up", "you can pick it up at a shop on Friday"))
       assertTrue(heard, readingOver(heard).session.view().speaking());
+  }
+
+  @Test
+  public void itsOwnVoiceDoesntStopItWithHalfAWordOrANumberWrittenOtherwise() {
+    String[][] cases = {
+      {"you can pick it up at a sh", "The blue bicycle is ready, and you can pick it up at the shop on Friday."},
+      {"the new version for your phone is five point six point three and the old one stays", "The new version for your phone is 5.6.3 and the old one stays there for a while."},
+      {"the lamp costs about twenty five euros in the shop on the corner", "The lamp costs about 25 € in the shop on the corner of the street."},
+    };
+    for (String[] c : cases) {
+      ChatSession s = readingOver(c[0], c[1]).session;
+      if (c == cases[0]) continue; // half a word is only in live text
+      s.line(rl(c[0], "en"));
+      assertEquals("not written down as yours: " + c[0], 2, s.view().chat().items.size());
+    }
+    assertTrue(readingOver(cases[0][0]).session.view().speaking());
+    assertTrue(readingOver(cases[2][0], cases[2][1]).session.view().speaking());
+  }
+
+  @Test
+  public void noAnswerStartsWhileTheSentSoundMayHideThatYouBegin() {
+    s.choose(0);
+    s.aloud(true);
+    over("Wann fährt der Bus?");
+    s.sent("rec-1", Chat.Sent.THERE, "");
+    s.answer("rec-1", 0, 1, "Um acht.", false, false);
+    noise(1000);
+    assertEquals(0, w.spoken.size());
   }
 
   @Test

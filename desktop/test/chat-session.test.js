@@ -390,12 +390,12 @@ test('itsOwnVoiceIsntTakenForSomebodys', () => {
 });
 
 /** An answer is being read; heard: what the microphone brings meanwhile. */
-function readingOver(heard) {
+function readingOver(heard, read = 'The blue bicycle is ready, and you can pick it up at the shop on Friday.') {
   begin(false, 'en');
   s.choose(0);
   s.aloud(true);
   ask('What is new?');
-  answer('rec-1', 1, 'The blue bicycle is ready, and you can pick it up at the shop on Friday.');
+  answer('rec-1', 1, read);
   w.pass(3000);
   assert.ok(s.view().speaking);
   s.partial(heard, 'en', '1.1', null);
@@ -415,6 +415,31 @@ test('itsOwnVoiceHeardALittleWrongDoesntStopIt', () => {
     readingOver(heard);
     assert.ok(s.view().speaking, heard);
   }
+});
+
+test('itsOwnVoiceDoesntStopItWithHalfAWordOrANumberWrittenOtherwise', () => {
+  const cases = [
+    ['you can pick it up at a sh', 'The blue bicycle is ready, and you can pick it up at the shop on Friday.', true],
+    ['the new version for your phone is five point six point three and the old one stays', 'The new version for your phone is 5.6.3 and the old one stays there for a while.'],
+    ['the lamp costs about twenty five euros in the shop on the corner', 'The lamp costs about 25 € in the shop on the corner of the street.', true],
+  ];
+  for (const [heard, read, goesOn] of cases) {
+    readingOver(heard, read);
+    if (goesOn) assert.ok(s.view().speaking, heard);
+    if (heard === cases[0][0]) continue; // half a word is only in live text
+    s.line({ text: heard, lang: 'en', voice: '', tr: null, startMs: 0, endMs: 1000 });
+    assert.equal(items().length, 2, 'not written down as yours: ' + heard);
+  }
+});
+
+test('noAnswerStartsWhileTheSentSoundMayHideThatYouBegin', () => {
+  s.choose(0);
+  s.aloud(true);
+  over('Wann fährt der Bus?');
+  s.sent('rec-1', 'THERE', '');
+  answer('rec-1', 1, 'Um acht.');
+  noise(1000);
+  assert.equal(w.spoken.length, 0);
 });
 
 test('severalVoicesAreSeveralPeople', () => {
