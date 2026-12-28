@@ -197,6 +197,8 @@ dd.on('mic:devices', async (id) => {
 // while it runs. One audio graph stays open the whole time, so switching the computer's sound (or
 // losing it, or changing the microphone) never costs a frame of the other: silence takes its place.
 let listen = null;
+/** The recording whose microphones are still being opened. Its stand-in may record already, so a stop closes it too. */
+let opening = null;
 let listenTurn = 0;
 
 /** The microphone's stream; the default one when the chosen one isn't there (said in a warning). */
@@ -208,6 +210,46 @@ async function openMic({ deviceId = '', call = false }) {
     if (!deviceId || !['OverconstrainedError', 'NotFoundError', 'NotReadableError'].includes(e && e.name)) throw e;
     return { stream: await navigator.mediaDevices.getUserMedia({ audio: constraints }), instead: true };
   }
+}
+
+/**
+ * The stand-in: the computer's own microphone, when the wanted one is a Bluetooth headset's: opening that takes about
+ * a second, and then it gives silence for another while the headset changes over from playing to talking.
+ */
+async function findStandIn(deviceId) {
+  const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+  const wanted = inputs.find((d) => d.deviceId === deviceId) || inputs.find((d) => d.deviceId === 'default');
+  if (!wanted || !/\(Bluetooth/.test(wanted.label)) return null;
+  return inputs.find((d) => d.deviceId !== 'default' && /\(Built-in\)/.test(d.label)) || null;
+}
+
+/** Records with the computer's own microphone until the headset's is awake (listen-worklet.js says when). */
+async function addStandIn(l, turn) {
+  const device = await findStandIn(l.opts.deviceId);
+  if (!device) return;
+  const { stream } = await openMic({ deviceId: device.deviceId, call: l.opts.call });
+  if (turn !== listenTurn || l.closed) return stream.getTracks().forEach((t) => t.stop());
+  const source = l.ctx.createMediaStreamSource(stream);
+  source.connect(l.node, 0, 2);
+  l.standIn = { stream, source };
+  l.node.port.postMessage({ standIn: true });
+  l.hear();
+  console.warn(`${device.label} records until the headset's microphone is awake`);
+}
+
+/** Its stream, still open, no longer as a stand-in; null when there is none. */
+function takeStandIn(l) {
+  const s = l.standIn;
+  l.standIn = null;
+  if (!s) return null;
+  l.node.port.postMessage({ standIn: false });
+  s.source.disconnect();
+  return s.stream;
+}
+
+function dropStandIn(l) {
+  const stream = takeStandIn(l);
+  if (stream) stream.getTracks().forEach((t) => t.stop());
 }
 
 /** What the computer plays, without what this app plays itself where Chromium can leave that out. */
@@ -233,7 +275,9 @@ async function listenStart({ deviceId = '', call = false, mic = true, computer =
   await listenStop();
   const turn = listenTurn;
   const l = { mic: null, computer: null, opts: { deviceId, call }, want: { mic, computer }, silent: 0, warned: false };
-  const ctx = (l.ctx = new AudioContext({ sampleRate: 16000, latencyHint: 'interactive' }));
+  // It plays nothing, so it opens no output: waking a Bluetooth headset's holds up every microphone for half a second.
+  const ctx = (l.ctx = new AudioContext({ sampleRate: 16000, latencyHint: 'interactive', sinkId: { type: 'none' } }));
+  opening = l;
   const over = () => {
     if (turn === listenTurn) return;
     dropListen(l);
@@ -242,10 +286,27 @@ async function listenStart({ deviceId = '', call = false, mic = true, computer =
   try {
     await ctx.audioWorklet.addModule('listen-worklet.js');
     over();
-    l.node = new AudioWorkletNode(ctx, 'listen-frames', { numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+    l.node = new AudioWorkletNode(ctx, 'listen-frames', { numberOfInputs: 3, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
     const result = { rate: ctx.sampleRate, label: '', computer: '', instead: false };
+    l.hear = () => {
+      l.node.port.onmessage = (e) => {
+        if (e.data.awake) {
+          dropStandIn(l);
+          return console.warn("the headset's microphone is awake");
+        }
+        dd.send('listen:frame', new Uint8Array(e.data.pcm), e.data.byComputer);
+        return silence(l, e.data.silent);
+      };
+    };
     if (mic) {
-      const m = await openMic(l.opts);
+      // Opened first: while the system opens a headset's microphone, a second one waits for it.
+      await addStandIn(l, turn).catch((e) => console.warn("no microphone stands in for the headset's: " + micProblem(e)));
+      over();
+      const m = await openMic(l.opts).catch((e) => {
+        const stream = takeStandIn(l); // The headset's can't be opened: the one that records already goes on.
+        if (!stream) throw e;
+        return { stream, instead: true };
+      });
       over2(m.stream, turn, l);
       attachMic(l, m.stream);
       result.label = l.mic.track.label;
@@ -254,11 +315,9 @@ async function listenStart({ deviceId = '', call = false, mic = true, computer =
     // The computer's sound is asked for second: without it the microphone still records.
     if (computer) result.computer = await addComputer(l, turn);
     over();
-    l.node.port.onmessage = (e) => {
-      dd.send('listen:frame', new Uint8Array(e.data.pcm), e.data.byComputer);
-      silence(l, e.data.silent);
-    };
+    l.hear();
     if (ctx.state === 'suspended') await ctx.resume();
+    opening = null;
     listen = l;
     return result;
   } catch (e) {
@@ -297,7 +356,7 @@ async function micLost(l, why) {
   detachMic(l);
   if (listen !== l) return;
   try {
-    const { stream } = await openMic({ ...l.opts, deviceId: '' });
+    const stream = takeStandIn(l) || (await openMic({ ...l.opts, deviceId: '' })).stream;
     if (listen !== l || !l.want.mic || l.mic) return stream.getTracks().forEach((t) => t.stop());
     attachMic(l, stream);
     dd.send('listen:warning', `${why} It goes on with ${l.mic.track.label || 'another microphone'}.`);
@@ -351,7 +410,9 @@ function silence(l, silent) {
 }
 
 function dropListen(l) {
+  l.closed = true;
   detachMic(l);
+  if (l.node) dropStandIn(l);
   dropComputer(l);
   if (l.node) l.node.port.onmessage = null;
   if (l.ctx && l.ctx.state !== 'closed') l.ctx.close().catch(() => {});
@@ -359,9 +420,8 @@ function dropListen(l) {
 
 async function listenStop() {
   listenTurn++;
-  const l = listen;
-  listen = null;
-  if (l) dropListen(l);
+  for (const l of [listen, opening]) if (l) dropListen(l);
+  listen = opening = null;
 }
 
 dd.on('listen:start', async (id, opts) => {
@@ -394,6 +454,7 @@ dd.on('listen:switch', async (id, { mic, computer, deviceId, call }) => {
     if (l && mic === false) {
       l.want.mic = false;
       detachMic(l);
+      dropStandIn(l);
       silence(l, false);
     }
   } catch (e) {

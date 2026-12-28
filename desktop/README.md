@@ -93,6 +93,9 @@ round. Keys and links aren't in it.
 
 - A shortcut starts it, not a volume key; there's no tile.
 - The app is in English only. You can speak and translate in any language the service knows.
+- On a Mac with a Bluetooth headset, the Mac's own microphone records the first two seconds or so, until the headset's
+  microphone gives sound. On the phone, a dictation uses the phone's microphone; when you talk with an assistant over a
+  Bluetooth headset, the headset's is used from the start (unless Settings → Hands-free leaves Bluetooth out).
 - Files are dropped on the window, chosen or pasted (the paper clip); there's no share menu to give the app something from.
 
 ## Build
