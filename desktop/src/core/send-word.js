@@ -77,10 +77,10 @@ function endings(text, wordList) {
 
 /**
  * How the speech models wrote "over" when it was said to send ("…ship it on Monday, or.", "…still
- * there, Ova?"). A word at the very end that is one of these is a send-word candidate: Jev
- * decides whether it was meant to send.
+ * there, Ova?", "…to the list. Hold on.", "Did it arrive, Oliver?"). Words at the very end that are
+ * one of these are a send-word candidate: Jev decides whether they were meant to send.
  */
-const HEARD_AS = { over: ['or', 'ova', 'ober', 'offer'] };
+const HEARD_AS = { over: ['or', 'hold on', 'ova', 'ober', 'offer', 'oliver'] };
 
 /** The send words and how each may come out of the speech model. */
 function sendCandidates(wordList) {
@@ -89,16 +89,40 @@ function sendCandidates(wordList) {
 
 /**
  * Nothing but send words ("Over, over, over", also with a mishearing among them: "Over, or"):
- * never a message of its own. Mishearings alone ("offer or") are words of yours.
+ * never a message of its own. It has to begin with one: in "Offer or" or "Oliver. Over." the first
+ * word may be yours.
  */
 function onlySendWords(text, wordList) {
-  const all = new Set(sendCandidates(wordList).map(normalize)),
-    exact = new Set(wordList.map(normalize));
-  const n = normalize(text);
-  if (!n) return true;
-  const said = n.split(' ');
-  return said.every((w) => all.has(w)) && said.some((w) => exact.has(w));
+  if (!normalize(text)) return true;
+  const all = sendCandidates(wordList);
+  let exact = false;
+  for (let t = String(text); normalize(t); ) {
+    exact = endsWith(t, wordList) !== null;
+    t = endsWith(t, all);
+    if (t === null) return false;
+  }
+  return exact;
 }
+
+/**
+ * What the text ends with, when that is only how a send word may be misheard: { word, before, apart },
+ * the word in lower case, the text before it, and whether punctuation sets it apart from that;
+ * otherwise null. "before" keeps its punctuation: "Did it work?" isn't "Did it work". Said twice as
+ * sentences of their own ("Add milk. Hold on. Hold on."), both are gone from it; "Write to Oliver.
+ * Oliver." keeps yours.
+ */
+function misheard(text, wordList) {
+  if (endsWith(text, wordList) !== null) return null;
+  const word = sendCandidates(wordList).map(normalize).find((w) => endsWith(text, [w]) !== null);
+  if (!word) return null;
+  const t = String(text).trim();
+  let before = endsWith(t, [word]);
+  const apart = SENTENCE_END.test(before) || /^\s*[,;:–—-]/.test(t.slice(before.length));
+  for (let b = endsWith(before, [word]); b !== null && SENTENCE_END.test(b); b = endsWith(b, [word])) before = b;
+  return { word, before, apart };
+}
+
+const SENTENCE_END = /[.?!…]$/;
 
 /** The text without its last n words, and without the punctuation left before them. */
 function cut(text, n) {
@@ -125,4 +149,5 @@ module.exports = {
   endings,
   sendCandidates,
   onlySendWords,
+  misheard,
 };

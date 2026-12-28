@@ -111,42 +111,68 @@ function turnCriterion(choice, sendWords, endWords) {
 }
 
 /**
- * Asked as well, in the same request, when the last word is only how the send word may be misheard
- * ("or"): "…did it work? Or" is a finished question, so the turn question alone says done, and it
- * went out although the speaker had only broken off.
+ * Asked instead when the turn ends only with how the send word may be misheard: was it the send word?
+ * The turn question isn't asked as well: with it, Jev took no "or" or "hold on" for the send word. A
+ * real "or" and a real "hold on" break off in different ways, so "or" has its own question.
+ * scripts/qa/send-word-check.js measures both on made-up turns.
  */
+const LAST_OR =
+  'The speaker talks to their AI assistant on a hands-free call. They end every message by saying "over",' +
+  ' and the speech model often writes that "over" as "or". "said" ends with "or", and then it was quiet.' +
+  ' Did they say "over" there, or were they about to name another possibility?';
+const OR_CRITERIA = {
+  send_word:
+    'It was "over": the last sentence before it is finished, and no other possibility is missing from it.' +
+    ' Remarks, instructions, answers and open questions (what, why, how, when) end like this' +
+    ' ("I\'ll try it later. Or.", "That sounds good, or.", "Who left the light on? Or.").',
+  own_word:
+    'They were about to name another possibility and broke off: the last sentence before the "or" is a' +
+    ' yes-or-no question or offers something to choose from ("Should we go today or", "Is it broken? Or",' +
+    ' "Maybe at six, or", "On Monday or on Tuesday or").',
+};
 const LAST_WORD =
-  'The speaker sends what they\'ve said by saying a send word ("send_words") as the very last word.' +
-  ' The speech model wrote "send_word_at_end" there instead, which may be the send word' +
-  ' misheard or a word they really said. Which is it?';
-
-const LAST_WORD_CHOICES = ['send_word', 'own_word'];
-
-function lastWordCriterion(choice) {
-  return choice === 'send_word'
-    ? 'The send word, misheard: what comes before is complete without it, and the word makes no sense as a' +
-        ' part of it or as the start of something more ("…ship it on Monday, ober.", "…still there, Ova?").'
-    : 'Their own word: it belongs to the sentence, or starts another part that they broke off' +
-        ' ("…did it work? Or", "…today or", "…they made us an offer"). Also when it could be either.';
-}
+  'The speaker talks to their AI assistant on a hands-free call and ends every message by saying "over".' +
+  ' The speech model often writes that "over" as something else. "before" is what they said, "last_word"' +
+  ' what the speech model wrote for the very last thing they said. Judge "before" together with' +
+  ' "last_word": which is it?';
+const WORD_CRITERIA = {
+  send_word:
+    '"before" is a finished message by itself: a question, a request, an answer or a remark that lacks' +
+    ' nothing, and "last_word" makes no sense as a part of it. It is their "over" ("Put it on the list."' +
+    ' + "hold on", "What did they answer?" + "hold on", "That sounds good" + "Oliver").',
+  own_word:
+    '"last_word" belongs to the sentence in "before", which needs it ("I\'m meeting" + "Oliver", "She told' +
+    ' me to" + "hold on", "They made us an" + "offer").',
+  busy:
+    'The speaker stops for a moment and hasn\'t finished: "before" is cut off in the middle ("Book it for,' +
+    ' um"), says that something is happening around them or that they are about to look for, fetch or check' +
+    ' something themselves ("Someone\'s at the door", "I\'ll look at the letter"), takes back what they just' +
+    ' said ("No, that\'s not right"), or only tells the assistant to wait or stop ("Wait", "Stop").',
+};
 
 /** At this probability a send word counts as one. */
 const SEND_AT = 0.6;
 
-/** At this probability a word that only sounds like the send word counts as it. */
-const LAST_WORD_AT = 0.7;
-
 /** The most a verdict says for sending below that: under SEND_AT, so it never sends. */
 const NOT_SENT = 0.5;
 
-/** What was said doesn't end with a send word as such, only with what one may be misheard as. */
-function misheard(said, sendWords) {
-  const words = sendWords && sendWords.length ? sendWords : ['over'];
-  return sendWord.endsWith(said, words) === null && sendWord.endsWith(said, sendWord.sendCandidates(words)) !== null;
-}
-
 /** The end of what was said is enough to judge it, and keeps the request small. */
 const SAID_CHARS = 1500;
+
+/** The request when the turn ends with heard, a send word only as it may be misheard (sendWord.misheard). */
+function misheardBody(said, heard) {
+  const or = heard.word === 'or';
+  return {
+    model: MODEL,
+    state: or ? { said: end(said) } : { before: end(heard.before), last_word: heard.word },
+    questions: { last_word: { type: 'choice', instructions: or ? LAST_OR : LAST_WORD, criteria: or ? OR_CRITERIA : WORD_CRITERIA } },
+  };
+}
+
+function end(text) {
+  const t = String(text);
+  return t.length > SAID_CHARS ? '…' + t.slice(-SAID_CHARS) : t;
+}
 
 /**
  * context: { candidate (the send-word candidate at the very end, "" none), pauseBeforeMs,
@@ -155,8 +181,7 @@ const SAID_CHARS = 1500;
 function turnBody(said, sendWords, endWords, context = {}) {
   const criteria = {};
   for (const c of TURN_CHOICES) criteria[c] = turnCriterion(c, sendWords, endWords);
-  const text = String(said);
-  const state = { said: text.length > SAID_CHARS ? '…' + text.slice(-SAID_CHARS) : text };
+  const state = { said: end(said) };
   // The send-word fields go in only when there is a candidate. Sent empty, they made Jev pick
   // "over" for turns without a send word (4 of 6 such pauses in the test set were sent).
   if (context.candidate) {
@@ -166,27 +191,22 @@ function turnBody(said, sendWords, endWords, context = {}) {
     state.quiet_after_ms = context.quietAfterMs == null ? null : Math.round(context.quietAfterMs);
   }
   const questions = { turn: { type: 'choice', instructions: context.candidate ? TURN_WITH_WORD : TURN, criteria } };
-  if (context.candidate && misheard(text, sendWords)) {
-    const which = {};
-    for (const c of LAST_WORD_CHOICES) which[c] = lastWordCriterion(c);
-    questions.last_word = { type: 'choice', instructions: LAST_WORD, criteria: which };
-  }
   return { model: MODEL, state, questions };
 }
 
-/** turnVerdict for a turn that ends in a misheard send word: done only if that's what it was. */
+/**
+ * The answer to misheardBody as a turnVerdict: "over" and done when it was the send word, else what
+ * the speaker is at ("unfinished": their own word, "more": they stopped for a moment).
+ */
 function misheardVerdict(response) {
-  const v = turnVerdict(response);
-  const last = obj(response.answers.last_word);
-  let word = 0; // No answer to it: not sent.
-  if (last) {
-    const p = obj(last.probabilities);
-    if (p) word = optDouble(p, 'send_word', 0);
-    else if (last.choice === 'send_word') word = optDouble(last, 'confidence', 1);
-  }
-  if (word >= LAST_WORD_AT) return { ...v, send: Math.min(v.send, word) };
-  // "own word": the sentence broke off or goes on, whatever the turn question made of it.
-  return { ...v, choice: v.choice === 'more' || v.choice === 'end' ? v.choice : 'unfinished', send: Math.min(NOT_SENT, v.send, word) };
+  const answers = obj(response && response.answers);
+  const last = answers ? obj(answers.last_word) : null;
+  if (!last) throw new Error('Jev gave no answer');
+  const p = obj(last.probabilities);
+  const word = p ? optDouble(p, 'send_word', 0) : last.choice === 'send_word' ? optDouble(last, 'confidence', 1) : 0;
+  const cost = openrouter.cost(response);
+  if (word >= SEND_AT) return { choice: 'over', send: Math.min(1, word), end: 0, cost };
+  return { choice: last.choice === 'busy' ? 'more' : 'unfinished', send: Math.min(NOT_SENT, word), end: 0, cost };
 }
 
 /** org.json's optDouble: a number, or a numeric string; else the fallback. */
@@ -225,8 +245,9 @@ function turnVerdict(response) {
  * TIMEOUT_MS. openRouter: an OpenRouter client.
  */
 async function turn(openRouter, said, sendWords, endWords, { timeoutMs = TIMEOUT_MS, context = {} } = {}) {
-  const answer = await openRouter.decide(turnBody(said, sendWords, endWords, context), timeoutMs);
-  return context.candidate && misheard(said, sendWords) ? misheardVerdict(answer) : turnVerdict(answer);
+  const heard = context.candidate ? sendWord.misheard(said, sendWords && sendWords.length ? sendWords : ['over']) : null;
+  if (heard) return misheardVerdict(await openRouter.decide(misheardBody(said, heard), timeoutMs));
+  return turnVerdict(await openRouter.decide(turnBody(said, sendWords, endWords, context), timeoutMs));
 }
 
 /**
@@ -265,11 +286,12 @@ module.exports = {
   turnCriterion,
   turnBody,
   turnVerdict,
+  LAST_OR,
+  OR_CRITERIA,
   LAST_WORD,
-  LAST_WORD_CHOICES,
-  LAST_WORD_AT,
+  WORD_CRITERIA,
   SEND_AT,
-  misheard,
+  misheardBody,
   misheardVerdict,
   turn,
   makeJudge,

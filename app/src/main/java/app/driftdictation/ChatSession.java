@@ -692,6 +692,11 @@ final class ChatSession implements SpeechLine.Events {
     if (assistant == Chat.NOBODY || phase != Phase.RECORDING || sendWords.isEmpty()) return;
     String text = unsentText();
     if (SendWord.endsWith(text, SendWord.sendCandidates(sendWords)) == null) return;
+    SendWord.Misheard heard = SendWord.misheard(text, sendWords);
+    if (heard != null && heard.before().isEmpty() && !heard.word().equals("or")) {
+      parts.log("chat: only what may be a misheard send word, nothing before it to send");
+      return;
+    }
     int asked = version;
     boolean repeated = SendWord.endings(text, sendWords) >= 2;
     parts.later(
@@ -759,7 +764,9 @@ final class ChatSession implements SpeechLine.Events {
     boolean word = sendWord && !auto;
     if (word && !of.isEmpty()) {
       Chat.Item end = of.get(of.size() - 1);
-      end.text = withoutWord(end.text);
+      StringBuilder earlier = new StringBuilder();
+      for (Chat.Item i : of) if (i != end) earlier.append(i.text).append(' ');
+      end.text = withoutWord(end.text, earlier.toString());
       if (end.text.isBlank() || SendWord.onlySendWords(end.text, sendWords)) {
         chat.items.remove(end);
         of.remove(end);
@@ -785,9 +792,19 @@ final class ChatSession implements SpeechLine.Events {
     if (to == Chat.BUILT_IN) there(request); // It's in the app itself: handed over is there.
   }
 
-  /** The send word, however it was heard, isn't part of the message. */
-  private String withoutWord(String text) {
-    String without = SendWord.endsWith(text, SendWord.sendCandidates(sendWords));
+  /**
+   * The send word, however it was heard, isn't part of the message. A mishearing that nothing sets
+   * apart from the sentence stays ("call Oliver"): if it was yours after all, no word is lost.
+   * earlier: what goes with it from before this text.
+   */
+  private String withoutWord(String text, String earlier) {
+    SendWord.Misheard heard = SendWord.misheard(text, sendWords);
+    if (heard != null) {
+      SendWord.Misheard all = SendWord.misheard(earlier + " " + text, sendWords);
+      boolean goes = all.before().isEmpty() ? heard.word().equals("or") : all.apart(); // "Or." alone says nothing.
+      return goes ? heard.before() : text.trim();
+    }
+    String without = SendWord.endsWith(text, sendWords);
     if (without == null) return text.trim();
     // Said twice, both go; "it's over. Over." keeps its sentence.
     return SendWord.onlySendWords(without, sendWords) ? "" : without;

@@ -85,12 +85,36 @@ public class SendWordTest {
 
   @Test
   public void overMisheardIsACandidateAndOnlySendWordsAreNoMessage() {
-    assertEquals(List.of("Over", "or", "ova", "ober", "offer"), SendWord.sendCandidates(List.of("Over")));
+    assertEquals(List.of("Over", "or", "hold on", "ova", "ober", "offer", "oliver"), SendWord.sendCandidates(List.of("Over")));
     assertEquals(List.of("send it"), SendWord.sendCandidates(List.of("send it")));
     assertTrue(SendWord.onlySendWords("Over, or, over.", List.of("over")));
     assertTrue(SendWord.onlySendWords("", List.of("over")));
     assertFalse(SendWord.onlySendWords("Book it. Over.", List.of("over")));
     // Mishearings alone are words of yours ("offer or"), not send words.
     assertFalse(SendWord.onlySendWords("Offer or.", List.of("over")));
+    // Of several words as well.
+    assertTrue(SendWord.onlySendWords("Over. Hold on.", List.of("over")));
+    assertFalse(SendWord.onlySendWords("Hold on.", List.of("over")));
+    assertFalse("the first may be yours", SendWord.onlySendWords("Oliver. Over.", List.of("over")));
+    assertTrue(SendWord.onlySendWords("Over and out. Over and out.", List.of("over and out")));
+  }
+
+  @Test
+  public void aMisheardSendWordIsFoundWithWhatComesBefore() {
+    List<String> over = List.of("over");
+    assertEquals(new SendWord.Misheard("or", "Did it work?", true), SendWord.misheard("Did it work? Or.", over));
+    assertEquals(new SendWord.Misheard("hold on", "Add milk.", true), SendWord.misheard("Add milk. Hold on. Hold on.", over));
+    assertEquals(new SendWord.Misheard("oliver", "Did it arrive", true), SendWord.misheard("Did it arrive, Oliver?", over));
+    assertEquals(new SendWord.Misheard("hold on", "", false), SendWord.misheard("Hold on.", over));
+    // Yours stays: only sentences of their own go twice.
+    assertEquals(new SendWord.Misheard("oliver", "Write to Oliver.", true), SendWord.misheard("Write to Oliver. Oliver.", over));
+    assertEquals(new SendWord.Misheard("oliver", "Oliver.", true), SendWord.misheard("Oliver. Oliver.", over));
+    assertFalse(SendWord.misheard("Can you call Oliver?", over).apart());
+    // Only as whole words, and only the same one: "tea or" stays in front of it.
+    assertNull(SendWord.misheard("We hold onto", over));
+    assertEquals("Coffee or tea or.", SendWord.misheard("Coffee or tea or. Hold on.", over).before());
+    // The send word itself, or a mishearing of another one: not one.
+    assertNull(SendWord.misheard("It is over.", over));
+    assertNull(SendWord.misheard("Hold on.", List.of("send it")));
   }
 }

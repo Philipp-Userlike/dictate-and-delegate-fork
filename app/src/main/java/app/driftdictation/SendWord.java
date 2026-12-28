@@ -83,10 +83,11 @@ final class SendWord {
 
   /**
    * How the speech models wrote "over" when it was said to send ("…ship it on Monday, or.", "…still
-   * there, Ova?"). A word at the very end that is one of these is a send-word candidate: Jev
-   * decides whether it was meant to send.
+   * there, Ova?", "…to the list. Hold on.", "Did it arrive, Oliver?"). Words at the very end that are
+   * one of these are a send-word candidate: Jev decides whether they were meant to send.
    */
-  static final java.util.Map<String, List<String>> HEARD_AS = java.util.Map.of("over", List.of("or", "ova", "ober", "offer"));
+  static final java.util.Map<String, List<String>> HEARD_AS = 
+      java.util.Map.of("over", List.of("or", "hold on", "ova", "ober", "offer", "oliver"));
 
   /** The send words and how each may come out of the speech model. */
   static List<String> sendCandidates(List<String> words) {
@@ -100,20 +101,48 @@ final class SendWord {
 
   /**
    * Nothing but send words ("Over, over, over", also with a mishearing among them: "Over, or"):
-   * never a message of its own. Mishearings alone ("offer or") are words of yours.
+   * never a message of its own. It has to begin with one: in "Offer or" or "Oliver. Over." the first
+   * word may be yours.
    */
   static boolean onlySendWords(String text, List<String> words) {
-    java.util.Set<String> all = new java.util.HashSet<>(), exact = new java.util.HashSet<>();
-    for (String w : sendCandidates(words)) all.add(normalize(w));
-    for (String w : words) exact.add(normalize(w));
-    String n = normalize(text);
-    if (n.isEmpty()) return true;
-    boolean said = false;
-    for (String w : n.split(" ")) {
-      if (!all.contains(w)) return false;
-      said |= exact.contains(w);
+    List<String> all = sendCandidates(words);
+    if (normalize(text).isEmpty()) return true;
+    boolean exact = false;
+    for (String t = text; !normalize(t).isEmpty(); ) {
+      exact = endsWith(t, words) != null;
+      t = endsWith(t, all);
+      if (t == null) return false;
     }
-    return said;
+    return exact;
+  }
+
+  /**
+   * What may be a misheard send word at the end, in lower case, the text before it, and whether
+   * punctuation sets it apart from that.
+   */
+  record Misheard(String word, String before, boolean apart) {}
+
+  /**
+   * What the text ends with, when that is only how a send word may be misheard; otherwise null.
+   * "before" keeps its punctuation: "Did it work?" isn't "Did it work". Said twice as sentences of
+   * their own ("Add milk. Hold on. Hold on."), both are gone from it; "Write to Oliver. Oliver."
+   * keeps yours.
+   */
+  static Misheard misheard(String text, List<String> words) {
+    if (endsWith(text, words) != null) return null;
+    for (String c : sendCandidates(words)) {
+      List<String> word = List.of(normalize(c));
+      if (endsWith(text, word) == null) continue;
+      String t = text.trim(), before = endsWith(t, word);
+      boolean apart = sentenceEnd(before) || t.substring(before.length()).matches("(?s)\\s*[,;:–—-].*");
+      for (String b = endsWith(before, word); b != null && sentenceEnd(b); b = endsWith(b, word)) before = b;
+      return new Misheard(word.get(0), before, apart);
+    }
+    return null;
+  }
+
+  private static boolean sentenceEnd(String s) {
+    return !s.isEmpty() && ".?!…".indexOf(s.charAt(s.length() - 1)) >= 0;
   }
 
   /** The text without its last n words, and without the punctuation left before them. */

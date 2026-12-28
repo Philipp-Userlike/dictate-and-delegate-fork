@@ -226,6 +226,46 @@ test('aSendWordThatWasntMeantSendsNothing', () => {
   assert.equal(w.handed.length, 1, 'said twice it needs no check');
 });
 
+test('aMisheardSendWordSendsWhenJevSaysSoAndIsntPartOfTheMessage', () => {
+  s.choose(0);
+  say('Wann fährt der Bus? Hold on.');
+  w.pass(3000);
+  assert.equal(w.handed[0].text, 'Wann fährt der Bus?');
+  say('Das ist gut. Hold on. Hold on.');
+  w.pass(3000);
+  assert.equal(w.handed[1].text, 'Das ist gut.', 'said twice, both go');
+  assert.equal(w.judged.length, 2, 'and it is asked about');
+  // Really meant: nothing goes.
+  w.verdict = { choice: 'more', send: 0.2, end: 0, cost: null };
+  say('Es klingelt. Hold on.');
+  w.pass(5000);
+  assert.equal(w.handed.length, 2);
+});
+
+test('noWordOfYoursIsLostWithAMisheardSendWord', () => {
+  s.choose(0);
+  const sent = (...texts) => {
+    const n = w.handed.length;
+    texts.forEach((t) => say(t));
+    w.pass(3000);
+    return w.handed.length > n ? w.handed.at(-1).text : null;
+  };
+  assert.equal(sent('Schreib an Oliver. Oliver.'), 'Schreib an Oliver.');
+  assert.equal(sent('Ruf Oliver an, ruf Oliver'), 'Ruf Oliver an, ruf Oliver', 'nothing sets it apart: it stays');
+  assert.equal(sent('Oliver. Over. Over.'), 'Oliver. Over.');
+  assert.equal(sent('Das ist gut.', 'Hold on.'), 'Das ist gut.', 'heard as a text of its own');
+  assert.equal(sent('Or.'), null, 'says nothing by itself');
+  assert.equal(sent('Und der Zug? Over.'), 'Und der Zug?', 'and isn\'t left in front of the next one');
+});
+
+test('holdOnAloneIsNothingToSend', () => {
+  s.choose(0);
+  say('Hold on.');
+  w.pass(5000);
+  assert.equal(w.judged.length, 0);
+  assert.equal(w.handed.length, 0);
+});
+
 test('whoGoesOnSpeakingAfterTheSendWordIsntSent', () => {
   s.choose(0);
   say('Das kostet zwanzig over');

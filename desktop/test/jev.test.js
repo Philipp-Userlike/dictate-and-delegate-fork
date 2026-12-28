@@ -62,8 +62,8 @@ test('aSendWordAtTheEndComesWithWhatsKnownAboutItAndOnlyThen', () => {
   const plain = Jev.turnBody('The shop opens at ten.', ['over'], ['end the call']);
   assert.deepEqual(plain.state, { said: 'The shop opens at ten.' });
   assert.equal(plain.questions.turn.instructions, Jev.TURN);
-  const b = Jev.turnBody('The tea is cold by now, or.', ['over'], ['end the call'], { candidate: 'or', pauseBeforeMs: 640.4, quietAfterMs: null });
-  assert.deepEqual(b.state, { said: 'The tea is cold by now, or.', send_words: ['over'], send_word_at_end: 'or', pause_before_ms: 640, quiet_after_ms: null });
+  const b = Jev.turnBody('The tea is cold by now, over.', ['over'], ['end the call'], { candidate: 'over', pauseBeforeMs: 640.4, quietAfterMs: null });
+  assert.deepEqual(b.state, { said: 'The tea is cold by now, over.', send_words: ['over'], send_word_at_end: 'over', pause_before_ms: 640, quiet_after_ms: null });
   assert.equal(b.questions.turn.instructions, Jev.TURN_WITH_WORD);
   // A long turn: its end is enough.
   const long = Jev.turnBody('x'.repeat(3000) + ' over', ['over'], [], { candidate: 'over' });
@@ -71,35 +71,43 @@ test('aSendWordAtTheEndComesWithWhatsKnownAboutItAndOnlyThen', () => {
   assert.ok(long.state.said.endsWith(' over'));
 });
 
-test('onlyAMishearingIsAskedAboutAndInTheSameRequest', () => {
-  const ask = (said, words, candidate) => Object.keys(Jev.turnBody(said, words, [], { candidate }).questions);
-  assert.deepEqual(ask('Did it work? Or', ['over'], 'or'), ['turn', 'last_word']);
-  assert.deepEqual(ask('They made us an offer.', ['over'], 'offer'), ['turn', 'last_word']);
-  // The send word itself, another send word, or no candidate: as before.
-  assert.deepEqual(ask('Did it work? Over.', ['over'], 'over'), ['turn']);
-  assert.deepEqual(ask('Did it work? Or', ['send it'], ''), ['turn']);
-  assert.deepEqual(ask('Did it work? Or', ['or'], 'or'), ['turn']);
-  const q = Jev.turnBody('Did it work? Or', ['over'], [], { candidate: 'or' }).questions.last_word;
-  assert.equal(q.type, 'choice');
-  assert.equal(q.instructions, Jev.LAST_WORD);
-  assert.deepEqual(Object.keys(q.criteria), ['send_word', 'own_word']);
+test('aMishearingGetsItsOwnQuestion', async () => {
+  const asked = async (said, words = ['over']) => {
+    let body;
+    const answers = { turn: { choice: 'question' }, last_word: { choice: 'send_word' } };
+    await Jev.turn({ decide: async (b) => ((body = b), { answers }) }, said, words, [], { context: { candidate: 'x' } });
+    return body;
+  };
+  const or = await asked('Did it work? Or');
+  assert.deepEqual(or.state, { said: 'Did it work? Or' });
+  assert.deepEqual(Object.keys(or.questions), ['last_word']);
+  assert.equal(or.questions.last_word.instructions, Jev.LAST_OR);
+  assert.deepEqual(or.questions.last_word.criteria, Jev.OR_CRITERIA);
+  const hold = await asked('Add milk to the list. Hold on. Hold on.');
+  assert.deepEqual(hold.state, { before: 'Add milk to the list.', last_word: 'hold on' });
+  assert.equal(hold.questions.last_word.instructions, Jev.LAST_WORD);
+  assert.deepEqual(hold.questions.last_word.criteria, Jev.WORD_CRITERIA);
+  // A long turn: its end is enough.
+  assert.equal((await asked('x'.repeat(3000) + '. Hold on.')).state.before.length, 1501);
+  // The send word itself, or another one: the turn question, as always.
+  for (const b of [await asked('Did it work? Over.'), await asked('Did it work? Or', ['or']), await asked('Hold on', ['send it'])])
+    assert.deepEqual(Object.keys(b.questions), ['turn']);
 });
 
 test('aMishearingSendsOnlyWhenJevSaysItWasTheSendWord', async () => {
-  const done = { choice: 'question', probabilities: { question: 0.95, unfinished: 0.05 } };
-  const turn = (said, candidate, answers) => Jev.turn({ decide: async () => ({ answers, usage: { cost: 0.00003 } }) }, said, ['over'], [], { context: { candidate } });
-  // "…did it work? Or" went out although the speaker had only broken off.
-  const own = await turn('Did it work? Or', 'or', { turn: done, last_word: { choice: 'own_word', probabilities: { send_word: 0.1, own_word: 0.9 } } });
+  const turn = (said, last_word) =>
+    Jev.turn({ decide: async () => ({ answers: { last_word }, usage: { cost: 0.00003 } }) }, said, ['over'], [], { context: { candidate: 'x' } });
+  const own = await turn('Did it work? Or', { choice: 'own_word', probabilities: { send_word: 0.1, own_word: 0.9 } });
   assert.deepEqual(own, { choice: 'unfinished', send: 0.1, end: 0, cost: 0.00003 });
-  assert.equal((await turn('Did it work? Or', 'or', { turn: done, last_word: { probabilities: { send_word: 0.69 } } })).choice, 'unfinished');
-  const word = await turn('Ship it on Monday, ober', 'ober', { turn: done, last_word: { choice: 'send_word', probabilities: { send_word: 0.8 } } });
-  assert.deepEqual([word.choice, word.send], ['question', 0.8]);
-  assert.equal((await turn('Did it work? Or', 'or', { turn: done, last_word: { choice: 'send_word' } })).send, 0.95);
-  // No answer to it: not sent.
-  assert.equal((await turn('Did it work? Or', 'or', { turn: done })).send, 0);
-  // Ending the call stays ending the call, and "over" itself is as it was.
-  assert.equal((await turn('Bye or', 'or', { turn: { choice: 'end', probabilities: { end: 0.9 } } })).choice, 'end');
-  assert.equal((await turn('Did it work? Over', 'over', { turn: done })).send, 0.95);
+  const busy = await turn('The door bell. Hold on.', { choice: 'busy', probabilities: { send_word: 0.2, busy: 0.8 } });
+  assert.deepEqual([busy.choice, busy.send], ['more', 0.2]);
+  const word = await turn('Add milk to the list. Hold on.', { choice: 'send_word', probabilities: { send_word: 0.8 } });
+  assert.deepEqual(word, { choice: 'over', send: 0.8, end: 0, cost: 0.00003 });
+  // Just under the line, or its choice without numbers.
+  assert.ok((await turn('Did it work? Or', { choice: 'send_word', probabilities: { send_word: 0.59 } })).send < Jev.SEND_AT);
+  assert.equal((await turn('Did it work? Or', { choice: 'send_word' })).send, 1);
+  // No answer: an error the recording shows, never sent.
+  await assert.rejects(turn('Did it work? Or', undefined), /Jev gave no answer/);
 });
 
 test('theVerdictAddsUpTheDoneChoices', () => {
@@ -134,15 +142,4 @@ test('theJudgeAsksJevAndReportsTheCost', async () => {
   assert.deepEqual(costs, [0.00002]);
   assert.equal(bodies[0].timeoutMs, Jev.TIMEOUT_MS);
   assert.equal(bodies[0].body.state.said, 'that is all over and out');
-});
-
-test('aDoubtfulLastWordNeverReachesTheSessionsSendThreshold', async () => {
-  const at = async (p, choice = 'send_word') =>
-    Jev.turn({ decide: async () => ({ answers: { turn: { choice: 'question', probabilities: { question: 0.95 } }, last_word: { choice, probabilities: { send_word: p } } } }) }, 'Did it work? Or', ['over'], [], { context: { candidate: 'or' } });
-  for (const p of [0, 0.3, 0.6, 0.65, 0.699]) {
-    const v = await at(p);
-    assert.ok(v.send < Jev.SEND_AT, p + ' → ' + v.send);
-    assert.equal(v.choice, 'unfinished');
-  }
-  assert.ok((await at(0.7)).send >= Jev.SEND_AT);
 });

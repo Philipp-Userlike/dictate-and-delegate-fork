@@ -28,37 +28,44 @@ public class JevTest {
   }
 
   @Test
-  public void aWordThatOnlySoundsLikeOverIsAskedAbout() throws Exception {
+  public void aMishearingGetsItsOwnQuestion() throws Exception {
     List<String> over = List.of("over");
-    JSONObject or = Jev.turnBody("Did it work? Or", over, List.of(), new Jev.Ending("Or", 300.0, null)).getJSONObject("questions");
-    assertEquals(Jev.LAST_WORD, or.getJSONObject("last_word").getString("instructions"));
-    // "over" itself: as before.
-    assertFalse(Jev.turnBody("Did it work? Over", over, List.of(), new Jev.Ending("Over", 300.0, null)).getJSONObject("questions").has("last_word"));
-    assertTrue(Jev.misheard("Did it work? Or", over));
-    assertFalse(Jev.misheard("Did it work? Over", over));
-    assertFalse(Jev.misheard("Did it work?", over));
+    String did = "Did it work? Or", add = "Add milk to the list. Hold on. Hold on.";
+    JSONObject or = Jev.misheardBody(did, SendWord.misheard(did, over));
+    assertEquals(did, or.getJSONObject("state").getString("said"));
+    assertEquals(1, or.getJSONObject("questions").length());
+    assertEquals(Jev.LAST_OR, or.getJSONObject("questions").getJSONObject("last_word").getString("instructions"));
+    JSONObject hold = Jev.misheardBody(add, SendWord.misheard(add, over));
+    assertEquals("Add milk to the list.", hold.getJSONObject("state").getString("before"));
+    assertEquals("hold on", hold.getJSONObject("state").getString("last_word"));
+    assertEquals(Jev.LAST_WORD, hold.getJSONObject("questions").getJSONObject("last_word").getString("instructions"));
+    assertEquals(3, hold.getJSONObject("questions").getJSONObject("last_word").getJSONObject("criteria").length());
+    // A long turn: its end is enough.
+    String longer = "x".repeat(3000) + ". Hold on.";
+    assertEquals(1501, Jev.misheardBody(longer, SendWord.misheard(longer, over)).getJSONObject("state").getString("before").length());
+    // "over" itself: the turn question, as always.
+    JSONObject own = Jev.turnBody("Did it work? Over", over, List.of(), new Jev.Ending("Over", 300.0, null)).getJSONObject("questions");
+    assertTrue(own.has("turn") && own.length() == 1);
   }
 
-  private static JSONObject turn(String choice, String lastWord) throws Exception {
-    return new JSONObject("{\"answers\": {\"turn\": {\"type\": \"choice\", \"choice\": \"" + choice + "\", \"probabilities\": {\"" + choice + "\": 0.95}}" + lastWord + "}}");
+  private static Jev.Verdict last(String answer) throws Exception {
+    return Jev.misheardVerdict(new JSONObject("{\"answers\": {\"last_word\": " + answer + "}}"));
   }
 
   @Test
-  public void aFinishedQuestionWithTheirOwnOrIsNotSent() throws Exception {
-    String own = ", \"last_word\": {\"choice\": \"own_word\", \"probabilities\": {\"send_word\": 0.2, \"own_word\": 0.8}}";
-    String send = ", \"last_word\": {\"choice\": \"send_word\", \"probabilities\": {\"send_word\": 0.9, \"own_word\": 0.1}}";
-    String unsure = ", \"last_word\": {\"choice\": \"send_word\", \"probabilities\": {\"send_word\": 0.6, \"own_word\": 0.4}}";
-    double before = Jev.turnVerdict(turn("question", own)).send();
-    assertTrue("the turn question alone would send it: " + before, before >= 0.6);
-    assertEquals(0.2, Jev.misheardVerdict(turn("question", own)).send(), 1e-9);
-    assertEquals("unfinished", Jev.misheardVerdict(turn("question", own)).choice());
-    assertTrue(Jev.misheardVerdict(turn("question", send)).send() >= 0.6);
-    assertEquals("question", Jev.misheardVerdict(turn("question", send)).choice());
-    // Not sure, or no answer to it: not sent.
-    assertEquals("unfinished", Jev.misheardVerdict(turn("question", unsure)).choice());
-    for (double p : new double[] {0.6, 0.65, 0.69})
-      assertTrue(Jev.misheardVerdict(turn("question", unsure.replace("0.6", String.valueOf(p)))).send() < Jev.SEND_AT);
-    assertEquals(0, Jev.misheardVerdict(turn("question", "")).send(), 1e-9);
+  public void aMishearingSendsOnlyWhenJevSaysItWasTheSendWord() throws Exception {
+    Jev.Verdict own = last("{\"choice\": \"own_word\", \"probabilities\": {\"send_word\": 0.1, \"own_word\": 0.9}}");
+    assertEquals("unfinished", own.choice());
+    assertEquals(0.1, own.send(), 1e-9);
+    assertEquals("more", last("{\"choice\": \"busy\", \"probabilities\": {\"send_word\": 0.2, \"busy\": 0.8}}").choice());
+    Jev.Verdict word = last("{\"choice\": \"send_word\", \"probabilities\": {\"send_word\": 0.8}}");
+    assertEquals("over", word.choice());
+    assertEquals(0.8, word.send(), 1e-9);
+    // Just under the line, or its choice without numbers.
+    assertTrue(last("{\"choice\": \"send_word\", \"probabilities\": {\"send_word\": 0.59}}").send() < Jev.SEND_AT);
+    assertEquals(1, last("{\"choice\": \"send_word\"}").send(), 1e-9);
+    // No answer: an error the recording shows, never sent.
+    assertThrows(IllegalStateException.class, () -> last("null"));
   }
 
   @Test

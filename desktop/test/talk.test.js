@@ -40,13 +40,35 @@ test('aSendWordCountsOnlyAtTheEnd', () => {
 });
 
 test('overMisheardIsACandidateAndOnlySendWordsAreNoMessage', () => {
-  assert.deepEqual(W.sendCandidates(['Over']), ['Over', 'or', 'ova', 'ober', 'offer']);
+  assert.deepEqual(W.sendCandidates(['Over']), ['Over', 'or', 'hold on', 'ova', 'ober', 'offer', 'oliver']);
   assert.deepEqual(W.sendCandidates(['send it']), ['send it']);
   assert.ok(W.onlySendWords('Over, or, over.', ['over']));
   assert.ok(W.onlySendWords('', ['over']));
   assert.ok(!W.onlySendWords('Book it. Over.', ['over']));
   // Mishearings alone are words of yours ("offer or"), not send words.
   assert.ok(!W.onlySendWords('Offer or.', ['over']));
+  // Of several words as well.
+  assert.ok(W.onlySendWords('Over. Hold on.', ['over']));
+  assert.ok(!W.onlySendWords('Hold on.', ['over']));
+  assert.ok(!W.onlySendWords('Oliver. Over.', ['over']), 'the first may be yours');
+  assert.ok(W.onlySendWords('Over and out. Over and out.', ['over and out']));
+});
+
+test('aMisheardSendWordIsFoundWithWhatComesBefore', () => {
+  assert.deepEqual(W.misheard('Did it work? Or.', ['over']), { word: 'or', before: 'Did it work?', apart: true });
+  assert.deepEqual(W.misheard('Add milk. Hold on. Hold on.', ['over']), { word: 'hold on', before: 'Add milk.', apart: true });
+  assert.deepEqual(W.misheard('Did it arrive, Oliver?', ['over']), { word: 'oliver', before: 'Did it arrive', apart: true });
+  assert.deepEqual(W.misheard('Hold on.', ['over']), { word: 'hold on', before: '', apart: false });
+  // Yours stays: only sentences of their own go twice.
+  assert.deepEqual(W.misheard('Write to Oliver. Oliver.', ['over']), { word: 'oliver', before: 'Write to Oliver.', apart: true });
+  assert.deepEqual(W.misheard('Oliver. Oliver.', ['over']), { word: 'oliver', before: 'Oliver.', apart: true });
+  assert.equal(W.misheard('Can you call Oliver?', ['over']).apart, false);
+  // Only as whole words, and only the same one: "tea or" stays in front of it.
+  assert.equal(W.misheard('We hold onto', ['over']), null);
+  assert.equal(W.misheard('Coffee or tea or. Hold on.', ['over']).before, 'Coffee or tea or.');
+  // The send word itself, or a mishearing of another one: not one.
+  assert.equal(W.misheard('It is over.', ['over']), null);
+  assert.equal(W.misheard('Hold on.', ['send it']), null);
 });
 
 // ------------------------------------------------------------------ the text models

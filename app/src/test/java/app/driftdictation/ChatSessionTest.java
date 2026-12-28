@@ -316,6 +316,50 @@ public class ChatSessionTest {
   }
 
   @Test
+  public void aMisheardSendWordSendsWhenJevSaysSoAndIsntPartOfTheMessage() {
+    s.choose(0);
+    say("Wann fährt der Bus? Hold on.");
+    w.pass(3000);
+    assertEquals("Wann fährt der Bus?", w.handed.get(0).text());
+    say("Das ist gut. Hold on. Hold on.");
+    w.pass(3000);
+    assertEquals("said twice, both go", "Das ist gut.", w.handed.get(1).text());
+    assertEquals("and it is asked about", 2, w.judged.size());
+    // Really meant: nothing goes.
+    w.verdict = new Jev.Verdict("more", 0.2, 0, null);
+    say("Es klingelt. Hold on.");
+    w.pass(5000);
+    assertEquals(2, w.handed.size());
+  }
+
+  private String sent(String... texts) {
+    int n = w.handed.size();
+    for (String t : texts) say(t);
+    w.pass(3000);
+    return w.handed.size() > n ? w.handed.get(w.handed.size() - 1).text() : null;
+  }
+
+  @Test
+  public void noWordOfYoursIsLostWithAMisheardSendWord() {
+    s.choose(0);
+    assertEquals("Schreib an Oliver.", sent("Schreib an Oliver. Oliver."));
+    assertEquals("nothing sets it apart: it stays", "Ruf Oliver an, ruf Oliver", sent("Ruf Oliver an, ruf Oliver"));
+    assertEquals("Oliver. Over.", sent("Oliver. Over. Over."));
+    assertEquals("heard as a text of its own", "Das ist gut.", sent("Das ist gut.", "Hold on."));
+    assertNull("says nothing by itself", sent("Or."));
+    assertEquals("and isn't left in front of the next one", "Und der Zug?", sent("Und der Zug? Over."));
+  }
+
+  @Test
+  public void holdOnAloneIsNothingToSend() {
+    s.choose(0);
+    say("Hold on.");
+    w.pass(5000);
+    assertEquals(0, w.judged.size());
+    assertEquals(0, w.handed.size());
+  }
+
+  @Test
   public void whoGoesOnSpeakingAfterTheSendWordIsntSent() {
     s.choose(0);
     say("Das kostet zwanzig over");

@@ -591,6 +591,11 @@ class ChatSession {
     if (this.assistant === NOBODY || this.phase !== 'RECORDING' || !this.sendWords.length) return;
     const text = this.unsentText();
     if (sendWord.endsWith(text, sendWord.sendCandidates(this.sendWords)) === null) return;
+    const heard = sendWord.misheard(text, this.sendWords);
+    if (heard && !heard.before && heard.word !== 'or') {
+      this.parts.log('chat: only what may be a misheard send word, nothing before it to send');
+      return;
+    }
     const asked = this.version,
       repeated = sendWord.endings(text, this.sendWords) >= 2;
     this.parts.later(repeated ? ChatSession.REPEATED_QUIET_MS : ChatSession.SEND_QUIET_MS, () => {
@@ -653,7 +658,7 @@ class ChatSession {
     const of = this.chat.unsent();
     if (this.sendWord && !auto && of.length) {
       const end = of[of.length - 1];
-      end.text = this.withoutWord(end.text);
+      end.text = this.withoutWord(end.text, of.slice(0, -1).map((i) => i.text).join(' '));
       if (!end.text.trim() || sendWord.onlySendWords(end.text, this.sendWords)) {
         this.chat.remove(end);
         of.pop();
@@ -673,9 +678,19 @@ class ChatSession {
     if (to === BUILT_IN) this.there(request); // It's in the app itself: handed over is there.
   }
 
-  /** The send word, however it was heard, isn't part of the message. */
-  withoutWord(text) {
-    const without = sendWord.endsWith(text, sendWord.sendCandidates(this.sendWords));
+  /**
+   * The send word, however it was heard, isn't part of the message. A mishearing that nothing sets
+   * apart from the sentence stays ("call Oliver"): if it was yours after all, no word is lost.
+   * earlier: what goes with it from before this text.
+   */
+  withoutWord(text, earlier) {
+    const heard = sendWord.misheard(text, this.sendWords);
+    if (heard) {
+      const all = sendWord.misheard(earlier + ' ' + text, this.sendWords);
+      const goes = all.before ? all.apart : heard.word === 'or'; // "Or." alone says nothing.
+      return goes ? heard.before : text.trim();
+    }
+    const without = sendWord.endsWith(text, this.sendWords);
     if (without === null) return text.trim();
     // Said twice, both go; "it's over. Over." keeps its sentence.
     return sendWord.onlySendWords(without, this.sendWords) ? '' : without;
