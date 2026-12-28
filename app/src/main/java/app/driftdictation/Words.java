@@ -52,12 +52,33 @@ final class Words {
     return !w.isEmpty() && w.size() <= 3 && REACTIONS.containsAll(w);
   }
 
-  /** What the microphone heard is what the phone is just reading aloud: most of its words are in it. */
+  /**
+   * What the microphone heard is what the phone is just reading aloud: most of its words are in it, and no
+   * two in a row are somebody's own. The second condition is there because the phone's voice and yours can arrive mixed in one text.
+   */
   static boolean echo(String heard, String read) {
     List<String> h = of(heard);
     if (h.isEmpty() || read.isEmpty()) return false;
     Set<String> there = new HashSet<>(of(read));
-    return h.stream().filter(there::contains).count() >= 0.7 * h.size();
+    return h.stream().filter(there::contains).count() >= 0.7 * h.size() && ownInARow(h, of(read)) < 2;
+  }
+
+  /**
+   * The most words in a row that don't come from what is read. A word comes from it if it stands next to the
+   * same neighbour there, or has more than three letters and is in it. A short word alone (no, you, the) is in
+   * almost every text and says nothing.
+   */
+  private static int ownInARow(List<String> heard, List<String> read) {
+    Set<String> there = new HashSet<>(read), pairs = new HashSet<>();
+    for (int i = 1; i < read.size(); i++) pairs.add(read.get(i - 1) + " " + read.get(i));
+    int most = 0, row = 0;
+    for (int i = 0; i < heard.size(); i++) {
+      String w = heard.get(i);
+      boolean paired = i > 0 && pairs.contains(heard.get(i - 1) + " " + w) || i + 1 < heard.size() && pairs.contains(w + " " + heard.get(i + 1));
+      row = paired || w.length() > 3 && there.contains(w) ? 0 : row + 1;
+      most = Math.max(most, row);
+    }
+    return most;
   }
 
   /** "14:05". */
