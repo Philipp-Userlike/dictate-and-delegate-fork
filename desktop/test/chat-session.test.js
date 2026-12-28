@@ -388,6 +388,34 @@ test('itsOwnVoiceIsntTakenForSomebodys', () => {
   assert.equal(items().length, 2);
 });
 
+/** An answer is being read; heard: what the microphone brings meanwhile. */
+function readingOver(heard) {
+  begin(false, 'en');
+  s.choose(0);
+  s.aloud(true);
+  ask('What is new?');
+  answer('rec-1', 1, 'The blue bicycle is ready, and you can pick it up at the shop on Friday.');
+  w.pass(3000);
+  assert.ok(s.view().speaking);
+  s.partial(heard, 'en', '1.1', null);
+}
+
+test('yourWordsStopItAlsoWhenTheyOccurInWhatIsRead', () => {
+  for (const heard of ['is it ready on Friday', 'can you pick it up', 'you can pick it up at the shop no no', 'no no the blue bicycle is ready']) {
+    readingOver(heard);
+    assert.ok(!s.view().speaking, heard);
+    say(heard);
+    assert.equal(items().at(-1).text, heard, 'the words that stopped the answer are written down');
+  }
+});
+
+test('itsOwnVoiceHeardALittleWrongDoesntStopIt', () => {
+  for (const heard of ['the blue bicycle is ready and you can', 'the blue icicle is ready and you can pick it up', 'you can pick it up at a shop on Friday']) {
+    readingOver(heard);
+    assert.ok(s.view().speaking, heard);
+  }
+});
+
 test('severalVoicesAreSeveralPeople', () => {
   say('Hallo zusammen, schön dass ihr da seid.');
   say('Danke für die Einladung, wir freuen uns.', '1.2', 'de', null);

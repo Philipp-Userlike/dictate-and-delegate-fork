@@ -79,6 +79,7 @@ public class ChatSessionTest {
     String noVerdict;
     String translation = "translated";
     boolean over;
+    ChatSession session;
 
     public long now() {
       return now;
@@ -502,6 +503,40 @@ public class ChatSessionTest {
     say("trefft euch am Rudolfplatz", "1.2", "de", null);
     assertTrue(s.view().speaking());
     assertEquals(2, items().size());
+  }
+
+  /** An answer is being read; heard: what the microphone brings meanwhile. */
+  private static World readingOver(String heard) {
+    World w = new World();
+    ChatSession s = new ChatSession("rec", 0, "en", List.of("over"), false, new Chat(), w);
+    s.choose(0);
+    s.aloud(true);
+    s.line(rl("What is new?", "en"));
+    s.send();
+    w.pass(3000);
+    s.answer("rec-1", 0, 1, "The blue bicycle is ready, and you can pick it up at the shop on Friday.", false, false);
+    w.pass(3000);
+    assertTrue(s.view().speaking());
+    s.partial(heard, "en", "1.1", null);
+    w.session = s;
+    return w;
+  }
+
+  @Test
+  public void yourWordsStopItAlsoWhenTheyOccurInWhatIsRead() {
+    for (String heard : List.of("is it ready on Friday", "can you pick it up", "you can pick it up at the shop no no", "no no the blue bicycle is ready")) {
+      ChatSession s = readingOver(heard).session;
+      assertFalse(heard, s.view().speaking());
+      s.line(rl(heard, "en"));
+      List<Chat.Item> all = s.view().chat().items;
+      assertEquals("the words that stopped the answer are written down", heard, all.get(all.size() - 1).text);
+    }
+  }
+
+  @Test
+  public void itsOwnVoiceHeardALittleWrongDoesntStopIt() {
+    for (String heard : List.of("the blue bicycle is ready and you can", "the blue icicle is ready and you can pick it up", "you can pick it up at a shop on Friday"))
+      assertTrue(heard, readingOver(heard).session.view().speaking());
   }
 
   @Test
