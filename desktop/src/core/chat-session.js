@@ -32,7 +32,7 @@
 //   live    { who, number, text, lang, tr, on }   words still being recognised; on: the bubble they go on in, 0 for one of their own
 //   view    { phase, line, code, detail, chat, live, assistant, aloud, every, into, speaking, sending, notice }
 
-const { Chat, Item, NOBODY, HEARD, PART, MISSED, said, english } = require('./chat');
+const { Chat, Item, NOBODY, BUILT_IN, HEARD, PART, MISSED, said, english } = require('./chat');
 const markdown = require('./markdown');
 const sendWord = require('./send-word');
 const words = require('./words');
@@ -51,6 +51,8 @@ class View {
   }
 }
 
+/** The microphone may hear the sound for a sent message (sentSound): for so long nothing counts as somebody speaking. */
+const SENT_SOUND_MS = 300;
 /** A bubble goes on while the same person speaks: until this pause, or this many characters. */
 const SAME_BUBBLE_MS = 8000,
   BUBBLE_CHARS = 600,
@@ -101,6 +103,9 @@ class ChatSession {
     /** When a part was last read to its end: only from then on the next one waits. */
     this.readAt = 0;
     this.notHeard = [];
+    /** Messages sent with the send word that haven't reached the assistant's side yet, as far as is known. */
+    this.byWord = new Set();
+    this.sentSoundUntil = 0;
     /** The parts of answers that are in: each assistant counts its own. */
     this.numbers = new Set();
     this.ticking = this.ended = false;
@@ -150,8 +155,8 @@ class ChatSession {
     this.hearing.audio(pcm, length);
     this.heardMs += Math.trunc(length / BYTES_PER_MS);
     if (phone) this.phoneSound.add(Math.trunc(this.heardMs / 100));
-    if (!voice) return;
     const now = this.parts.now();
+    if (!voice || now < this.sentSoundUntil) return;
     if (this.speaking) {
       this.soundOver = now;
       return;
@@ -662,8 +667,10 @@ class ChatSession {
       to = this.assistant;
     for (const i of of) Object.assign(i, { request, handedTo: to, sent: 'SENDING' });
     this.newest = request;
+    if (this.sendWord && !auto) this.byWord.add(request);
     this.changed(true);
     this.hand(request, to, of, auto);
+    if (to === BUILT_IN) this.there(request); // It's in the app itself: handed over is there.
   }
 
   /** The send word, however it was heard, isn't part of the message. */
@@ -691,6 +698,7 @@ class ChatSession {
       if (this.numbers.has(key)) return;
       this.numbers.add(key);
     }
+    this.there(request);
     const i = put(this.chat, request, from, number, text, insert, title, more, this.parts.now());
     if (this.isAloud && !insert && this.phase === 'RECORDING' && text.trim()) {
       this.toSpeak.push({ item: i.id, request, from, number, text, since: this.parts.now() });
@@ -702,7 +710,15 @@ class ChatSession {
 
   /** In order (parts.run). How far a message is; why: what it waits for, or why it failed. */
   sent(request, state, why) {
+    if (state === 'THERE' && !why) this.there(request);
     if (mark(this.chat, request, state, why)) this.changed(true);
+  }
+
+  /** It's on the assistant's side. No sound once you've gone on talking: it can take minutes without a connection. */
+  there(request) {
+    if (!this.byWord.delete(request) || this.phase !== 'RECORDING' || this.live || this.chat.unsent().length) return;
+    this.sentSoundUntil = this.parts.now() + SENT_SOUND_MS;
+    this.parts.sentSound();
   }
 
   // ------------------------------------------------------------------ reading aloud

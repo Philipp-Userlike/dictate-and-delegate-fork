@@ -79,6 +79,7 @@ public class ChatSessionTest {
     String noVerdict;
     String translation = "translated";
     boolean over;
+    int sounds;
 
     public long now() {
       return now;
@@ -129,6 +130,10 @@ public class ChatSessionTest {
       Consumer<Integer> s = speaking;
       speaking = null;
       s.accept(cutAt);
+    }
+
+    public void sentSound() {
+      sounds++;
     }
 
     public void heard(int from, long number) {
@@ -635,6 +640,71 @@ public class ChatSessionTest {
     assertEquals(Chat.Sent.ANSWERED, items().get(0).sent);
     s.sent("rec-1", Chat.Sent.THERE, "");
     assertEquals(Chat.Sent.ANSWERED, items().get(0).sent);
+  }
+
+  private void over(String text) {
+    say(text + " Over.");
+    w.pass(3000);
+  }
+
+  @Test
+  public void aSoundSaysOnceThatWhatYouEndedWithTheSendWordIsThere() {
+    s.choose(0);
+    over("Wann fährt der Bus?");
+    s.sent("rec-1", Chat.Sent.SENDING, "no connection");
+    assertEquals(1, w.handed.size());
+    assertEquals("on its way", 0, w.sounds);
+    s.sent("rec-1", Chat.Sent.THERE, "not reached");
+    assertEquals("the assistant waits", 0, w.sounds);
+    s.sent("rec-1", Chat.Sent.THERE, "");
+    s.sent("rec-1", Chat.Sent.THERE, "");
+    s.answer("rec-1", 0, 1, "Um acht.", false, false);
+    assertEquals(1, w.sounds);
+    over("Und der Zug?");
+    s.answer("rec-2", 0, 2, "Um neun.", false, false);
+    assertEquals("its answer came first", 2, w.sounds);
+  }
+
+  @Test
+  public void noSoundForSendFailuresAndAfterStop() {
+    s.choose(0);
+    ask("Mit dem Knopf.");
+    s.sent("rec-1", Chat.Sent.THERE, "");
+    over("Das geht schief.");
+    s.sent("rec-2", Chat.Sent.FAILED, "refused");
+    over("Und das Letzte.");
+    s.stop();
+    s.sent("rec-3", Chat.Sent.THERE, "");
+    assertEquals(3, w.handed.size());
+    assertEquals(0, w.sounds);
+  }
+
+  @Test
+  public void noSentSoundOnceYouHaveGoneOnTalking() {
+    s.choose(0);
+    over("Wann fährt der Bus?");
+    say("Und noch etwas.");
+    s.sent("rec-1", Chat.Sent.THERE, "");
+    assertEquals(0, w.sounds);
+  }
+
+  @Test
+  public void theBuiltInAssistantHasItAtOnce() {
+    s.choose(Chat.BUILT_IN);
+    over("Schreib eine Mail.");
+    assertEquals(1, w.sounds);
+  }
+
+  @Test
+  public void theSentSoundIsNotSomebodySpeaking() {
+    s.choose(0);
+    s.aloud(true);
+    over("Wann fährt der Bus?");
+    s.sent("rec-1", Chat.Sent.THERE, "");
+    noise(200);
+    s.answer("rec-1", 0, 1, "Um acht.", false, false);
+    w.pass(300);
+    assertEquals(1, w.spoken.size());
   }
 
   @Test
