@@ -81,6 +81,7 @@ class Recorder {
           warning,
           computerStopped: (why) => {
             r.computerSound = false;
+            r.session.phone(false);
             note('computerNote')(why);
           },
         },
@@ -183,6 +184,7 @@ class Recorder {
     }
     r.computerWait = false;
     r.computerSound = on && !why;
+    r.session.phone(r.computerSound);
     r.computerNote = why || '';
     this.hub.changed();
   }

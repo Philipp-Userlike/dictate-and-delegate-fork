@@ -1,7 +1,8 @@
 'use strict';
 // The row of buttons to a chat (Android's ChatRow), as data: the small window and the app's own
 // window draw the same list. While it's recorded: stop, what is heard, translation, the assistants;
-// with one chosen: reading aloud, sending by itself, Send. After that: what you can do with the text.
+// with one chosen: what is heard, reading aloud, sending by itself, Send. After that: what you can do
+// with the text.
 //
 // A button: { k: 'round'|'pill'|'robot'|'sources'|'space'|'dot'|'timer'|'words', act, arg, icon,
 // text (stands on it), word (what the wide window writes beside the picture), title (what it does),
@@ -48,8 +49,8 @@ function live(s, host, looks) {
   out.push({ k: 'dot', spare: true });
   if (!chosen || !host.over || host.wide) out.push({ k: 'timer', text: clock(s.recordedMs) });
   out.push({ k: 'round', act: 'stop', icon: 'stop', word: tr('Stop'), title: tr('Stop'), key: host.keys && host.keys.stop, fill: COLORS.REC, color: COLORS.ON });
+  out.push({ k: 'sources', act: 'computerSound', arg: !s.computerSound, on: s.computerSound, wait: !!s.computerWait, title: s.computerSound ? tr("The computer's sound is heard too. Switch it off") : tr('Hear what the computer plays, too') });
   if (!chosen) {
-    out.push({ k: 'sources', act: 'computerSound', arg: !s.computerSound, on: s.computerSound, wait: !!s.computerWait, title: s.computerSound ? tr("The computer's sound is heard too. Switch it off") : tr('Hear what the computer plays, too') });
     const on = !!v.into;
     out.push({ k: 'round', act: 'translate', arg: !on, icon: 'globe', word: on ? tr('Translating') : tr('Translate'), title: on ? tr('Translation is on. Switch it off') : tr('Translate'), fill: on ? COLORS.TRANSLATION : '', color: on ? COLORS.ON : '', on });
   }
