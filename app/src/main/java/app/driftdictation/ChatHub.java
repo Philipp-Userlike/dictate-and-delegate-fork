@@ -654,6 +654,14 @@ final class ChatHub {
       if (s != null) s.stop();
     }
 
+    public boolean pauseSpeaking() {
+      return speaker().pause();
+    }
+
+    public void resumeSpeaking() {
+      speaker().resume();
+    }
+
     public void sentSound() {
       try {
         sentSound.play(app.getSystemService(AudioManager.class).getMode() == AudioManager.MODE_IN_COMMUNICATION);

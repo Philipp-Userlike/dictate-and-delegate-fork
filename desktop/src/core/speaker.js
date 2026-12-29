@@ -149,6 +149,14 @@ class Speaker {
     this.voice.stop();
   }
 
+  pause() {
+    return this.voice.pause();
+  }
+
+  resume() {
+    this.voice.resume();
+  }
+
   close() {
     this.closed = true;
     this.stop();

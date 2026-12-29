@@ -201,6 +201,14 @@ final class Speaker {
     voice.stop();
   }
 
+  boolean pause() {
+    return voice.pause();
+  }
+
+  void resume() {
+    voice.resume();
+  }
+
   void close() {
     stop();
     fetching.shutdownNow();

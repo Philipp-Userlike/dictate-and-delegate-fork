@@ -78,7 +78,7 @@ public class ChatSessionTest {
     Jev.Verdict verdict = new Jev.Verdict("over", 0.9, 0, null);
     String noVerdict;
     String translation = "translated";
-    boolean over;
+    boolean over, silent, canPause = true;
     int sounds;
     ChatSession session;
 
@@ -131,6 +131,15 @@ public class ChatSessionTest {
       Consumer<Integer> s = speaking;
       speaking = null;
       s.accept(cutAt);
+    }
+
+    public boolean pauseSpeaking() {
+      silent = canPause;
+      return canPause;
+    }
+
+    public void resumeSpeaking() {
+      silent = false;
     }
 
     public void sentSound() {
@@ -578,6 +587,135 @@ public class ChatSessionTest {
     w.speaking.accept(-1);
     noise(400);
     assertEquals("nor hold the next part", 2, w.spoken.size());
+  }
+
+  private void answerIsRead() {
+    s.choose(0);
+    s.aloud(true);
+    ask("Wo treffen wir uns?");
+    answer("rec-1", 1, "Am Rudolfplatz um acht.");
+    w.pass(3000);
+    assertTrue(s.view().speaking());
+  }
+
+  @Test
+  public void aVoicePausesAnAnswerAndWordsThatComeLateStopIt() {
+    answerIsRead();
+    for (int i = 0; i < 3; i++) { // Speech has gaps between its syllables.
+      noise(200);
+      w.pass(100);
+    }
+    assertFalse("not within its first second", w.silent);
+    noise(300);
+    assertTrue(w.silent);
+    assertEquals("it may go on yet", "", items().get(items().size() - 1).heard);
+    for (int i = 0; i < 9; i++) {
+      noise(400);
+      w.pass(600);
+    }
+    assertTrue("while somebody speaks it stays silent, however late the words are", w.silent);
+    w.cutAt = 9;
+    say("Nein, lieber am Neumarkt.");
+    assertFalse(s.view().speaking());
+    assertFalse("the next answer is heard", w.silent);
+    assertEquals(List.of(new ChatSession.Missed(0, 1, "Am Rudolf")), told("Um neun."));
+  }
+
+  @Test
+  public void withoutWordsAPausedAnswerGoesOnAndIsntPausedAgain() {
+    answerIsRead();
+    noise(1200);
+    assertTrue(w.silent);
+    w.pass(2600);
+    assertTrue("words could still come", w.silent);
+    w.pass(700);
+    assertFalse(w.silent);
+    noise(3000);
+    assertFalse("noise can't chop it up", w.silent);
+    assertTrue(s.view().speaking());
+    w.speaking.accept(-1);
+    assertEquals(List.of(1L), w.heard);
+    w.pass(5000);
+    ask("Und wann?");
+    answer("rec-2", 2, "Um acht.");
+    w.pass(3000);
+    noise(1200);
+    assertTrue("the next answer can be paused", w.silent);
+  }
+
+  @Test
+  public void endlessNoiseHoldsAPausedAnswerFor20SecondsAtMost() {
+    answerIsRead();
+    noise(20_000);
+    assertTrue(w.silent);
+    noise(1500);
+    assertFalse(w.silent);
+  }
+
+  @Test
+  public void withoutAConnectionAPausedAnswerWaitsForQuiet() {
+    answerIsRead();
+    w.ear.state = SpeechLine.State.RETRYING;
+    noise(25_000);
+    assertTrue("it can't be known that there are no words", w.silent);
+    w.pass(3200);
+    assertFalse(w.silent);
+  }
+
+  @Test
+  public void nothingNewIsReadWhileAnAnswerIsPaused() {
+    answerIsRead();
+    answer("rec-1", 2, "Am Brunnen.");
+    noise(1200);
+    w.speaking.accept(-1); // Its last sound was out already.
+    w.pass(2000);
+    assertEquals(1, w.spoken.size());
+    w.pass(1500);
+    assertEquals(2, w.spoken.size());
+    assertFalse(w.silent);
+  }
+
+  @Test
+  public void wordsEndThePauseAlsoWhenThePartHasEndedMeanwhile() {
+    answerIsRead();
+    answer("rec-1", 2, "Am Brunnen.");
+    noise(1200);
+    w.speaking.accept(-1);
+    assertEquals(List.of(new ChatSession.Missed(0, 2, "")), told("Nein, lieber am Neumarkt."));
+    assertFalse(w.silent);
+  }
+
+  @Test
+  public void aVoiceThatCantPauseReadsOnToTheEndOfTheAnswer() {
+    w.canPause = false;
+    answerIsRead();
+    answer("rec-1", 2, "Am Brunnen.");
+    noise(1200); // Also its own echo.
+    w.speaking.accept(-1);
+    assertEquals(2, w.spoken.size());
+    int before = items().size();
+    say("Am Rudolfplatz um acht.");
+    assertTrue("its echo stops nothing", s.view().speaking());
+    assertEquals("nor is it taken for yours", before, items().size());
+  }
+
+  @Test
+  public void scatteredClicksDontPauseAnAnswer() {
+    answerIsRead();
+    for (int i = 0; i < 40; i++) {
+      noise(100);
+      w.pass(500);
+    }
+    assertFalse(w.silent);
+  }
+
+  @Test
+  public void stoppingWhileAnAnswerIsPausedLeavesNothingPaused() {
+    answerIsRead();
+    noise(1200);
+    s.stop();
+    assertFalse(w.silent);
+    assertFalse(s.view().speaking());
   }
 
   @Test

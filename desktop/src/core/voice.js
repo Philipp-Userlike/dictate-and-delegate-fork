@@ -13,6 +13,8 @@
 //       with stream.read(at, maxBytes, waitMs) or stream.data() + stream.onData(). onStarted when
 //       its first sound is out (durationMs only matters for 'file'); onEnded(true) once all of it
 //       played and the stream is complete, onEnded(false) when it failed. stop(): silent at once.
+//   player.hold(on)                 all of it waits where it is, or goes on
+//   player.speechPauses             whether hold() works for speak() too
 //   player.speak(text, { onStarted(), onRange(charIndex), onEnded(played), onError(why) }) → { stop(), playing() }
 //       the Mac's voice (speechSynthesis), English.
 //   player.warm(ms) → Promise (optional): plays ms of silence on the output first (WARM_MS), so a
@@ -281,6 +283,8 @@ class Voice {
     this.current = null;
     this.text = '';
     this.ttsAt = 0;
+    /** Silent for now: what plays, or is about to, waits where it is. */
+    this.paused = false;
     /** How far a streamed reply got when it ended early (-1: it didn't): heardChars says it after. */
     this.heardAtEnd = -1;
     /** The stream being played or about to be (cancelled when the reading stops). */
@@ -650,6 +654,10 @@ class Voice {
   speakSystem(text, playback) {
     this.post(() => {
       if (this.current !== playback) return; // Stopped meanwhile.
+      if (this.paused) {
+        setTimeout(() => this.speakSystem(text, playback), 100);
+        return;
+      }
       const id = ++this.utterances;
       this.utterance = id;
       try {
@@ -769,6 +777,20 @@ class Voice {
     return null;
   }
 
+  /** Silent at once; resume() goes on from there. What is about to play waits too. False: the system's voice is reading, which can't pause here. */
+  pause() {
+    if (this.speaking && !this.player.speechPauses) return false;
+    this.paused = true;
+    this.player.hold(true);
+    return true;
+  }
+
+  resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    this.player.hold(false);
+  }
+
   /** Stops reading at once; the playback still hears it ended. */
   stop() {
     const h = this.handle,
@@ -795,6 +817,7 @@ class Voice {
       } catch {
         /* Done already. */
       }
+    this.resume(); // It's silent: the next one is to be heard.
     this.finished(false);
   }
 

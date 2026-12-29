@@ -33,7 +33,11 @@ ask the maintainer; new principles are the maintainer's to add.
 4. **Noise isn't you: only real words of yours are an interruption.**
    Why: calls happen while you cook, clean or drive. If every clatter counted, noise would stop the
    replies and you'd never hear one.
-   Check: noise neither stops a reply nor cancels replies for good; your turn starts with 2 words of
+   A voice pauses a reply before its words are known, since live text can be many seconds late. That's
+   told from the sound alone, so noise can do it too: a second of it, if enough of that is as loud as a
+   voice, pauses the reply. It goes on from there after 3 s of quiet without words, or after 20 s of noise
+   (without a connection no words can come, so then only quiet counts). Each answer is paused only once.
+   Check: noise neither stops a reply (it can pause it once) nor cancels replies for good; your turn starts with 2 words of
    yours; outside your turn a waiting reply plays during noise; in your turn it waits.
    Live text shows your words only after a moment (about 2.2 s measured), so the app waits up to 3 s
    at the start of a sound (`NOISE_MS`) before it plays a reply. Slower live text, or one word and

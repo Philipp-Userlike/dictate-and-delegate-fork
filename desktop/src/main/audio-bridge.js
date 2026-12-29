@@ -331,6 +331,11 @@ class AudioBridge {
     };
   }
 
+  /** What play() plays waits where it is (on), or goes on; speak() reads on. */
+  hold(on) {
+    if (!this.win.isDestroyed()) this.win.webContents.send('play:hold', on);
+  }
+
   /** The Mac's own voice. callbacks: onStarted(), onRange(charIndex), onEnded(played, why). */
   speak(text, callbacks = {}, voiceName = '') {
     const id = 's' + ++this.seq;

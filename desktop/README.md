@@ -97,6 +97,8 @@ round. Keys and links aren't in it.
   microphone gives sound. On the phone, a dictation uses the phone's microphone; when you talk with an assistant over a
   Bluetooth headset, the headset's is used from the start (unless Settings → Hands-free leaves Bluetooth out).
 - Files are dropped on the window, chosen or pasted (the paper clip); there's no share menu to give the app something from.
+- While you speak over an answer, the Mac's own voice pauses like the others. The own voices of Android, Windows and Linux
+  can't: they read on until your words are recognised.
 
 ## Build
 

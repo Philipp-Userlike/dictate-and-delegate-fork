@@ -222,6 +222,8 @@ final class Voice {
   private volatile int heardAtEnd = -1;
   private volatile TextToSpeech tts;
   private Playback current;
+  /** Silent for now: what plays, or is about to, waits where it is. */
+  private volatile boolean paused;
   /** The reply being read; for Android's voice, how far it got. */
   private volatile String text = "";
   private volatile int ttsAt;
@@ -727,7 +729,7 @@ final class Voice {
     }
     byte[] buffer = new byte[rate * frameBytes / 10];
     int at = 0;
-    boolean started = false, played = false;
+    boolean started = false, played = false, held = false;
     long stalled = -1;
     // Its first sound: told when the track's head passes its first frame (or, should that not be
     // said, when the position shows it).
@@ -750,6 +752,15 @@ final class Voice {
     t.setNotificationMarkerPosition(1);
     try {
       while (stillPlaying(playback)) {
+        if (paused) {
+          if (started) t.pause();
+          held = started;
+          stalled = -1;
+          Thread.sleep(20);
+          continue;
+        }
+        if (held) t.play();
+        held = false;
         int n = s.read(at, buffer, 100);
         if (n < 0) {
           played = s.failed() == null;
@@ -925,7 +936,7 @@ final class Voice {
             int channels = Math.max(1, r.stream.channels());
             if (r.chunk == null) r.chunk = new byte[r.stream.rate() * 2 * channels * CHUNK_MS / 1000];
             byte[] chunk = r.chunk;
-            int n = r.stream.read(r.at, chunk, 0);
+            int n = paused ? 0 : r.stream.read(r.at, chunk, 0);
             if (n < 0) {
               r.allIn = true;
               r.end = written;
@@ -953,7 +964,7 @@ final class Voice {
               continue;
             } else if (r.start >= 0) {
               long now = android.os.SystemClock.elapsedRealtime();
-              if (r.stalled < 0) r.stalled = now;
+              if (r.stalled < 0 || paused) r.stalled = now;
               else if (now - r.stalled >= STALL_MS) {
                 r.stream.cancel.run();
                 r.stream.fail("its audio stopped coming for " + STALL_MS / 1000 + " s", -1);
@@ -1076,7 +1087,7 @@ final class Voice {
       p = player;
     }
     try {
-      if (p != null) return p.isPlaying();
+      if (p != null) return paused || p.isPlaying();
     } catch (IllegalStateException ignored) {
       return false;
     }
@@ -1358,7 +1369,7 @@ final class Voice {
     synchronized (this) {
       player = p;
     }
-    p.start();
+    if (!paused) p.start();
     playback.started(Math.max(0, p.getDuration()));
   }
 
@@ -1370,6 +1381,10 @@ final class Voice {
                 () -> {
                   synchronized (this) {
                     if (current != playback) return; // Stopped meanwhile.
+                  }
+                  if (paused) { // It can't pause, but it can begin later.
+                    main.postDelayed(() -> speakAndroid(text, playback), 100);
+                    return;
                   }
                   TextToSpeech t = tts;
                   if (!ttsReady || t == null) {
@@ -1390,6 +1405,20 @@ final class Voice {
                     finished(false);
                   }
                 }));
+  }
+
+  /** Silent within a moment; resume() goes on from there. False: Android's voice is reading, which can't pause. */
+  synchronized boolean pause() {
+    TextToSpeech t = tts;
+    if (t != null && t.isSpeaking()) return false;
+    paused = true;
+    if (player != null && player.isPlaying()) player.pause();
+    return true;
+  }
+
+  synchronized void resume() {
+    paused = false;
+    if (player != null) player.start();
   }
 
   /** Stops reading at once; the playback still hears it ended. */
@@ -1433,6 +1462,7 @@ final class Voice {
     TextToSpeech t = tts;
     if (t != null) t.stop();
     finished(false);
+    paused = false; // Last: the thread that plays would go on with it.
   }
 
   private synchronized void release() {

@@ -466,11 +466,12 @@ dd.on('listen:switch', async (id, { mic, computer, deviceId, call }) => {
 // ------------------------------------------------------------------ playback
 
 let out = null; // The context replies and sounds play on.
+let held = false; // What plays waits (play:hold).
 let keepOpen = null; // A silent source that keeps the output awake during a call.
 
 function output() {
   if (!out || out.state === 'closed') out = new AudioContext({ latencyHint: 'interactive' });
-  if (out.state === 'suspended') out.resume();
+  if (out.state === 'suspended' && !held) out.resume();
   return out;
 }
 
@@ -601,13 +602,22 @@ class Mp3Player {
       }
       if (this.audio.paused && !this.playRequested) {
         this.playRequested = true;
-        this.warmed.then(() => this.audio.play().catch((e) => this.finish(false, e.message)));
+        this.warmed.then(() => held || this.play());
       }
     } else if (this.ended && this.ms.readyState === 'open') {
       try {
         this.ms.endOfStream();
       } catch {}
     }
+  }
+
+  play() {
+    this.audio.play().catch((e) => held || this.finish(false, e.message)); // Paused before it began: it plays later.
+  }
+
+  hold(on) {
+    if (on) this.audio.pause();
+    else if (this.playRequested) this.play();
   }
 
   stop() {
@@ -756,6 +766,13 @@ dd.on('play:chunk', (id, bytes) => {
 dd.on('play:end', (id) => {
   const p = players.get(id);
   if (p) p.end();
+});
+dd.on('play:hold', (on) => {
+  held = on;
+  const ctx = output();
+  if (on) ctx.suspend(); // Its clock stands still too, so a PcmPlayer goes on where it was.
+  // The system's own voice reads on: it plays outside Chromium, so its echo isn't taken out of the microphone and would silence it.
+  for (const p of players.values()) if (p instanceof Mp3Player) p.hold(on);
 });
 dd.on('play:stop', (id) => {
   const p = players.get(id);

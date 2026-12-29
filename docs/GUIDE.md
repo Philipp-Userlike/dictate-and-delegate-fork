@@ -55,7 +55,7 @@ Once an assistant is in the chat, the row changes:
 
 - **Send** hands over what was said since the last time, and the recording goes on. **Saying the send word** at the end ("over") does the same; a decision model checks that you meant it, also when the speech model wrote "or" or "hold on" instead, and two short rising notes tell you that the message has reached the assistant's side (the built-in one: that it was handed over). A pause never sends. The send word acts only while an assistant is chosen, and never stops the recording.
 - **The clock** sends by itself every 10 seconds, 30 seconds, minute or 3 minutes, for a talk or a discussion it should follow. ✕ in its list switches it off.
-- **The speech bubble** reads its answers aloud. It waits for silence and never interrupts anyone. Two words of yours stop it; what you didn't hear isn't played later, the assistant is told how far you heard.
+- **The speech bubble** reads its answers aloud. It waits for silence and never interrupts anyone. It pauses when you start to speak, and two words of yours stop it; if no words come, it goes on. The system's own voice on Android, Windows and Linux can't pause: only your words stop it. What you didn't hear isn't played later, the assistant is told how far you heard.
 - **Stop** hands over the rest and ends. Tap the robot again to let the assistant go first.
 
 Answers appear in the chat. A text an assistant made for you is on the sheet instead, and the chat only has a sign with its name; tap it to see the text. While you're talking, your words stay in view and a dot says that there's something new.

@@ -35,6 +35,7 @@ class World {
     this.verdict = { choice: 'over', send: 0.9, end: 0, cost: null };
     this.translation = 'translated';
     this.over = false;
+    this.canPause = true;
     this.parts = {
       now: () => this.now,
       run: (f) => f(),
@@ -51,6 +52,8 @@ class World {
         this.speaking = null;
         ended(this.cutAt);
       },
+      pauseSpeaking: () => (this.silent = this.canPause),
+      resumeSpeaking: () => (this.silent = false),
       sentSound: () => this.sounds++,
       heard: (_from, number) => this.heard.push(number),
       changed() {},
@@ -450,6 +453,126 @@ test('noiseHoldsAnAnswerOnlyUntilItsClearThatItIsNoise', () => {
   w.speaking(-1);
   noise(400);
   assert.equal(w.spoken.length, 2, 'nor hold the next part');
+});
+
+function answerIsRead() {
+  s.choose(0);
+  s.aloud(true);
+  ask('Wo treffen wir uns?');
+  answer('rec-1', 1, 'Am Rudolfplatz um acht.');
+  w.pass(3000);
+  assert.ok(s.view().speaking);
+}
+
+test('aVoicePausesAnAnswerAndWordsThatComeLateStopIt', () => {
+  answerIsRead();
+  for (let i = 0; i < 3; i++) { // Speech has gaps between its syllables.
+    noise(200);
+    w.pass(100);
+  }
+  assert.ok(!w.silent, 'not within its first second');
+  noise(300);
+  assert.ok(w.silent);
+  assert.equal(items().at(-1).heard, '', 'it may go on yet');
+  for (let i = 0; i < 9; i++) {
+    noise(400);
+    w.pass(600);
+  }
+  assert.ok(w.silent, 'while somebody speaks it stays silent, however late the words are');
+  w.cutAt = 9;
+  say('Nein, lieber am Neumarkt.');
+  assert.ok(!s.view().speaking);
+  assert.ok(!w.silent, 'the next answer is heard');
+  assert.deepEqual(told('Um neun.'), [{ from: 0, number: 1, upTo: 'Am Rudolf' }]);
+});
+
+test('withoutWordsAPausedAnswerGoesOnAndIsntPausedAgain', () => {
+  answerIsRead();
+  noise(1200);
+  assert.ok(w.silent);
+  w.pass(2600);
+  assert.ok(w.silent, 'words could still come');
+  w.pass(700);
+  assert.ok(!w.silent);
+  noise(3000);
+  assert.ok(!w.silent, "noise can't chop it up");
+  assert.ok(s.view().speaking);
+  w.speaking(-1);
+  assert.deepEqual(w.heard, [1]);
+  w.pass(5000);
+  ask('Und wann?');
+  answer('rec-2', 2, 'Um acht.');
+  w.pass(3000);
+  noise(1200);
+  assert.ok(w.silent, 'the next answer can be paused');
+});
+
+test('endlessNoiseHoldsAPausedAnswerFor20SecondsAtMost', () => {
+  answerIsRead();
+  noise(20_000);
+  assert.ok(w.silent);
+  noise(1500);
+  assert.ok(!w.silent);
+});
+
+test('withoutAConnectionAPausedAnswerWaitsForQuiet', () => {
+  answerIsRead();
+  w.ear.state = 'RETRYING';
+  noise(25_000);
+  assert.ok(w.silent, "it can't be known that there are no words");
+  w.pass(3200);
+  assert.ok(!w.silent);
+});
+
+test('nothingNewIsReadWhileAnAnswerIsPaused', () => {
+  answerIsRead();
+  answer('rec-1', 2, 'Am Brunnen.');
+  noise(1200);
+  w.speaking(-1); // Its last sound was out already.
+  w.pass(2000);
+  assert.equal(w.spoken.length, 1);
+  w.pass(1500);
+  assert.equal(w.spoken.length, 2);
+  assert.ok(!w.silent);
+});
+
+test('wordsEndThePauseAlsoWhenThePartHasEndedMeanwhile', () => {
+  answerIsRead();
+  answer('rec-1', 2, 'Am Brunnen.');
+  noise(1200);
+  w.speaking(-1);
+  assert.deepEqual(told('Nein, lieber am Neumarkt.'), [{ from: 0, number: 2, upTo: '' }]);
+  assert.ok(!w.silent);
+});
+
+test('aVoiceThatCantPauseReadsOnToTheEndOfTheAnswer', () => {
+  w.canPause = false;
+  answerIsRead();
+  answer('rec-1', 2, 'Am Brunnen.');
+  noise(1200); // Also its own echo.
+  w.speaking(-1);
+  assert.equal(w.spoken.length, 2);
+  const before = items().length;
+  say('Am Rudolfplatz um acht.');
+  assert.ok(s.view().speaking, 'its echo stops nothing');
+  assert.equal(items().length, before, 'nor is it taken for yours');
+});
+
+test('scatteredClicksDontPauseAnAnswer', () => {
+  answerIsRead();
+  for (let i = 0; i < 40; i++) {
+    noise(100);
+    w.pass(500);
+  }
+  assert.ok(!w.silent);
+});
+
+test('stoppingWhileAnAnswerIsPausedLeavesNothingPaused', () => {
+  answerIsRead();
+  noise(1200);
+  s.stop();
+  assert.ok(!w.silent);
+  assert.ok(!s.view().speaking);
 });
 
 test('itsOwnVoiceIsntTakenForSomebodys', () => {

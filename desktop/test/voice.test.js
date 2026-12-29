@@ -257,6 +257,7 @@ test('whatAReplyCostIsLookedUpWithItsGenerationId', async () => {
 function fakePlayer() {
   const p = { streams: [], speeches: [], warmed: [] };
   p.warm = async (ms) => p.warmed.push(ms);
+  p.hold = (on) => (p.held = on);
   p.stream = (s, cb) => {
     const h = { s, cb, played: 0, stopped: false, stop: () => (h.stopped = true), playedMs: () => h.played, playing: () => !h.stopped };
     p.streams.push(h);
@@ -329,6 +330,35 @@ test('stoppingIsSilentAtOnceKeepsHowFarYouHeardAndEndsUnplayed', async () => {
   assert.equal(v.heardChars(), 10);
   h.cb.onEnded(false); // Late: changes nothing.
   assert.deepEqual(r.ended, [false]);
+});
+
+test('aPausedReplyGoesOnOrIsStoppedAndNothingStaysPaused', async () => {
+  const player = fakePlayer();
+  const v = new Voice({ player });
+  const r = recorder();
+  v.play(new Prepared(pcmStream(2000)), 'x'.repeat(40), r.playback);
+  await waitFor(() => player.streams.length === 1);
+  v.pause();
+  assert.equal(player.held, true);
+  v.resume();
+  assert.equal(player.held, false);
+  assert.deepEqual(r.ended, []);
+  v.pause();
+  v.stop();
+  assert.equal(player.held, false, 'the next one is heard');
+  assert.equal(await r.done.promise, false);
+});
+
+test('theSystemsVoiceIsPausedOnlyWhereItCanBe', async () => {
+  const player = fakePlayer();
+  const v = new Voice({ player });
+  v.play(new Prepared(null, null, ''), 'Two eggs.', recorder().playback);
+  await waitFor(() => player.speeches.length === 1);
+  assert.equal(v.pause(), false);
+  assert.equal(player.held, undefined);
+  player.speechPauses = true;
+  assert.equal(v.pause(), true);
+  assert.equal(player.held, true);
 });
 
 test('withoutAudioTheMacsVoiceReadsAndSaysWhereItIs', async () => {
