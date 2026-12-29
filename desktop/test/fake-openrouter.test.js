@@ -160,24 +160,13 @@ it('jevThatIsTooSlowIsGivenUp', async () => {
   await assert.rejects(Jev.ask(client(), 'x', ['T']), /busy or rate-limited/);
 });
 
-it('theHandsFreeJudgeSaysWhetherTheTurnIsDone', async () => {
-  await script({ decide: [{ turn: 'over', cost: 0.00002 }, { turn: 'end' }, { turn: 'unfinished', cost: null }] });
-  const costs = [];
-  const judge = Jev.makeJudge({ openRouter: client(), sendWords: ['over and out'], endWords: ['end the call'], onCost: (c) => costs.push(c) });
-  const over = await judge('book the table over and out');
-  assert.equal(over.choice, 'over');
-  assert.ok(Math.abs(over.send - 0.97) < 1e-9); // 0.95 + 0.01 + 0.01
-  assert.ok(over.end < 0.02);
-  const end = await judge('thanks, end the call');
-  assert.equal(end.choice, 'end');
-  assert.equal(end.end, 0.95);
-  const unfinished = await judge('and then I');
-  assert.equal(unfinished.choice, 'unfinished');
-  assert.equal(unfinished.cost, null);
-  assert.deepEqual(costs, [0.00002, 0.00002]);
-  const r = (await requests())[0].body;
-  assert.equal(r.state.said, 'book the table over and out');
-  assert.ok(r.questions.turn.criteria.over.includes('"over and out"'));
+it('jevSaysWhetherTheSendWordWasMeant', async () => {
+  await script({ decide: [{ send_word: 'send_word', cost: 0.00002 }, { send_word: 'own_word', cost: null }] });
+  assert.deepEqual(await Jev.meant(client(), 'Book the table.', 'over'), { send: 0.95, cost: 0.00002 });
+  const own = await Jev.meant(client(), 'Wait until the show is', 'over');
+  assert.ok(own.send < Jev.SEND_AT);
+  assert.equal(own.cost, null);
+  assert.equal((await requests())[0].body.state.before, 'Book the table.');
 });
 
 const deps = (values, prefs = new MemoryPrefs()) => {

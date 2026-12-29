@@ -441,6 +441,9 @@ final class ChatHub {
 
   /** The recording going on: the session's connection to everything around it. */
   final class Recording implements ChatSession.Parts {
+    /** The second listen for the send word took 0.5 s, rarely 1 s: longer isn't worth waiting for. */
+    private static final long LISTEN_MAX_MS = 3000;
+
     final String id;
     final int part;
     /** Recorded before in this chat, ms. */
@@ -558,27 +561,50 @@ final class ChatHub {
         then.accept(null);
         return;
       }
+      Profile profile = new Profile(prefs);
+      accurate(
+          from,
+          to,
+          maxMs,
+          profile.fixedModel(),
+          profile.hintWords(),
+          (text, why) -> {
+            if (text == null) log("chat: a part wasn't written down by the accurate model; it is after Stop: " + why);
+            then.accept(text);
+          });
+    }
+
+    public void listen(long from, long to, BiConsumer<String, String> then) {
+      if (!OpenRouter.ready(app)) then.accept("", null); // Without a key a misheard send word does nothing; one in the live text says why (judge).
+      else accurate(from, to, LISTEN_MAX_MS, SendWord.LISTENS, sendWords(), then);
+    }
+
+    /** What the accurate model writes for a stretch of the sound. then: the text, or null and why, after maxMs at the latest. */
+    private void accurate(long from, long to, long maxMs, String model, List<String> hints, BiConsumer<String, String> then) {
       OpenRouter.Control control = new OpenRouter.Control(maxMs);
       AtomicBoolean told = new AtomicBoolean();
       line.schedule(
           () -> {
             if (!told.compareAndSet(false, true)) return;
             control.cancel();
-            log("chat: the accurate model took longer than " + maxMs + " ms; the live text goes");
-            then.accept(null);
+            then.accept(null, "it took longer than " + maxMs + " ms");
           },
           maxMs,
           TimeUnit.MILLISECONDS);
       work.execute(
           () -> {
-            String text = null;
+            String text = null, why = null;
             try {
-              text = transcribe(pcm, from, to, control, c -> charge("", c));
+              text = transcribe(pcm, from, to, control, c -> charge("", c), model, hints);
             } catch (Exception ex) {
-              if (!(ex instanceof OpenRouter.Cancelled)) log("chat: a part wasn't written down by the accurate model: " + ex.getMessage());
+              why = DictationService.friendly(ex);
             }
-            if (told.compareAndSet(false, true)) then.accept(text);
+            if (told.compareAndSet(false, true)) then.accept(text, why);
           });
+    }
+
+    private List<String> sendWords() {
+      return SendWord.words(prefs, SendWord.SEND_WORDS, SendWord.DEFAULT_SEND);
     }
 
     public void translate(String text, String from, String to, List<String> context, BiConsumer<String, String> then) {
@@ -597,11 +623,11 @@ final class ChatHub {
           });
     }
 
-    public void judge(String said, Jev.Ending ending, BiConsumer<Jev.Verdict, String> then) {
+    public void judge(String before, String word, BiConsumer<Jev.Verdict, String> then) {
       work.execute(
           () -> {
             try {
-              Jev.Verdict v = Jev.turn(app, said, SendWord.words(prefs, SendWord.SEND_WORDS, SendWord.DEFAULT_SEND), List.of(), ending);
+              Jev.Verdict v = Jev.meant(app, before, word);
               charge("jevCost", v.cost());
               then.accept(v, null);
             } catch (Exception ex) {
@@ -1829,6 +1855,12 @@ final class ChatHub {
 
   /** A stretch of a recording's sound, by the accurate model. "" when it's only silence. */
   private String transcribe(File pcm, long from, long to, OpenRouter.Control control, Consumer<BigDecimal> cost) throws Exception {
+    Profile profile = new Profile(prefs);
+    return transcribe(pcm, from, to, control, cost, profile.fixedModel(), profile.hintWords());
+  }
+
+  private String transcribe(File pcm, long from, long to, OpenRouter.Control control, Consumer<BigDecimal> cost, String model, List<String> hints)
+      throws Exception {
     File part = File.createTempFile("part", ".pcm", app.getCacheDir());
     try {
       try (RandomAccessFile in = new RandomAccessFile(pcm, "r"); FileOutputStream out = new FileOutputStream(part)) {
@@ -1843,12 +1875,11 @@ final class ChatHub {
         }
       }
       if (part.length() < AudioFiles.BYTES_PER_SECOND / 5 || AudioFiles.silent(part)) return "";
-      Profile profile = new Profile(prefs);
       OpenRouter openRouter = new OpenRouter(app);
       StringBuilder text = new StringBuilder();
       for (long at = 0; at < (part.length() & ~1L); ) {
         AudioFiles.Chunk chunk = AudioFiles.readChunk(part, at);
-        OpenRouter.Result r = openRouter.transcribe(chunk.wav(), profile.fixedModel(), profile.hintWords(), control);
+        OpenRouter.Result r = openRouter.transcribe(chunk.wav(), model, hints, control);
         cost.accept(r.cost());
         if (!r.text().isBlank()) text.append(text.length() == 0 ? "" : " ").append(r.text().trim());
         at = chunk.nextOffset();

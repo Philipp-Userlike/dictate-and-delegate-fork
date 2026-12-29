@@ -76,14 +76,34 @@ test('overIsFoundByItsSoundInOtherAlphabetsAndSpellings', () => {
     const end = W.misheard('That is all. ' + w, ['over']);
     assert.ok(end, w);
     assert.equal(end.before, 'That is all.', w);
-    assert.ok(end.apart && W.isCandidate('That is all. ' + w, ['over']), w);
+    assert.ok(end.apart, w);
   }
-  // Hums, a yes and other words in the same letters end nobody's turn.
-  for (const w of ['ممم', 'हम', 'म', 'はい', '네', '예', '오케이', 'Да', 'ок', 'ага', 'うん', 'そう', 'ne', 'Off', 'aber', 'how', 'Eva', 'about']) assert.ok(!W.isCandidate('That is all. ' + w, ['over']), w);
-  assert.ok(!W.isCandidate('That is all. Ова.', ['send it']));
+  // Hums, a yes and other words in the same letters stay in the message.
+  for (const w of ['ممم', 'हम', 'म', 'はい', '네', '예', '오케이', 'Да', 'ок', 'ага', 'うん', 'そう', 'ne', 'Off', 'aber', 'how', 'Eva', 'about']) assert.equal(W.misheard('That is all. ' + w, ['over']), null, w);
+  assert.equal(W.misheard('That is all. Ова.', ['send it']), null);
   assert.deepEqual(W.misheard('What else was open? Ова. Ова.', ['over']), { word: 'ова', before: 'What else was open?', apart: true });
   assert.ok(W.onlySendWords('Over. Ова.', ['over']));
   assert.ok(!W.onlySendWords('Ова.', ['over']));
+});
+
+test('whatTheLiveTextWroteForTheSendWordIsFoundByTheWordsBeforeIt', () => {
+  const extra = (text, heard) => W.extraWords(text, heard, ['over']);
+  assert.equal(extra('Add milk or.', 'Add milk. Over.'), 1);
+  assert.equal(extra('We do it one by 1 or', 'We do it one by one. Over.'), 1);
+  assert.equal(extra('We meet face to phase, or', 'We meet face to face. Over.'), 1);
+  assert.equal(extra('We should do that um right or', 'We should do that. Over.'), 0);
+  assert.equal(extra('Add milk. Olba.', 'Add milk. Over.'), 0);
+  assert.equal(extra('Add milk. Or.', 'Add milk. Over. Over.'), 1);
+  assert.equal(extra('Raise it by 10 percent', 'Raise it by 10%. Over.'), 0);
+  assert.equal(extra('Let us meet at 5 pm', 'Let us meet at 5pm. Over.'), 0);
+  assert.equal(extra('Add milk. Hold on.', 'Add milk. Over.'), 2);
+  assert.equal(extra('Add milk.', 'Add milk. Over.'), 0, 'nothing was written for it');
+  assert.equal(extra('Add milk. Hold on. Hold on.', 'Over.'), 4, 'nothing before it to look for: the known ones');
+  assert.equal(extra('Call Oliver', 'Call Oliver, over.'), 0);
+  assert.equal(extra('Is it broken or', 'over'), 0, 'nothing sets it apart, so it may be yours');
+  assert.equal(extra('The milk and the bread and the cheese', 'milk over'), 0, 'too much follows');
+  assert.equal(W.cut('Add milk. Hold on.', 2), 'Add milk.');
+  assert.equal(W.cut(' Add milk. ', 0), 'Add milk.');
 });
 
 // ------------------------------------------------------------------ the text models

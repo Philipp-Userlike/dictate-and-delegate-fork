@@ -75,8 +75,11 @@ public class ChatSessionTest {
     String better;
     int written;
     final List<List<String>> soon = new ArrayList<>();
-    Jev.Verdict verdict = new Jev.Verdict("over", 0.9, 0, null);
+    Jev.Verdict verdict = new Jev.Verdict(0.9, null);
     String noVerdict;
+    /** What the second listen for the send word writes; noSound: why it can't. */
+    String sound = "", noSound;
+    final List<long[]> listened = new ArrayList<>();
     String translation = "translated";
     boolean over, silent, canPause = true;
     int sounds;
@@ -109,8 +112,13 @@ public class ChatSessionTest {
       then.accept(translation, translation == null ? "no credit" : null);
     }
 
-    public void judge(String said, Jev.Ending ending, BiConsumer<Jev.Verdict, String> then) {
-      judged.add(said);
+    public void listen(long from, long to, BiConsumer<String, String> then) {
+      listened.add(new long[] {from, to});
+      then.accept(noSound == null ? sound : null, noSound);
+    }
+
+    public void judge(String before, String word, BiConsumer<Jev.Verdict, String> then) {
+      judged.add(before);
       then.accept(noVerdict == null ? verdict : null, noVerdict);
     }
 
@@ -309,7 +317,7 @@ public class ChatSessionTest {
   @Test
   public void aSendWordThatWasntMeantSendsNothing() {
     s.choose(0);
-    w.verdict = new Jev.Verdict("unfinished", 0.2, 0, null);
+    w.verdict = new Jev.Verdict(0.2, null);
     say("The game is over.");
     w.pass(5000);
     assertEquals(1, w.judged.size());
@@ -325,64 +333,212 @@ public class ChatSessionTest {
   }
 
   @Test
-  public void aMisheardSendWordSendsWhenJevSaysSoAndIsntPartOfTheMessage() {
+  public void aSendWordTheLiveTextMisheardSendsWhenTheSoundHasIt() {
     s.choose(0);
+    w.sound = "Wann fährt der Bus? Over.";
     say("Wann fährt der Bus? Hold on.");
     w.pass(3000);
     assertEquals("Wann fährt der Bus?", w.handed.get(0).text());
-    say("Das ist gut. Hold on. Hold on.");
+    assertEquals("and it is asked whether it was meant", List.of("Wann fährt der Bus?"), w.judged);
+    w.sound = "Das ist gut. Over.";
+    say("Das ist gut, Oliver.");
     w.pass(3000);
-    assertEquals("said twice, both go", "Das ist gut.", w.handed.get(1).text());
-    assertEquals("and it is asked about", 2, w.judged.size());
-    // Really meant: nothing goes.
-    w.verdict = new Jev.Verdict("more", 0.2, 0, null);
-    say("Es klingelt. Hold on.");
-    w.pass(5000);
-    assertEquals(2, w.handed.size());
+    assertEquals("whatever was written for it", "Das ist gut", w.handed.get(1).text());
+    w.sound = "Und der Zug? Over.";
+    say("Und der Zug?");
+    w.pass(3000);
+    assertEquals("or nothing", "Und der Zug?", w.handed.get(2).text());
   }
 
   @Test
-  public void aSendWordInOtherLettersSendsWhenJevSaysSoAndIsntPartOfTheMessage() {
+  public void aSendWordInOtherLettersSendsWhenTheSoundHasItAndIsntPartOfTheMessage() {
     s.choose(0);
-    for (String word : new String[] {"Ова.", "オーバー。", "ओवर", "ഓവർ.", "Ovar."}) {
+    w.sound = "Das passt so. Over.";
+    for (String word : new String[] {"Ова.", "オーバー。", "ओवर", "ഓവർ.", "Ovar.", "Ова. Ова."}) {
       say("Das passt so. " + word);
       w.pass(3000);
       assertEquals(word, "Das passt so.", w.handed.get(w.handed.size() - 1).text());
     }
-    assertEquals(5, w.handed.size());
-    assertEquals("each is asked about", 5, w.judged.size());
-    // A hum in other letters isn't even asked about, and stays.
+    assertEquals(6, w.handed.size());
+    // A hum in other letters: the sound has no send word.
+    w.sound = "Und noch etwas. Mhm.";
     say("Und noch etwas. ممم");
     w.pass(5000);
-    assertEquals(5, w.handed.size());
-    assertEquals(5, w.judged.size());
+    assertEquals(6, w.handed.size());
   }
 
-  private String sent(String... texts) {
+  @Test
+  public void anotherWordAtTheEndSendsNothing() {
+    s.choose(0);
+    w.sound = "Fahren wir heute or";
+    say("Fahren wir heute or");
+    w.pass(10_000);
+    assertEquals(1, w.listened.size());
+    assertEquals("the sound has no send word: nothing to ask", 0, w.judged.size());
+    w.sound = "Es klingelt. Hold on.";
+    say("Es klingelt. Hold on.");
+    w.pass(10_000);
+    w.sound = "Bis das Konzert over";
+    w.verdict = new Jev.Verdict(0.2, null);
+    say("Bis das Konzert offer");
+    w.pass(10_000);
+    assertEquals("the word is there, but belongs to the sentence", 1, w.judged.size());
+    assertTrue(w.judged.get(0).endsWith("Konzert"));
+    assertEquals(0, w.handed.size());
+  }
+
+  private void sound(int ms, boolean voice) {
+    s.audio(new byte[ms * LiveSpeech.BYTES_PER_MS], ms * LiveSpeech.BYTES_PER_MS, voice, false);
+    w.pass(ms);
+  }
+
+  @Test
+  public void theSecondListenGetsTheLastSecondsOnceItIsQuiet() {
+    s.choose(0);
+    for (int i = 0; i < 10; i++) sound(1000, true);
+    s.partial("Schreib das auf", "de", "1.1", null);
+    // The live text is late: the voice goes on.
+    for (int i = 0; i < 10; i++) sound(200, true);
+    sound(1200, false);
+    assertEquals(0, w.listened.size());
+    sound(400, false);
+    assertEquals(1, w.listened.size());
+    long from = w.listened.get(0)[0], to = w.listened.get(0)[1];
+    assertEquals(5500, to - from);
+    assertTrue("just after the last voice: " + to, to > 12_000 && to < 13_000);
+  }
+
+  @Test
+  public void wordsSaidAfterTheSendWordStay() {
+    s.choose(0);
+    w.sound = "Schreib das auf. Over.";
+    s.partial("Schreib das auf or", "de", "1.1", null);
+    w.pass(ChatSession.SEND_QUIET_MS + 100);
+    assertEquals("it waits for the final text", 0, w.handed.size());
+    s.partial("Schreib das auf or Warte, hold on.", "de", "1.1", null);
+    w.pass(3000);
+    assertEquals("Schreib das auf or Warte, hold on.", w.handed.get(0).text());
+  }
+
+  private void heardAgain(String text) {
+    s.line(new LiveSpeech.Line(text, "de", "1.1", null, 0, 1000));
+    w.pass(5000);
+  }
+
+  @Test
+  public void aMessageHeardAgainAfterABreakIsNotSentTwice() {
+    s.choose(0);
+    say("Kauf Milch und Brot. Over.");
+    w.pass(3000);
+    assertEquals(1, w.handed.size());
+    w.ear.written = 0; // The new connection starts from there.
+    s.partial("Kauf Milch und Brot over", "de", "1.1", null);
+    w.pass(3000);
+    heardAgain("Kauf Milch und Brot. Over.");
+    assertEquals(1, w.handed.size());
+    assertEquals("it stays where you see it", 2, items().size());
+    heardAgain("Und Eier. Over.");
+    assertEquals("words that were never sent go", 2, w.handed.size());
+  }
+
+  @Test
+  public void aMessageHeardAgainWithoutTimesIsNotSentTwice() {
+    s.choose(0);
+    say("Kauf Milch und Brot. Over.");
+    w.pass(3000);
+    s.back(true);
+    w.pass(2000);
+    w.ear.length += 5000;
+    s.line(new LiveSpeech.Line("Kauf Milch und Brot. Over.", "", "", null, -1, -1));
+    w.pass(5000);
+    assertEquals(1, w.handed.size());
+    say("Und Eier. Over.");
+    w.pass(3000);
+    assertEquals(2, w.handed.size());
+  }
+
+  @Test
+  public void theSameMessageSaidAgainIsSentAgain() {
+    s.choose(0);
+    for (int n = 1; n <= 2; n++) {
+      if (n == 2) s.back(true);
+      say("Nächster Punkt. Over.");
+      w.pass(3000);
+      assertEquals(n, w.handed.size());
+    }
+  }
+
+  @Test
+  public void theSoundOfTheLastMessageIsNotListenedToAgain() {
+    s.choose(0);
+    w.sound = "Kauf Milch. Over.";
+    say("Kauf Milch or");
+    w.pass(3000);
+    assertEquals(1, w.handed.size());
+    long handed = w.ear.length;
+    w.sound = "";
+    s.partial("Und vielleicht", "de", "1.1", null); // A voice too quiet to be noticed.
+    w.pass(5000);
+    assertTrue(w.listened.get(1)[0] >= handed);
+  }
+
+  @Test
+  public void anOverThePhoneReadAloudSendsNothing() {
+    s.choose(0);
+    s.aloud(true);
+    ask("Wie steht es?");
+    answer("rec-1", 1, "The meeting is over.");
+    w.pass(3000);
+    w.sound = "The meeting is over.";
+    w.speaking.accept(-1);
+    s.partial("Mhm", "de", "1.1", null);
+    w.pass(5000);
+    assertEquals("nor is what was sent already listened to", 1, w.listened.size());
+    assertEquals(1, w.handed.size());
+  }
+
+  @Test
+  public void noiseHoldsTheSecondListenOnlyForAMoment() {
+    s.choose(0);
+    say("Schreib das auf, ober");
+    for (int i = 0; i < 40; i++) sound(200, true);
+    assertEquals(1, w.listened.size());
+    assertTrue("where the words were, not where the noise is", w.listened.get(0)[0] < 1000 && w.listened.get(0)[1] >= 1000);
+  }
+
+  @Test
+  public void aSecondListenThatFailsSendsNothingAndSaysSo() {
+    s.choose(0);
+    w.noSound = "no connection";
+    say("Schreib das auf, ober");
+    w.pass(5000);
+    assertEquals(0, w.handed.size());
+    assertTrue(s.view().notice().contains("no connection"));
+    w.noSound = null;
+    say("Und das auch.");
+    w.pass(5000);
+    assertEquals("it works again", "", s.view().notice());
+  }
+
+  private String sent(String sound, String... texts) {
     int n = w.handed.size();
+    w.sound = sound;
     for (String t : texts) say(t);
     w.pass(3000);
     return w.handed.size() > n ? w.handed.get(w.handed.size() - 1).text() : null;
   }
 
   @Test
-  public void noWordOfYoursIsLostWithAMisheardSendWord() {
+  public void noWordOfYoursIsLostWithASendWordMisheard() {
     s.choose(0);
-    assertEquals("Schreib an Oliver.", sent("Schreib an Oliver. Oliver."));
-    assertEquals("nothing sets it apart: it stays", "Ruf Oliver an, ruf Oliver", sent("Ruf Oliver an, ruf Oliver"));
-    assertEquals("Oliver. Over.", sent("Oliver. Over. Over."));
-    assertEquals("heard as a text of its own", "Das ist gut.", sent("Das ist gut.", "Hold on."));
-    assertNull("says nothing by itself", sent("Or."));
-    assertEquals("and isn't left in front of the next one", "Und der Zug?", sent("Und der Zug? Over."));
-  }
-
-  @Test
-  public void holdOnAloneIsNothingToSend() {
-    s.choose(0);
-    say("Hold on.");
-    w.pass(5000);
-    assertEquals(0, w.judged.size());
-    assertEquals(0, w.handed.size());
+    assertEquals("Schreib an Oliver.", sent("Schreib an Oliver. Over.", "Schreib an Oliver. Oliver."));
+    assertEquals("Ruf Oliver an, ruf Oliver", sent("Ruf Oliver an, ruf Oliver, over.", "Ruf Oliver an, ruf Oliver"));
+    assertEquals("Oliver. Over.", sent("", "Oliver. Over. Over."));
+    assertEquals("heard as a text of its own", "Das ist gut.", sent("Das ist gut. Over.", "Das ist gut.", "Hold on."));
+    assertEquals("nothing says where it begins: it stays", "Das war der Plan ober", sent("Ganz andere Worte. Over.", "Das war der Plan ober"));
+    assertEquals("Wer war das, Oliver?", sent("Wer war das, Oliver? Over.", "Wer war das, Oliver?"));
+    assertNull("says nothing by itself", sent("Over.", "Or."));
+    assertEquals("and isn't left in front of the next one", "Und der Zug?", sent("", "Und der Zug? Over."));
   }
 
   @Test

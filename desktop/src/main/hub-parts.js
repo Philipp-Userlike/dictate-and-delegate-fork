@@ -84,7 +84,7 @@ function hubParts(ctx, { audio, microphone, problem, resolved }) {
     links: require('../core/link').bound(ctx),
     access: { ...access, title: talkAccess.title, words: refused, socket: undefined },
     openRouter: Object.assign(openrouter.forKind(ctx, 'chat'), { ready: () => openrouter.ready(ctx) }),
-    judge: (said, words, ending) => jev.turn(ctx.openRouter, said, words, [], { context: ending || {} }),
+    judge: (before, word) => jev.meant(ctx.openRouter, before, word),
     builtIn: (chat, request, aloud, names) => builtIn.ask(ctx, chat, request, aloud, names),
     generation: (id) => new Voice({ vault: ctx.vault, prefs: ctx.prefs, fetch: ctx.fetch }).generation(id),
     attachments: ctx.attachments,

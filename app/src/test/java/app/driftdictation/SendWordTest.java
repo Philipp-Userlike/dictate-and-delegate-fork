@@ -3,7 +3,6 @@ package app.driftdictation;
 import static org.junit.Assert.*;
 
 import java.util.List;
-import org.json.JSONObject;
 import org.junit.Test;
 
 /** The word that sends a message: found at the end only, and what Jev is asked about it. */
@@ -43,45 +42,6 @@ public class SendWordTest {
     assertNull(SendWord.endsWith("", send));
   }
 
-
-  @Test
-  public void jevsAnswerIsReadAsDoneAndEnd() throws Exception {
-    JSONObject r =
-        new JSONObject(
-            "{\"answers\":{\"turn\":{\"type\":\"choice\",\"choice\":\"question\",\"probabilities\":{\"over\":0.02,\"question\":0.9,\"request\":0.05,\"end\":0.01,\"unfinished\":0.01,\"more\":0.01}}},\"usage\":{\"cost\":0.00002}}");
-    Jev.Verdict v = Jev.turnVerdict(r);
-    assertEquals("question", v.choice());
-    assertEquals(0.97, v.send(), 1e-9);
-    assertEquals(0.01, v.end(), 1e-9);
-    JSONObject body = Jev.turnBody("Hi", List.of("over"), List.of("end the call"));
-    JSONObject criteria = body.getJSONObject("questions").getJSONObject("turn").getJSONObject("criteria");
-    assertEquals("over", criteria.keys().next()); // First: a fake without a script says done.
-    assertTrue(criteria.getString("over").contains("\"over\""));
-    assertTrue(criteria.getString("end").contains("\"end the call\""));
-    // A final "over" is a wish to send, also after a loose sentence; said again it's emphasis.
-    assertTrue(criteria.getString("over").contains("on purpose to send"));
-    assertTrue(criteria.getString("over").contains("Said twice or more (\"Over. Over.\") it's emphasis"));
-  }
-
-  @Test
-  public void aSendWordAtTheEndComesWithWhatsKnownAboutItAndOnlyThen() throws Exception {
-    // Without a candidate Jev gets what it always got: given empty, the fields made it say "over".
-    JSONObject plain = Jev.turnBody("The shop opens at ten.", List.of("over"), List.of("end the call"));
-    assertEquals("{\"said\":\"The shop opens at ten.\"}", plain.getJSONObject("state").toString());
-    assertEquals(Jev.TURN, plain.getJSONObject("questions").getJSONObject("turn").getString("instructions"));
-    JSONObject b = Jev.turnBody("The tea is cold by now, or.", List.of("over"), List.of("end the call"), new Jev.Ending("or", 640.4, null));
-    JSONObject st = b.getJSONObject("state");
-    assertEquals("The tea is cold by now, or.", st.getString("said"));
-    assertEquals("[\"over\"]", st.getJSONArray("send_words").toString());
-    assertEquals("or", st.getString("send_word_at_end"));
-    assertEquals(640, st.getLong("pause_before_ms"));
-    assertTrue(st.isNull("quiet_after_ms"));
-    assertEquals(Jev.TURN_WITH_WORD, b.getJSONObject("questions").getJSONObject("turn").getString("instructions"));
-    // A long turn: its end is enough.
-    JSONObject longer = Jev.turnBody("x".repeat(3000) + " over", List.of("over"), List.of(), new Jev.Ending("over", null, null));
-    assertEquals(1501, longer.getJSONObject("state").getString("said").length());
-    assertTrue(longer.getJSONObject("state").getString("said").endsWith(" over"));
-  }
 
   @Test
   public void overMisheardIsACandidateAndOnlySendWordsAreNoMessage() {
@@ -125,13 +85,37 @@ public class SendWordTest {
       SendWord.Misheard end = SendWord.misheard("That is all. " + w, over);
       assertNotNull(w, end);
       assertEquals(w, "That is all.", end.before());
-      assertTrue(w, end.apart() && SendWord.isCandidate("That is all. " + w, over));
+      assertTrue(w, end.apart());
     }
-    // Hums, a yes and other words in the same letters end nobody's turn.
-    for (String w : List.of("ممم", "हम", "म", "はい", "네", "예", "오케이", "Да", "ок", "ага", "うん", "そう", "ne", "Off", "aber", "how", "Eva", "about")) assertFalse(w, SendWord.isCandidate("That is all. " + w, over));
-    assertFalse(SendWord.isCandidate("That is all. Ова.", List.of("send it")));
+    // Hums, a yes and other words in the same letters stay in the message.
+    for (String w : List.of("ممم", "हम", "म", "はい", "네", "예", "오케이", "Да", "ок", "ага", "うん", "そう", "ne", "Off", "aber", "how", "Eva", "about")) assertNull(w, SendWord.misheard("That is all. " + w, over));
+    assertNull(SendWord.misheard("That is all. Ова.", List.of("send it")));
     assertEquals(new SendWord.Misheard("ова", "What else was open?", true), SendWord.misheard("What else was open? Ова. Ова.", over));
     assertTrue(SendWord.onlySendWords("Over. Ова.", over));
     assertFalse(SendWord.onlySendWords("Ова.", over));
+  }
+
+  private static int extra(String text, String heard) {
+    return SendWord.extraWords(text, heard, List.of("over"));
+  }
+
+  @Test
+  public void whatTheLiveTextWroteForTheSendWordIsFoundByTheWordsBeforeIt() {
+    assertEquals(1, extra("Add milk or.", "Add milk. Over."));
+    assertEquals(1, extra("We do it one by 1 or", "We do it one by one. Over."));
+    assertEquals(1, extra("We meet face to phase, or", "We meet face to face. Over."));
+    assertEquals(0, extra("We should do that um right or", "We should do that. Over."));
+    assertEquals(0, extra("Add milk. Olba.", "Add milk. Over."));
+    assertEquals(1, extra("Add milk. Or.", "Add milk. Over. Over."));
+    assertEquals(0, extra("Raise it by 10 percent", "Raise it by 10%. Over."));
+    assertEquals(0, extra("Let us meet at 5 pm", "Let us meet at 5pm. Over."));
+    assertEquals(2, extra("Add milk. Hold on.", "Add milk. Over."));
+    assertEquals("nothing was written for it", 0, extra("Add milk.", "Add milk. Over."));
+    assertEquals("nothing before it to look for: the known ones", 4, extra("Add milk. Hold on. Hold on.", "Over."));
+    assertEquals(0, extra("Call Oliver", "Call Oliver, over."));
+    assertEquals("nothing sets it apart, so it may be yours", 0, extra("Is it broken or", "over"));
+    assertEquals("too much follows", 0, extra("The milk and the bread and the cheese", "milk over"));
+    assertEquals("Add milk.", SendWord.cut("Add milk. Hold on.", 2));
+    assertEquals("Add milk.", SendWord.cut(" Add milk. ", 0));
   }
 }

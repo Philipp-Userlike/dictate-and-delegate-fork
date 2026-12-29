@@ -8,7 +8,8 @@ import java.util.Locale;
 
 /**
  * The send word: said at the end, it sends what you said so far, once Jev agrees it was meant to
- * (ChatSession). Here are the settings and the matching: whole words, also as speech models mishear them.
+ * (ChatSession). Here are the settings and the matching: whole words, and what the live
+ * text wrote instead.
  */
 final class SendWord {
   private SendWord() {}
@@ -21,6 +22,13 @@ final class SendWord {
    * ordinary speech ("until the concert is over"), so it only sends once Jev says you're done.
    */
   static final String DEFAULT_SEND = "over";
+
+  /**
+   * Listens for the send word where the live text ends with something else (ChatSession.listenAgain),
+   * with the send words as its hint. Fixed, whatever model writes your texts: with that hint
+   * gpt-transcribe wrote an "over" where there was only a mumble.
+   */
+  static final String LISTENS = "microsoft/mai-transcribe-2.5";
 
   static List<String> words(SharedPreferences prefs, String key, String fallback) {
     return list(prefs.getString(key, fallback));
@@ -84,7 +92,7 @@ final class SendWord {
   /**
    * How the speech models wrote "over" when it was said to send ("…ship it on Monday, or.", "…still
    * there, Ova?", "…to the list. Hold on.", "Did it arrive, Oliver?"). Words at the very end that are
-   * one of these are a send-word candidate: Jev decides whether they were meant to send.
+   * one of these don't belong in the message once the send word was heard in the sound (extraWords).
    */
   static final java.util.Map<String, List<String>> HEARD_AS = 
       java.util.Map.of("over", List.of("or", "hold on", "ova", "ober", "offer", "oliver"));
@@ -93,7 +101,7 @@ final class SendWord {
    * What "over" sounds like in other spellings, also in other alphabets: a live service that guesses the
    * language of a single word writes it in that language's letters ("Ова", "オーバー", "ओवर"). An o or a,
    * then v, b or f, then a vowel or r. Hums and a yes come out in other letters as well ("ممم", "はい"):
-   * they sound different, so they aren't candidates. Without accents and vowel signs (soundsLike).
+   * they sound different and stay in the message. Without accents and vowel signs (soundsLike).
    */
   private static final java.util.Map<String, java.util.regex.Pattern> SOUNDS =
       java.util.Map.of("over", java.util.regex.Pattern.compile(String.join("|",
@@ -134,11 +142,6 @@ final class SendWord {
       if (sound != null && sound.matcher(bare).matches()) return word;
     }
     return null;
-  }
-
-  /** Whether the text ends with a send word or with what may be a misheard one. */
-  static boolean isCandidate(String text, List<String> words) {
-    return endsWith(text, sendCandidates(words)) != null || soundsLike(text, words) != null;
   }
 
   /** The send words and how each may come out of the speech model, but for those only their sound tells (soundsLike). */
@@ -202,8 +205,57 @@ final class SendWord {
     return !s.isEmpty() && ".?!…".indexOf(s.charAt(s.length() - 1)) >= 0;
   }
 
+  /**
+   * How many words at the end of the text are what the live text wrote for the send word. heard: how
+   * the accurate model wrote the last seconds of the same sound, with the send word at its end. They
+   * are a known mishearing, and the text without them ends as heard does before the send word (at most
+   * one word may differ). Otherwise 0: better a word too many than one of yours lost.
+   */
+  static int extraWords(String text, String heard, List<String> words) {
+    Misheard m = misheard(text, words);
+    if (m == null) return 0;
+    String before = endsWith(heard, words);
+    for (String b = endsWith(before, words); b != null && (b.isEmpty() || sentenceEnd(b)); b = endsWith(b, words)) before = b;
+    List<String> known = last(split(before), COMPARED), all = split(text), without = split(m.before());
+    int extra = all.size() - without.size();
+    if (known.isEmpty()) return m.apart() || m.before().isEmpty() ? extra : 0;
+    int off = distance(known, last(without, known.size()));
+    return off <= 1 && off < distance(known, last(all, known.size())) ? extra : 0;
+  }
+
+  private static final int COMPARED = 4;
+
+  private static List<String> split(String text) {
+    String t = normalize(text);
+    return t.isEmpty() ? List.of() : List.of(t.split(" "));
+  }
+
+  private static List<String> last(List<String> words, int n) {
+    return words.subList(Math.max(0, words.size() - n), words.size());
+  }
+
+  /** How many words have to be changed, added or taken away to get from one to the other. */
+  private static int distance(List<String> a, List<String> b) {
+    int[] row = new int[b.size() + 1];
+    for (int j = 0; j <= b.size(); j++) row[j] = j;
+    for (int i = 1; i <= a.size(); i++) {
+      int[] next = new int[b.size() + 1];
+      next[0] = i;
+      for (int j = 1; j <= b.size(); j++)
+        next[j] = Math.min(Math.min(row[j], next[j - 1]) + 1, row[j - 1] + (a.get(i - 1).equals(b.get(j - 1)) ? 0 : 1));
+      row = next;
+    }
+    return row[b.size()];
+  }
+
+  /** The last n words of the text, as endsWith compares them. */
+  static String lastWords(String text, int n) {
+    return String.join(" ", last(split(text), n));
+  }
+
   /** The text without its last n words, and without the punctuation left before them. */
-  private static String cut(String text, int n) {
+  static String cut(String text, int n) {
+    if (n == 0) return text.trim();
     String t = text.replaceAll("[^\\p{L}\\p{M}\\p{N}]+$", "");
     for (int i = 0; i < n; i++) {
       t = t.replaceAll("[\\p{L}\\p{M}\\p{N}'’`]+$", "");

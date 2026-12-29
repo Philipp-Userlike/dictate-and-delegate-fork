@@ -49,13 +49,15 @@ ask the maintainer; new principles are the maintainer's to add.
 
 5. **Your turn ends only when you clearly say so, and then fast.**
    Why: a pause isn't an end, however long, and a send word can also be an ordinary word in a
-   sentence. So a pause never sends. Only the send word does ("over", or a likely mishearing of it,
-   checked by the decision model), or Send, or ending the recording, or a clock you switched on
-   for it (every so many minutes). "Over" acts after 1.5 s of quiet with
-   no word added: when it was meant mid-sentence, the next words usually come within a second.
+   sentence. So a pause never sends. Only the send word does ("over", also when the live text wrote
+   another word and the accurate model hears it in the sound; checked by the decision model), or Send,
+   or ending the recording, or a clock you switched on for it (every so many minutes). "Over" acts
+   after 1.5 s of quiet with no word added: when it was meant mid-sentence, the next words usually come
+   within a second.
    Check: no send on a timeout or a pause, however long; only the send word (checked by the decision
-   model), Send, Stop, or the clock you switched on send; "over" acts within about 2 seconds; a word inside a sentence
-   doesn't cut you off.
+   model), Send, Stop, or the clock you switched on send; "over" acts within about 2 seconds, about 3
+   when the live text wrote another word; an "or" sends nothing; a word inside a sentence doesn't cut
+   you off.
 
 6. **Talking with an assistant is for giving information and getting information back, not for conversation.**
    Why: what counts is that everything you say arrives and every answer finds its way back. An

@@ -11,7 +11,7 @@
 //   access      talk-access.js bound to this app: missing(), which(translating), title(which),
 //               models(paid), service(what, speech, paid), socket(...)
 //   openRouter  transcribe, ready()
-//   judge(said, words, ending), builtIn(chat, request, aloud, name), generation(id)
+//   judge(before, word), builtIn(chat, request, aloud, name), generation(id)
 //   attachments, archive, soundFile, assistantName(a), offered(), robot(a)
 //   makeSpeaker({log, trouble, paid}), playSent(), microphone { reopen(), close() }
 //   problem({id, title, text}), resolved(id), credits(left, low)
@@ -38,6 +38,8 @@ const { withWhom } = require('./chat-row');
 const { SerialQueue, tr } = require('./util');
 
 const BYTES_PER_MS = 32;
+/** The second listen for the send word took 0.5 s, rarely 1 s: longer isn't worth waiting for. */
+const LISTEN_MAX_MS = 3000;
 /** Your language, for translations. */
 const MINE = 'talkMine';
 const NO_CREDIT_LEFT = 16 * 1024 * 1024;
@@ -993,7 +995,7 @@ class Hub extends EventEmitter {
   // ---------------------------------------------------------------- stretches that aren't written down
 
   /** A stretch of a recording's sound, by the accurate model. "" when it's only silence. */
-  async transcribe(pcm, from, to, maxMs, cost, signal) {
+  async transcribe(pcm, from, to, maxMs, cost, signal, model = this.writer.model(), hints = this.writer.hintWords()) {
     const part = path.join(this.tmp, `part-${crypto.randomUUID()}.pcm`);
     try {
       cut(pcm, part, from * BYTES_PER_MS, to * BYTES_PER_MS);
@@ -1002,7 +1004,7 @@ class Hub extends EventEmitter {
       const text = [], budget = this.openRouter.control(maxMs, signal);
       for (let at = 0; at < size - (size % 2); ) {
         const chunk = audioFiles.readChunk(part, at);
-        const r = await this.openRouter.transcribe(chunk.wav, this.writer.model(), this.writer.hintWords(), budget);
+        const r = await this.openRouter.transcribe(chunk.wav, model, hints, budget);
         cost(r.cost);
         if (!blank(r.text)) text.push(r.text.trim());
         at = chunk.nextOffset;
@@ -1367,27 +1369,38 @@ class Recording {
   }
 
   writeDown(from, to, maxMs, then) {
+    if (!this.hub.openRouter.ready()) return then(null);
+    this.accurate(from, to, maxMs, undefined, undefined, (text, why) => {
+      if (why !== null) this.hub.log("chat: a part wasn't written down by the accurate model; it is after Stop: " + why);
+      then(text);
+    });
+  }
+
+  listen(from, to, then) {
+    if (!this.hub.openRouter.ready()) return then('', null); // Without a key a misheard send word does nothing; one in the live text says why (judge).
+    this.accurate(from, to, LISTEN_MAX_MS, sendWord.LISTENS, this.hub.sendWords(), then);
+  }
+
+  /** What the accurate model writes for a stretch of the sound: then(text, null), or then(null, why), after maxMs at the latest. */
+  accurate(from, to, maxMs, model, hints, then) {
     const { hub } = this;
-    if (!hub.openRouter.ready()) return then(null);
     let told = false;
     const abort = new AbortController();
-    const tell = (text) => {
+    const tell = (text, why) => {
       if (told) return;
       told = true;
       clearTimeout(timer);
-      then(text);
+      then(text, why);
     };
     const timer = setTimeout(() => {
-      hub.log(`chat: the accurate model took longer than ${maxMs} ms; it's written down after Stop`);
-      tell(null);
+      tell(null, `it took longer than ${maxMs} ms`);
       abort.abort();
     }, maxMs);
     hub.work(async () => {
       try {
-        tell(await hub.transcribe(this.pcm, from, to, maxMs, (c) => this.charge('', c), abort.signal));
+        tell(await hub.transcribe(this.pcm, from, to, maxMs, (c) => this.charge('', c), abort.signal, model, hints), null);
       } catch (ex) {
-        if (!told) hub.log("chat: a part wasn't written down by the accurate model: " + ex.message);
-        tell(null);
+        tell(null, hub.writer.friendly(ex));
       }
     });
   }
@@ -1398,8 +1411,8 @@ class Recording {
     new TalkText(models).translate(text, from, to, before).then((t) => then(t, null), (ex) => then(null, this.hub.writer.friendly(ex)));
   }
 
-  judge(said, ending, then) {
-    this.hub.judge(said, this.hub.sendWords(), ending).then(
+  judge(before, word, then) {
+    this.hub.judge(before, word).then(
       (v) => {
         this.charge('jevCost', v.cost);
         then(v, null);

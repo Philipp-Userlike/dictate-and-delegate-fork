@@ -46,8 +46,11 @@ final class ChatSession implements SpeechLine.Events {
     /** then: the translation, or null and why. */
     void translate(String text, String from, String to, List<String> before, BiConsumer<String, String> then);
 
-    /** Was the last word meant to send? then: the verdict, or null and why there is none. */
-    void judge(String said, Jev.Ending ending, BiConsumer<Jev.Verdict, String> then);
+    /** Writes the end of the sound down with an ear for the send word. then: the text, or null and why. */
+    void listen(long from, long to, BiConsumer<String, String> then);
+
+    /** Was the send word after this meant to send? then: the verdict, or null and why there is none. */
+    void judge(String before, String word, BiConsumer<Jev.Verdict, String> then);
 
     void hand(Turn t);
 
@@ -117,6 +120,12 @@ final class ChatSession implements SpeechLine.Events {
   static final long PAUSED_MS = 20_000;
   /** The microphone may hear the sound for a sent message (sentSound): for so long nothing counts as somebody speaking. */
   static final long SENT_SOUND_MS = 300;
+  /** The second listen for the send word: this much sound up to the last voice, and this much after it. */
+  static final long LISTEN_MS = 5000, LISTEN_AFTER_MS = 500, WORDS_AFTER_MS = 3000;
+  /** Voices in the room or a noise put it off no longer than this after your last word. */
+  static final long NOISE_HOLDS_MS = 5000;
+  /** For so long after a break the words may still be from before it. */
+  static final long HEARD_AGAIN_MS = 15_000;
   /** A bubble goes on while the same person speaks: until this pause, or this many characters. */
   static final long SAME_BUBBLE_MS = 8000;
   static final int BUBBLE_CHARS = 600, TRANSLATED_CHARS = 160;
@@ -154,6 +163,14 @@ final class ChatSession implements SpeechLine.Events {
   private int version;
   private int turns;
   private boolean sendAsked, sendAuto, sendWord;
+  private String insteadOfIt = "";
+  /** How much sound there was when something was last handed over. */
+  private long handedMs;
+  private String handedText = "";
+  /** When the connection last came back. */
+  private long backAt;
+  /** Whether the live service says when its words were said. */
+  private boolean timed = true;
   private long sendAskedAt;
   private String newest = "";
   private final Map<String, Integer> people = new HashMap<>();
@@ -298,7 +315,7 @@ final class ChatSession implements SpeechLine.Events {
   }
 
   void send() {
-    parts.run(() -> ask(false, false));
+    parts.run(() -> ask(false, false, ""));
   }
 
   void stop() {
@@ -416,6 +433,7 @@ final class ChatSession implements SpeechLine.Events {
 
   private void heardLine(LiveSpeech.Line l) {
     if (phase == Phase.OVER || l.text().isBlank()) return;
+    timed = l.endMs() >= 0;
     Live was = live;
     live = null;
     if (reading() && Words.echo(l.text(), justRead, false)) {
@@ -512,6 +530,7 @@ final class ChatSession implements SpeechLine.Events {
   public void back(boolean again) {
     parts.run(
         () -> {
+          backAt = parts.now();
           live = null;
           changed(false);
         });
@@ -717,48 +736,126 @@ final class ChatSession implements SpeechLine.Events {
   private void check() {
     if (assistant == Chat.NOBODY || phase != Phase.RECORDING || sendWords.isEmpty()) return;
     String text = unsentText();
-    if (!SendWord.isCandidate(text, sendWords)) return;
-    SendWord.Misheard heard = SendWord.misheard(text, sendWords);
-    if (heard != null && heard.before().isEmpty() && !heard.word().equals("or")) {
-      parts.log("chat: only what may be a misheard send word, nothing before it to send");
-      return;
-    }
+    if (text.isBlank()) return;
     int asked = version;
+    String before = SendWord.endsWith(text, sendWords);
     boolean repeated = SendWord.endings(text, sendWords) >= 2;
     parts.later(
         repeated ? REPEATED_QUIET_MS : SEND_QUIET_MS,
         () -> {
-          if (asked != version || assistant == Chat.NOBODY || phase != Phase.RECORDING || sendAsked) return;
-          if (repeated) {
-            ask(false, true);
-            return;
-          }
-          List<String> w = Words.of(text);
-          parts.judge(
-              text,
-              new Jev.Ending(w.isEmpty() ? "" : w.get(w.size() - 1), null, (double) SEND_QUIET_MS),
-              (v, why) ->
-                  parts.run(
-                      () -> {
-                        if (v == null) {
-                          notice = "send word: " + why;
-                          parts.log("chat: whether the send word was meant couldn't be asked: " + why);
-                          changed(false);
-                          return;
-                        }
-                        parts.log("chat: send word? " + v.choice() + " " + Math.round(v.send() * 100) + " %");
-                        if (asked == version && v.send() >= Jev.SEND_AT) ask(false, true);
-                      }));
+          if (!stillTheEnd(asked)) return;
+          if (heardTwice(text)) cantSend("the last message was heard again after a break and is not sent twice");
+          else if (repeated) ask(false, true, "");
+          else if (before != null) meant(asked, before, text, "");
+          else listenAgain(asked, text);
         });
   }
 
-  /** The words still being recognised are finished first; without a connection it goes once it's back. */
-  private void ask(boolean auto, boolean word) {
+  /** Nothing was said since, and it can still be sent. */
+  private boolean stillTheEnd(int asked) {
+    return asked == version && assistant != Chat.NOBODY && phase == Phase.RECORDING && !sendAsked;
+  }
+
+  /** After a break in the connection its sound is sent again: the last message can come once more, "over" and all. */
+  private boolean heardTwice(String text) {
+    boolean old = live != null ? hearing.written() < handedMs : chat.unsent().stream().allMatch(i -> i.to <= handedMs);
+    if (!timed && backAt > lastHandAt && parts.now() - backAt < HEARD_AGAIN_MS) old = true; // Not every service tells the time of its words.
+    String said = text;
+    for (String t = text; t != null; t = t.isEmpty() ? null : SendWord.endsWith(t, SendWord.sendCandidates(sendWords))) said = t;
+    return old && Words.echo(said, handedText, false);
+  }
+
+  /**
+   * The live text ends with another word, but it often writes "or", "hold on" or a name for "over",
+   * and the text alone can't tell: the accurate model listens to the last seconds once more.
+   */
+  private void listenAgain(int asked, String text) {
+    long now = parts.now(), quiet = now - Math.max(lastVoiceAt, soundOver);
+    // The live text comes later than the voice: "over" may be on its way. A noise doesn't hold it for long.
+    if (quiet < SEND_QUIET_MS && now - lastWordAt < NOISE_HOLDS_MS) {
+      parts.later(
+          SEND_QUIET_MS - quiet,
+          () -> {
+            if (stillTheEnd(asked)) listenAgain(asked, text);
+          });
+      return;
+    }
+    // In a noise, or with a voice too quiet to be noticed, only the words say when it was.
+    boolean voiceUnknown = quiet < SEND_QUIET_MS || now - quiet <= lastHandAt;
+    long length = hearing.length(), voiceEnd = length - (voiceUnknown ? now - lastWordAt : quiet);
+    // Words come within about 3 s: when they are later than that, there was a voice nobody noticed.
+    long to = Math.min(length, Math.max(voiceEnd, length - (now - lastWordAt) - WORDS_AFTER_MS) + LISTEN_AFTER_MS);
+    // Never from before the last message: its "over" is there.
+    parts.listen(
+        Math.max(handedMs, voiceEnd - LISTEN_MS),
+        to,
+        (heard, why) ->
+            parts.run(
+                () -> {
+                  if (!stillTheEnd(asked)) return;
+                  if (heard == null) {
+                    cantSend(why);
+                    return;
+                  }
+                  if (!notice.isEmpty()) {
+                    notice = ""; // It works again.
+                    changed(false);
+                  }
+                  if (SendWord.endsWith(heard, sendWords) == null) return;
+                  if ((speaking != null || now - readUntil < LISTEN_MS) && Words.echo(heard, justRead, false)) {
+                    parts.log("chat: the send word at the end was read aloud by the phone");
+                    return;
+                  }
+                  parts.log("chat: the live text ends with another word, but the sound with the send word");
+                  int extra = SendWord.extraWords(text, heard, sendWords);
+                  meant(asked, SendWord.cut(text, extra), heard, SendWord.lastWords(text, extra));
+                }));
+  }
+
+  /**
+   * The send word came last: to send, or as a word of the sentence ("until the show is over")?
+   * ending: the text that ends with it; insteadOfIt: what the live text wrote for it, "" nothing else.
+   */
+  private void meant(int asked, String before, String ending, String insteadOfIt) {
+    if (before.isBlank()) {
+      ask(false, true, insteadOfIt);
+      return;
+    }
+    String word = sendWords.stream().filter(x -> SendWord.endsWith(ending, List.of(x)) != null).findFirst().orElseThrow();
+    parts.judge(
+        before,
+        word,
+        (v, why) ->
+            parts.run(
+                () -> {
+                  if (!stillTheEnd(asked)) return;
+                  if (v == null) {
+                    cantSend(why);
+                    return;
+                  }
+                  parts.log("chat: send word? " + Math.round(v.send() * 100) + " %");
+                  if (v.send() >= Jev.SEND_AT) ask(false, true, insteadOfIt);
+                }));
+  }
+
+  /** The send word didn't send, or nobody can tell whether it was said: why. */
+  private void cantSend(String why) {
+    notice = "send word: " + why;
+    parts.log("chat: nothing is sent by the send word: " + why);
+    changed(false);
+  }
+
+  /**
+   * The words still being recognised are finished first; without a connection it goes once it's back.
+   * word: the send word did it; insteadOfIt: what the live text wrote for it, "" nothing else.
+   */
+  private void ask(boolean auto, boolean word, String insteadOfIt) {
     if (assistant == Chat.NOBODY || phase != Phase.RECORDING) return;
     notice = "";
     sendAsked = true;
     sendAuto = auto;
     sendWord = word;
+    this.insteadOfIt = insteadOfIt;
     sendAskedAt = parts.now();
     if (hearing.state() == SpeechLine.State.OPEN) {
       if (live == null && hearing.length() - hearing.written() < 700) {
@@ -786,13 +883,13 @@ final class ChatSession implements SpeechLine.Events {
 
   private void handOver(boolean auto) {
     lastHandAt = parts.now();
+    handedMs = hearing.length();
+    version++; // A check under way was about this.
     List<Chat.Item> of = chat.unsent();
     boolean word = sendWord && !auto;
     if (word && !of.isEmpty()) {
       Chat.Item end = of.get(of.size() - 1);
-      StringBuilder earlier = new StringBuilder();
-      for (Chat.Item i : of) if (i != end) earlier.append(i.text).append(' ');
-      end.text = withoutWord(end.text, earlier.toString());
+      end.text = withoutWord(end.text);
       if (end.text.isBlank() || SendWord.onlySendWords(end.text, sendWords)) {
         chat.items.remove(end);
         of.remove(end);
@@ -802,6 +899,9 @@ final class ChatSession implements SpeechLine.Events {
       changed(true);
       return;
     }
+    StringBuilder all = new StringBuilder();
+    for (Chat.Item i : of) all.append(i.text).append(' ');
+    handedText = all.toString();
     String request = id + "-" + (++turns);
     int to = assistant;
     for (Chat.Item i : of) {
@@ -819,21 +919,15 @@ final class ChatSession implements SpeechLine.Events {
   }
 
   /**
-   * The send word, however it was heard, isn't part of the message. A mishearing that nothing sets
-   * apart from the sentence stays ("call Oliver"): if it was yours after all, no word is lost.
-   * earlier: what goes with it from before this text.
+   * The send word isn't part of the message, nor is what the live text wrote for it: insteadOfIt.
+   * Anything else at the end was said after it.
    */
-  private String withoutWord(String text, String earlier) {
-    SendWord.Misheard heard = SendWord.misheard(text, sendWords);
-    if (heard != null) {
-      SendWord.Misheard all = SendWord.misheard(earlier + " " + text, sendWords);
-      boolean goes = all.before().isEmpty() ? heard.word().equals("or") : all.apart(); // "Or." alone says nothing.
-      return goes ? heard.before() : text.trim();
-    }
+  private String withoutWord(String text) {
     String without = SendWord.endsWith(text, sendWords);
-    if (without == null) return text.trim();
     // Said twice, both go; "it's over. Over." keeps its sentence.
-    return SendWord.onlySendWords(without, sendWords) ? "" : without;
+    if (without != null) return SendWord.onlySendWords(without, sendWords) ? "" : without;
+    String rest = SendWord.endsWith(text, List.of(insteadOfIt));
+    return rest != null ? rest : text.trim();
   }
 
   private void hand(String request, int to, List<Integer> ids, boolean auto) {
@@ -964,7 +1058,7 @@ final class ChatSession implements SpeechLine.Events {
     if (every > 0 && assistant != Chat.NOBODY && !sendAsked && parts.now() - lastHandAt >= every * 1000L) {
       // In the middle of a sentence it waits a little for its end.
       if (chat.unsent().isEmpty() && live == null) lastHandAt = parts.now();
-      else if (live == null || parts.now() - lastHandAt >= every * 1000L + Math.min(10_000, every * 500L)) ask(true, false);
+      else if (live == null || parts.now() - lastHandAt >= every * 1000L + Math.min(10_000, every * 500L)) ask(true, false, "");
     }
     if (every > 0 || !toSpeak.isEmpty() || speaking != null || paused) tick();
   }

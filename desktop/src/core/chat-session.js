@@ -13,7 +13,8 @@
 //   hearing(events, want)                 a SpeechLine; want(): { into, theirs }, see below
 //   writeDown(from, to, maxMs, then)      then(text), null when that isn't possible (now)
 //   translate(text, from, to, before, then)   then(translation, null), or then(null, why)
-//   judge(said, ending, then)             was the last word meant to send? then(verdict, null), or then(null, why)
+//   listen(from, to, then)                writes the end of the sound down with an ear for the send word: then(text, null), or then(null, why)
+//   judge(before, word, then)             was the send word after this meant to send? then(verdict, null), or then(null, why)
 //   hand(turn)
 //   soon(pieces)                          optional: these come next, their sound can be fetched already
 //   speak(piece, ended)                   ended(chars): how many of its characters were heard, -1 all of them
@@ -59,6 +60,14 @@ const SENT_SOUND_MS = 300;
 const PAUSE_MS = 1000;
 /** A sound that brings no words holds it no longer than this, while there's a connection. Words can take 12 s to come when the live service is slow. */
 const PAUSED_MS = 20_000;
+/** The second listen for the send word: this much sound up to the last voice, and this much after it. */
+const LISTEN_MS = 5000,
+  LISTEN_AFTER_MS = 500,
+  WORDS_AFTER_MS = 3000;
+/** Voices in the room or a noise put it off no longer than this after your last word. */
+const NOISE_HOLDS_MS = 5000;
+/** For so long after a break the words may still be from before it. */
+const HEARD_AGAIN_MS = 15_000;
 /** A bubble goes on while the same person speaks: until this pause, or this many characters. */
 const SAME_BUBBLE_MS = 8000,
   BUBBLE_CHARS = 600,
@@ -96,6 +105,14 @@ class ChatSession {
     this.version = 0;
     this.sendAsked = this.sendAuto = this.sendWord = false;
     this.sendAskedAt = 0;
+    this.insteadOfIt = '';
+    /** How much sound there was when something was last handed over. */
+    this.handedMs = 0;
+    this.handedText = '';
+    /** When the connection last came back. */
+    this.backAt = 0;
+    /** Whether the live service says when its words were said. */
+    this.timed = true;
     this.newest = '';
     this.people = new Map();
     this.myVoice = '';
@@ -353,6 +370,7 @@ class ChatSession {
 
   heardLine(l) {
     if (this.phase === 'OVER' || !l.text.trim()) return;
+    this.timed = l.endMs >= 0;
     const was = this.live;
     this.live = null;
     if (this.reading() && words.echo(l.text, this.justRead)) {
@@ -433,6 +451,7 @@ class ChatSession {
 
   back() {
     this.parts.run(() => {
+      this.backAt = this.parts.now();
       this.live = null;
       this.changed(false);
     });
@@ -612,43 +631,117 @@ class ChatSession {
   check() {
     if (this.assistant === NOBODY || this.phase !== 'RECORDING' || !this.sendWords.length) return;
     const text = this.unsentText();
-    if (!sendWord.isCandidate(text, this.sendWords)) return;
-    const heard = sendWord.misheard(text, this.sendWords);
-    if (heard && !heard.before && heard.word !== 'or') {
-      this.parts.log('chat: only what may be a misheard send word, nothing before it to send');
-      return;
-    }
+    if (!text.trim()) return;
     const asked = this.version,
+      before = sendWord.endsWith(text, this.sendWords),
       repeated = sendWord.endings(text, this.sendWords) >= 2;
     this.parts.later(repeated ? ChatSession.REPEATED_QUIET_MS : ChatSession.SEND_QUIET_MS, () => {
-      if (asked !== this.version || this.assistant === NOBODY || this.phase !== 'RECORDING' || this.sendAsked) return;
-      if (repeated) {
-        this.ask(false, true);
-        return;
-      }
-      const w = words.of(text);
-      this.parts.judge(text, { candidate: w[w.length - 1] || '', pauseBeforeMs: null, quietAfterMs: ChatSession.SEND_QUIET_MS }, (v, why) =>
-        this.parts.run(() => {
-          if (!v) {
-            this.notice = 'send word: ' + why;
-            this.parts.log("chat: whether the send word was meant couldn't be asked: " + why);
-            this.changed(false);
-            return;
-          }
-          this.parts.log('chat: send word? ' + v.choice + ' ' + Math.round(v.send * 100) + ' %');
-          if (asked === this.version && v.send >= SEND_AT) this.ask(false, true);
-        }),
-      );
+      if (!this.stillTheEnd(asked)) return;
+      if (this.heardTwice(text)) this.cantSend('the last message was heard again after a break and is not sent twice');
+      else if (repeated) this.ask(false, true);
+      else if (before !== null) this.meant(asked, before, text, '');
+      else this.listenAgain(asked, text);
     });
   }
 
-  /** The words still being recognised are finished first; without a connection it goes once it's back. */
-  ask(auto, word) {
+  /** Nothing was said since, and it can still be sent. */
+  stillTheEnd(asked) {
+    return asked === this.version && this.assistant !== NOBODY && this.phase === 'RECORDING' && !this.sendAsked;
+  }
+
+  /** After a break in the connection its sound is sent again: the last message can come once more, "over" and all. */
+  heardTwice(text) {
+    const old =
+      (this.live ? this.hearing.written() < this.handedMs : this.chat.unsent().every((i) => i.to <= this.handedMs)) ||
+      (!this.timed && this.backAt > this.lastHandAt && this.parts.now() - this.backAt < HEARD_AGAIN_MS); // Not every service tells the time of its words.
+    let said = text;
+    for (let t = text; t !== null; t = t === '' ? null : sendWord.endsWith(t, sendWord.sendCandidates(this.sendWords))) said = t;
+    return old && words.echo(said, this.handedText);
+  }
+
+  /**
+   * The live text ends with another word, but it often writes "or", "hold on" or a name for "over",
+   * and the text alone can't tell: the accurate model listens to the last seconds once more.
+   */
+  listenAgain(asked, text) {
+    const now = this.parts.now(),
+      quiet = now - Math.max(this.lastVoiceAt, this.soundOver);
+    // The live text comes later than the voice: "over" may be on its way. A noise doesn't hold it for long.
+    if (quiet < ChatSession.SEND_QUIET_MS && now - this.lastWordAt < NOISE_HOLDS_MS) {
+      this.parts.later(ChatSession.SEND_QUIET_MS - quiet, () => this.stillTheEnd(asked) && this.listenAgain(asked, text));
+      return;
+    }
+    // In a noise, or with a voice too quiet to be noticed, only the words say when it was.
+    const voiceUnknown = quiet < ChatSession.SEND_QUIET_MS || now - quiet <= this.lastHandAt;
+    const length = this.hearing.length(),
+      voiceEnd = length - (voiceUnknown ? now - this.lastWordAt : quiet),
+      // Words come within about 3 s: when they are later than that, there was a voice nobody noticed.
+      to = Math.min(length, Math.max(voiceEnd, length - (now - this.lastWordAt) - WORDS_AFTER_MS) + LISTEN_AFTER_MS);
+    // Never from before the last message: its "over" is there.
+    this.parts.listen(Math.max(this.handedMs, voiceEnd - LISTEN_MS), to, (heard, why) =>
+      this.parts.run(() => {
+        if (!this.stillTheEnd(asked)) return;
+        if (heard === null) {
+          this.cantSend(why);
+          return;
+        }
+        if (this.notice) {
+          this.notice = ''; // It works again.
+          this.changed(false);
+        }
+        if (sendWord.endsWith(heard, this.sendWords) === null) return;
+        if ((this.speaking || now - this.readUntil < LISTEN_MS) && words.echo(heard, this.justRead)) {
+          this.parts.log('chat: the send word at the end was read aloud by the computer');
+          return;
+        }
+        this.parts.log('chat: the live text ends with another word, but the sound with the send word');
+        const extra = sendWord.extraWords(text, heard, this.sendWords);
+        this.meant(asked, sendWord.cut(text, extra), heard, sendWord.lastWords(text, extra));
+      }),
+    );
+  }
+
+  /**
+   * The send word came last: to send, or as a word of the sentence ("until the show is over")?
+   * ending: the text that ends with it; insteadOfIt: what the live text wrote for it, "" nothing else.
+   */
+  meant(asked, before, ending, insteadOfIt) {
+    if (!before.trim()) {
+      this.ask(false, true, insteadOfIt);
+      return;
+    }
+    const word = this.sendWords.find((w) => sendWord.endsWith(ending, [w]) !== null);
+    this.parts.judge(before, word, (v, why) =>
+      this.parts.run(() => {
+        if (!this.stillTheEnd(asked)) return;
+        if (!v) {
+          this.cantSend(why);
+          return;
+        }
+        this.parts.log('chat: send word? ' + Math.round(v.send * 100) + ' %');
+        if (v.send >= SEND_AT) this.ask(false, true, insteadOfIt);
+      }),
+    );
+  }
+
+  /** The send word didn't send, or nobody can tell whether it was said: why. */
+  cantSend(why) {
+    this.notice = 'send word: ' + why;
+    this.parts.log('chat: nothing is sent by the send word: ' + why);
+    this.changed(false);
+  }
+
+  /**
+   * The words still being recognised are finished first; without a connection it goes once it's back.
+   * word: the send word did it; insteadOfIt: what the live text wrote for it, "" nothing else.
+   */
+  ask(auto, word, insteadOfIt = '') {
     if (this.assistant === NOBODY || this.phase !== 'RECORDING') return;
     this.notice = '';
     this.sendAsked = true;
     this.sendAuto = auto;
     this.sendWord = word;
+    this.insteadOfIt = insteadOfIt;
     this.sendAskedAt = this.parts.now();
     if (this.hearing.state() === 'OPEN') {
       if (!this.live && this.hearing.length() - this.hearing.written() < 700) {
@@ -677,10 +770,12 @@ class ChatSession {
 
   handOver(auto) {
     this.lastHandAt = this.parts.now();
+    this.handedMs = this.hearing.length();
+    this.version++; // A check under way was about this.
     const of = this.chat.unsent();
     if (this.sendWord && !auto && of.length) {
       const end = of[of.length - 1];
-      end.text = this.withoutWord(end.text, of.slice(0, -1).map((i) => i.text).join(' '));
+      end.text = this.withoutWord(end.text);
       if (!end.text.trim() || sendWord.onlySendWords(end.text, this.sendWords)) {
         this.chat.remove(end);
         of.pop();
@@ -690,6 +785,7 @@ class ChatSession {
       this.changed(true);
       return;
     }
+    this.handedText = of.map((i) => i.text).join(' ');
     const request = this.id + '-' + ++this.turns,
       to = this.assistant;
     for (const i of of) Object.assign(i, { request, handedTo: to, sent: 'SENDING' });
@@ -701,21 +797,14 @@ class ChatSession {
   }
 
   /**
-   * The send word, however it was heard, isn't part of the message. A mishearing that nothing sets
-   * apart from the sentence stays ("call Oliver"): if it was yours after all, no word is lost.
-   * earlier: what goes with it from before this text.
+   * The send word isn't part of the message, nor is what the live text wrote for it: insteadOfIt.
+   * Anything else at the end was said after it.
    */
-  withoutWord(text, earlier) {
-    const heard = sendWord.misheard(text, this.sendWords);
-    if (heard) {
-      const all = sendWord.misheard(earlier + ' ' + text, this.sendWords);
-      const goes = all.before ? all.apart : heard.word === 'or'; // "Or." alone says nothing.
-      return goes ? heard.before : text.trim();
-    }
+  withoutWord(text) {
     const without = sendWord.endsWith(text, this.sendWords);
-    if (without === null) return text.trim();
     // Said twice, both go; "it's over. Over." keeps its sentence.
-    return sendWord.onlySendWords(without, this.sendWords) ? '' : without;
+    if (without !== null) return sendWord.onlySendWords(without, this.sendWords) ? '' : without;
+    return sendWord.endsWith(text, [this.insteadOfIt]) ?? text.trim();
   }
 
   hand(request, to, of, auto) {

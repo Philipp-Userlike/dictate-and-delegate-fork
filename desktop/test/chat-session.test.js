@@ -32,7 +32,11 @@ class World {
     this.cutAt = this.written = 0;
     /** What the accurate model writes; null: it can't be asked. */
     this.better = null;
-    this.verdict = { choice: 'over', send: 0.9, end: 0, cost: null };
+    this.verdict = { send: 0.9, cost: null };
+    /** What the second listen for the send word writes; noSound: why it can't. */
+    this.sound = '';
+    this.noSound = null;
+    this.listened = [];
     this.translation = 'translated';
     this.over = false;
     this.canPause = true;
@@ -43,7 +47,8 @@ class World {
       hearing: (_events, want) => ((this.want = want), this.ear.hearing),
       writeDown: (_from, _to, _maxMs, then) => (this.written++, then(this.better)),
       translate: (text, from, to, _before, then) => (this.translated.push(from + '>' + to + ' ' + text), then(this.translation, this.translation === null ? 'no credit' : null)),
-      judge: (said, _ending, then) => (this.judged.push(said), then(this.noVerdict === null ? this.verdict : null, this.noVerdict)),
+      listen: (from, to, then) => (this.listened.push([from, to]), then(this.noSound === null ? this.sound : null, this.noSound)),
+      judge: (before, _word, then) => (this.judged.push(before), then(this.noVerdict === null ? this.verdict : null, this.noVerdict)),
       hand: (t) => this.handed.push(t),
       soon: (next) => this.soon.push(next.map((p) => p.text)),
       speak: (p, ended) => (this.spoken.push(p), (this.speaking = ended)),
@@ -214,7 +219,7 @@ test('theSendWordSendsAndIsntPartOfTheMessageAndTheRecordingGoesOn', () => {
 
 test('aSendWordThatWasntMeantSendsNothing', () => {
   s.choose(0);
-  w.verdict = { choice: 'unfinished', send: 0.2, end: 0, cost: null };
+  w.verdict = { send: 0.2, cost: null };
   say('The game is over.');
   w.pass(5000);
   assert.equal(w.judged.length, 1);
@@ -229,60 +234,200 @@ test('aSendWordThatWasntMeantSendsNothing', () => {
   assert.equal(w.handed.length, 1, 'said twice it needs no check');
 });
 
-test('aMisheardSendWordSendsWhenJevSaysSoAndIsntPartOfTheMessage', () => {
+test('aSendWordTheLiveTextMisheardSendsWhenTheSoundHasIt', () => {
   s.choose(0);
+  w.sound = 'Wann fährt der Bus? Over.';
   say('Wann fährt der Bus? Hold on.');
   w.pass(3000);
   assert.equal(w.handed[0].text, 'Wann fährt der Bus?');
-  say('Das ist gut. Hold on. Hold on.');
+  assert.deepEqual(w.judged, ['Wann fährt der Bus?'], 'and it is asked whether it was meant');
+  w.sound = 'Das ist gut. Over.';
+  say('Das ist gut, Oliver.');
   w.pass(3000);
-  assert.equal(w.handed[1].text, 'Das ist gut.', 'said twice, both go');
-  assert.equal(w.judged.length, 2, 'and it is asked about');
-  // Really meant: nothing goes.
-  w.verdict = { choice: 'more', send: 0.2, end: 0, cost: null };
-  say('Es klingelt. Hold on.');
-  w.pass(5000);
-  assert.equal(w.handed.length, 2);
+  assert.equal(w.handed[1].text, 'Das ist gut', 'whatever was written for it');
+  w.sound = 'Und der Zug? Over.';
+  say('Und der Zug?');
+  w.pass(3000);
+  assert.equal(w.handed[2].text, 'Und der Zug?', 'or nothing');
 });
 
-test('aSendWordInOtherLettersSendsWhenJevSaysSoAndIsntPartOfTheMessage', () => {
+test('aSendWordInOtherLettersSendsWhenTheSoundHasItAndIsntPartOfTheMessage', () => {
   s.choose(0);
-  for (const word of ['Ова.', 'オーバー。', 'ओवर', 'ഓവർ.', 'Ovar.']) {
+  w.sound = 'Das passt so. Over.';
+  for (const word of ['Ова.', 'オーバー。', 'ओवर', 'ഓവർ.', 'Ovar.', 'Ова. Ова.']) {
     say('Das passt so. ' + word);
     w.pass(3000);
     assert.equal(w.handed.at(-1).text, 'Das passt so.', word);
   }
-  assert.equal(w.handed.length, 5);
-  assert.equal(w.judged.length, 5, 'each is asked about');
-  // A hum in other letters isn't even asked about, and stays.
+  assert.equal(w.handed.length, 6);
+  // A hum in other letters: the sound has no send word.
+  w.sound = 'Und noch etwas. Mhm.';
   say('Und noch etwas. ممم');
   w.pass(5000);
-  assert.equal(w.handed.length, 5);
-  assert.equal(w.judged.length, 5);
+  assert.equal(w.handed.length, 6);
 });
 
-test('noWordOfYoursIsLostWithAMisheardSendWord', () => {
+test('anotherWordAtTheEndSendsNothing', () => {
   s.choose(0);
-  const sent = (...texts) => {
+  w.sound = 'Fahren wir heute or';
+  say('Fahren wir heute or');
+  w.pass(10_000);
+  assert.equal(w.listened.length, 1);
+  assert.equal(w.judged.length, 0, 'the sound has no send word: nothing to ask');
+  w.sound = 'Es klingelt. Hold on.';
+  say('Es klingelt. Hold on.');
+  w.pass(10_000);
+  w.sound = 'Bis das Konzert over';
+  w.verdict = { send: 0.2, cost: null };
+  say('Bis das Konzert offer');
+  w.pass(10_000);
+  assert.deepEqual(w.judged.map((x) => x.split(' ').at(-1)), ['Konzert'], 'the word is there, but belongs to the sentence');
+  assert.equal(w.handed.length, 0);
+});
+
+test('theSecondListenGetsTheLastSecondsOnceItIsQuiet', () => {
+  s.choose(0);
+  const voice = (ms) => {
+    s.audio(Buffer.alloc(ms * BYTES_PER_MS), ms * BYTES_PER_MS, true, false);
+    w.pass(ms);
+  };
+  for (let i = 0; i < 10; i++) voice(1000);
+  s.partial('Schreib das auf', 'de', '1.1', null);
+  // The live text is late: the voice goes on.
+  for (let i = 0; i < 10; i++) voice(200);
+  s.audio(Buffer.alloc(1200 * BYTES_PER_MS), 1200 * BYTES_PER_MS, false, false);
+  w.pass(1200);
+  assert.equal(w.listened.length, 0);
+  s.audio(Buffer.alloc(400 * BYTES_PER_MS), 400 * BYTES_PER_MS, false, false);
+  w.pass(400);
+  assert.equal(w.listened.length, 1);
+  const [from, to] = w.listened[0];
+  assert.equal(to - from, 5500);
+  assert.ok(to > 12_000 && to < 13_000, 'just after the last voice: ' + to);
+});
+
+test('wordsSaidAfterTheSendWordStay', () => {
+  s.choose(0);
+  w.sound = 'Schreib das auf. Over.';
+  s.partial('Schreib das auf or', 'de', '1.1', null);
+  w.pass(ChatSession.SEND_QUIET_MS + 100);
+  assert.equal(w.handed.length, 0, 'it waits for the final text');
+  s.partial('Schreib das auf or Warte, hold on.', 'de', '1.1', null);
+  w.pass(3000);
+  assert.equal(w.handed[0].text, 'Schreib das auf or Warte, hold on.');
+});
+
+test('aMessageHeardAgainAfterABreakIsNotSentTwice', () => {
+  s.choose(0);
+  say('Kauf Milch und Brot. Over.');
+  w.pass(3000);
+  assert.equal(w.handed.length, 1);
+  const again = (text) => s.line({ text, lang: 'de', voice: '1.1', tr: null, startMs: 0, endMs: 1000 });
+  w.ear.written = 0; // The new connection starts from there.
+  s.partial('Kauf Milch und Brot over', 'de', '1.1', null);
+  w.pass(3000);
+  again('Kauf Milch und Brot. Over.');
+  w.pass(5000);
+  assert.equal(w.handed.length, 1);
+  assert.equal(items().length, 2, 'it stays where you see it');
+  again('Und Eier. Over.');
+  w.pass(5000);
+  assert.equal(w.handed.length, 2, 'words that were never sent go');
+});
+
+test('aMessageHeardAgainWithoutTimesIsNotSentTwice', () => {
+  s.choose(0);
+  say('Kauf Milch und Brot. Over.');
+  w.pass(3000);
+  s.back(true);
+  w.pass(2000);
+  w.ear.length += 5000;
+  s.line({ text: 'Kauf Milch und Brot. Over.', lang: '', voice: '', tr: null, startMs: -1, endMs: -1 });
+  w.pass(5000);
+  assert.equal(w.handed.length, 1);
+  say('Und Eier. Over.');
+  w.pass(3000);
+  assert.equal(w.handed.length, 2);
+});
+
+test('theSameMessageSaidAgainIsSentAgain', () => {
+  s.choose(0);
+  for (let n = 1; n <= 2; n++) {
+    if (n === 2) s.back(true);
+    say('Nächster Punkt. Over.');
+    w.pass(3000);
+    assert.equal(w.handed.length, n);
+  }
+});
+
+test('theSoundOfTheLastMessageIsNotListenedToAgain', () => {
+  s.choose(0);
+  w.sound = 'Kauf Milch. Over.';
+  say('Kauf Milch or');
+  w.pass(3000);
+  assert.equal(w.handed.length, 1);
+  const handed = w.ear.length;
+  w.sound = '';
+  s.partial('Und vielleicht', 'de', '1.1', null); // A voice too quiet to be noticed.
+  w.pass(5000);
+  assert.ok(w.listened[1][0] >= handed);
+});
+
+test('anOverTheComputerReadAloudSendsNothing', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Wie steht es?');
+  answer('rec-1', 1, 'The meeting is over.');
+  w.pass(3000);
+  w.sound = 'The meeting is over.';
+  w.speaking(-1);
+  s.partial('Mhm', 'de', '1.1', null);
+  w.pass(5000);
+  assert.equal(w.listened.length, 1, 'nor is what was sent already listened to');
+  assert.equal(w.handed.length, 1);
+});
+
+test('noiseHoldsTheSecondListenOnlyForAMoment', () => {
+  s.choose(0);
+  say('Schreib das auf, ober');
+  for (let i = 0; i < 40; i++) {
+    s.audio(Buffer.alloc(200 * BYTES_PER_MS), 200 * BYTES_PER_MS, true, false);
+    w.pass(200);
+  }
+  assert.equal(w.listened.length, 1);
+  assert.ok(w.listened[0][0] < 1000 && w.listened[0][1] >= 1000, 'where the words were, not where the noise is');
+});
+
+test('aSecondListenThatFailsSendsNothingAndSaysSo', () => {
+  s.choose(0);
+  w.noSound = 'no connection';
+  say('Schreib das auf, ober');
+  w.pass(5000);
+  assert.equal(w.handed.length, 0);
+  assert.ok(s.view().notice.includes('no connection'));
+  w.noSound = null;
+  say('Und das auch.');
+  w.pass(5000);
+  assert.equal(s.view().notice, '', 'it works again');
+});
+
+test('noWordOfYoursIsLostWithASendWordMisheard', () => {
+  s.choose(0);
+  const sent = (sound, ...texts) => {
     const n = w.handed.length;
+    w.sound = sound;
     texts.forEach((t) => say(t));
     w.pass(3000);
     return w.handed.length > n ? w.handed.at(-1).text : null;
   };
-  assert.equal(sent('Schreib an Oliver. Oliver.'), 'Schreib an Oliver.');
-  assert.equal(sent('Ruf Oliver an, ruf Oliver'), 'Ruf Oliver an, ruf Oliver', 'nothing sets it apart: it stays');
-  assert.equal(sent('Oliver. Over. Over.'), 'Oliver. Over.');
-  assert.equal(sent('Das ist gut.', 'Hold on.'), 'Das ist gut.', 'heard as a text of its own');
-  assert.equal(sent('Or.'), null, 'says nothing by itself');
-  assert.equal(sent('Und der Zug? Over.'), 'Und der Zug?', 'and isn\'t left in front of the next one');
-});
-
-test('holdOnAloneIsNothingToSend', () => {
-  s.choose(0);
-  say('Hold on.');
-  w.pass(5000);
-  assert.equal(w.judged.length, 0);
-  assert.equal(w.handed.length, 0);
+  assert.equal(sent('Schreib an Oliver. Over.', 'Schreib an Oliver. Oliver.'), 'Schreib an Oliver.');
+  assert.equal(sent('Ruf Oliver an, ruf Oliver, over.', 'Ruf Oliver an, ruf Oliver'), 'Ruf Oliver an, ruf Oliver');
+  assert.equal(sent('', 'Oliver. Over. Over.'), 'Oliver. Over.');
+  assert.equal(sent('Das ist gut. Over.', 'Das ist gut.', 'Hold on.'), 'Das ist gut.', 'heard as a text of its own');
+  assert.equal(sent('Ganz andere Worte. Over.', 'Das war der Plan ober'), 'Das war der Plan ober', 'nothing says where it begins: it stays');
+  assert.equal(sent('Wer war das, Oliver? Over.', 'Wer war das, Oliver?'), 'Wer war das, Oliver?');
+  assert.equal(sent('Over.', 'Or.'), null, 'says nothing by itself');
+  assert.equal(sent('', 'Und der Zug? Over.'), 'Und der Zug?', "and isn't left in front of the next one");
 });
 
 test('whoGoesOnSpeakingAfterTheSendWordIsntSent', () => {
