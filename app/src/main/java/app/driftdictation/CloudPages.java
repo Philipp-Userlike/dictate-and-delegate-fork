@@ -132,6 +132,7 @@ final class CloudPages {
             TalkAccess.checkSoniox(key);
             new Vault(a).put(TalkAccess.SONIOX_KEY, key);
             a.main.post(() -> {
+              a.keySaved();
               if (onboarding) a.nextSetupPage();
               else a.show("soniox");
             });
@@ -192,6 +193,7 @@ final class CloudPages {
     if (!saved) return;
     Button remove = ui.button(tr("Remove key"), Ui.Kind.QUIET, v -> {
       new Vault(a).remove(TalkAccess.VERCEL_KEY);
+      if (TalkAccess.prefs(a).getString(TalkAccess.SERVICE, "").equals(TalkAccess.MAI)) TalkAccess.prefs(a).edit().remove(TalkAccess.SERVICE).apply();
       MonthCard.forgetVercel(a);
       a.show("vercel");
     });
@@ -212,16 +214,17 @@ final class CloudPages {
     offered = key;
   }
 
-  /** Checked, saved, and MAI writes from the next recording on. */
+  /** Checked and saved; MAI writes from the next recording on, or takes over when it was chosen for that. */
   private void useVercel(String key, Button check, TextView result) {
     a.connecting(check, result, tr("Checking…"), false, () -> {
       double left = TalkAccess.vercelCredit(key);
       new Vault(a).put(TalkAccess.VERCEL_KEY, key);
       MonthCard.vercelLeft(a, left);
-      TalkAccess.prefs(a).edit().putString(TalkAccess.SERVICE, TalkAccess.MAI).apply();
       a.main.post(() -> {
         if (a.isDestroyed()) return;
-        a.toast(Cloud.on() ? tr("Key saved. It counts once you use your own keys instead of the cloud.") : tr("Key saved. MAI writes from the next recording on."));
+        boolean backup = a.keySaved().equals(TalkAccess.BACKUP);
+        if (!backup) TalkAccess.prefs(a).edit().putString(TalkAccess.SERVICE, TalkAccess.MAI).apply();
+        a.toast(Cloud.on() ? tr("Key saved. It counts once you use your own keys instead of the cloud.") : backup ? tr("Key saved") : tr("Key saved. MAI writes from the next recording on."));
         a.show("vercel");
       });
       return credit(left);
@@ -652,7 +655,7 @@ final class CloudPages {
   static String facts() {
     String here = tr("• Your history, words and templates stay on this phone.");
     String own =
-        tr("• With your own keys nothing goes through a server of this app. To write down what you said, your recording goes straight to OpenRouter with your key, and on to the speech model's provider. If you have templates, the text goes the same way to Jev, a fast model that picks the template you named, with your template names. When you give it to the built-in assistant, it goes to the text model, with what you told Dictate & Delegate about you, your words, the template you named and what you attached.\n• With an assistant chosen, the text also goes to Jev when it ends with your send word, to tell whether you meant it.\n• While you record, the sound goes to the live service: Soniox with your key, MAI through Vercel with your key, or ElevenLabs through OpenRouter. What is translated or read aloud goes through OpenRouter to the models that do it.\n• With your own Anthropic key, the built-in assistant goes straight to Anthropic instead.");
+        tr("• With your own keys nothing goes through a server of this app. To write down what you said, your recording goes straight to OpenRouter with your key, and on to the speech model's provider. If you have templates, the text goes the same way to Jev, a fast model that picks the template you named, with your template names. When you give it to the built-in assistant, it goes to the text model, with what you told Dictate & Delegate about you, your words, the template you named and what you attached.\n• With an assistant chosen, the text also goes to Jev when it ends with your send word, to tell whether you meant it.\n• While you record, the sound goes to the live service: Soniox with your key, MAI through Vercel with your key, or Inworld or ElevenLabs through OpenRouter. If the one you chose doesn't work, it goes to the one that takes over (Settings → Speech models). What is translated or read aloud goes through OpenRouter to the models that do it.\n• With your own Anthropic key, the built-in assistant goes straight to Anthropic instead.");
     String cloud =
         tr("• In cloud mode, what you record and give to the built-in assistant goes through the server you were invited to, and from there to the same providers. The server keeps no speech and no text, only your name, your devices, and how many credits were used when and for what.");
     return here

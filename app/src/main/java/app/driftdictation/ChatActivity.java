@@ -189,8 +189,8 @@ public final class ChatActivity extends Activity implements ChatRow.Host {
     if (!was) hub.changed();
     title.setText(s.live() ? hub.kind(s) : title(s.chat(), s.entry()));
     String how = ChatRow.how(hub, s);
-    under.setText(s.live() ? how.isEmpty() ? tr("Written down by %1$s", TalkAccess.name(this, s.view() != null && !s.view().into().isEmpty())) : how : hub.kind(s) + " · " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(s.entry().created())) + (s.recordedMs() > 0 ? " · " + ChatRow.clock(s.recordedMs()) : ""));
-    String wrong = s.problem();
+    under.setText(s.live() ? how.isEmpty() ? tr("Written down by %1$s", s.writer()) : how : hub.kind(s) + " · " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(s.entry().created())) + (s.recordedMs() > 0 ? " · " + ChatRow.clock(s.recordedMs()) : ""));
+    String wrong = s.problem().isEmpty() ? s.instead() : s.problem();
     if (s.writing()) wrong = s.waits().isEmpty() ? "" : tr("Trying again: %1$s", s.waits());
     problem.setText(s.again() ? wrong + " " + tr("Tap to try again.") : wrong);
     problem.setVisibility(wrong.isEmpty() ? View.GONE : View.VISIBLE);

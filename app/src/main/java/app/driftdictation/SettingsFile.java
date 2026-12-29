@@ -53,13 +53,21 @@ final class SettingsFile {
     put(SendWord.VOICE_WAIT_MS, SendWord.DEFAULT_VOICE_WAIT_MS, whole(0, 600_000));
     put("retainAudio", true, SettingsFile::bool);
     put(ChatHub.MINE, "", v -> Languages.known(String.valueOf(v)) || "".equals(v) ? v : bool(v));
-    put(TalkAccess.SERVICE, TalkAccess.AUTO, oneOf(List.of(TalkAccess.AUTO, TalkAccess.SONIOX, TalkAccess.SCRIBE, TalkAccess.MAI)));
+    put(TalkAccess.SERVICE, TalkAccess.AUTO, oneOf(services(TalkAccess.AUTO)));
+    put(TalkAccess.BACKUP, TalkAccess.AUTO, oneOf(services(TalkAccess.AUTO, TalkAccess.NONE)));
     put(TalkAccessibility.KEY_CHOOSES, false, SettingsFile::bool);
     put(Telemetry.ON, true, SettingsFile::bool);
     // Only on Android.
     put(TalkAccessibility.VOLUME_KEY, TalkAccessibility.OFF, oneOf(List.of(TalkAccessibility.OFF, TalkAccessibility.DOWN, TalkAccessibility.UP)));
     put(TalkAccessibility.HOLD_MS, TalkAccessibility.DEFAULT_HOLD_MS, whole(200, 2000));
     put(CallAudio.BLUETOOTH, CallAudio.BOTH, oneOf(List.of(CallAudio.BOTH, CallAudio.SOUND, CallAudio.NONE)));
+  }
+
+  /** The live services, and what else can stand in their setting. */
+  private static List<String> services(String... others) {
+    List<String> all = new ArrayList<>(List.of(others));
+    all.addAll(TalkAccess.SERVICES.keySet());
+    return all;
   }
 
   private static void put(String name, Object fallback, UnaryOperator<Object> check) {

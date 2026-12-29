@@ -80,7 +80,8 @@ function validators() {
       if (v !== '' && !languages.known(v)) throw new Error('not a language');
       return v;
     },
-    [talkAccess.SERVICE]: oneOf([talkAccess.AUTO, talkAccess.SONIOX, talkAccess.SCRIBE, talkAccess.MAI]),
+    [talkAccess.SERVICE]: oneOf([talkAccess.AUTO, ...talkAccess.ALL]),
+    [talkAccess.BACKUP]: oneOf([talkAccess.AUTO, talkAccess.NONE, ...talkAccess.ALL]),
     insertMethod: oneOf(['paste', 'direct']),
     autoInsert: bool,
     micDevice: text(300),
@@ -93,7 +94,8 @@ function inEffect(prefs) {
   const profile = new Profile(prefs);
   const text = (name) => String(prefs.get(name, '') || '');
   const fallback = text('fallbackModel');
-  const service = text(talkAccess.SERVICE);
+  const service = text(talkAccess.SERVICE),
+    backup = text(talkAccess.BACKUP);
   return {
     // What is chosen for your own keys, also while the cloud is used: its choices are its own.
     model: OFFERED.has(text('model')) ? text('model') : DEFAULT_MODEL,
@@ -110,7 +112,8 @@ function inEffect(prefs) {
     [sendWord.SEND_WORDS]: String(prefs.get(sendWord.SEND_WORDS, sendWord.DEFAULT_SEND)),
     [sendWord.VOICE_WAIT_MS]: sendWord.voiceWaitMs(prefs),
     [MINE]: languages.known(text(MINE)) ? text(MINE) : '',
-    [talkAccess.SERVICE]: [talkAccess.SONIOX, talkAccess.SCRIBE, talkAccess.MAI].includes(service) ? service : talkAccess.AUTO,
+    [talkAccess.SERVICE]: talkAccess.ALL.includes(service) ? service : talkAccess.AUTO,
+    [talkAccess.BACKUP]: backup === talkAccess.NONE || talkAccess.ALL.includes(backup) ? backup : talkAccess.AUTO,
     retainAudio: prefs.get('retainAudio', true) !== false,
     [telemetry.ON]: prefs.get(telemetry.ON, true) !== false,
     // Only a computer has these.

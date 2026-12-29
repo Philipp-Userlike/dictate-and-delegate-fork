@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { Soniox, Scribe, Mai } = require('../src/core/live-speech');
+const { Soniox, Scribe, Mai, Inworld } = require('../src/core/live-speech');
 
 function heard() {
   const h = { lines: [], partials: [], problems: [], more: [], nothings: 0, doneTo: -2, left: -1 };
@@ -227,4 +227,41 @@ test('maisLastWordsAreOneLine', () => {
   s.message(part('transcript-final', 'text', 'Yes. Do it.'), h);
   assert.equal(h.lines.length, 1);
   assert.equal(h.lines[0].text, 'Yes. Do it.');
+});
+
+// ------------------------------------------------------------------ Inworld: its documented messages
+
+const inworld = (transcript, isFinal, times = []) => JSON.stringify({ result: { transcription: { transcript, isFinal, wordTimestamps: times.map(([word, startTimeMs, endTimeMs]) => ({ word, startTimeMs, endTimeMs })) } } });
+
+test('inworldWritesLinesWithTheirTimes', () => {
+  const s = new Inworld('de', ['over', 'send it!', 'so & so'], () => clock), h = heard();
+  assert.deepEqual(JSON.parse(s.hello()).transcribeConfig, { audioEncoding: 'LINEAR16', sampleRateHertz: 16000, numberOfChannels: 1, language: 'de', includeWordTimestamps: true, prompts: ['over', 'send it!'] });
+  assert.equal(JSON.parse(s.audio(Buffer.from([1, 2]))).audioChunk.content, 'AQI=');
+  assert.ok(!s.open());
+  s.message('{"result":{"speechStarted":{"startTimeMs":0,"confidence":0}}}', h);
+  assert.ok(s.open());
+  s.message(inworld('Wir treffen', false), h);
+  s.message(inworld('Wir treffen uns', false), h);
+  assert.deepEqual(h.partials, ['Wir treffen', 'Wir treffen uns']);
+  s.message(inworld('Wir treffen uns um acht.', true, [['Wir', 120, 300], ['acht.', 1500, 1900]]), h);
+  assert.ok(!s.open());
+  assert.deepEqual(h.lines, [{ text: 'Wir treffen uns um acht.', lang: '', voice: '', tr: null, startMs: 120, endMs: 1900 }]);
+  assert.equal(h.partials.at(-1), '');
+  s.message(inworld('', true), h);
+  assert.equal(h.nothings, 1, 'asked to finish, there was nothing');
+  assert.ok(!s.finished());
+  assert.equal(s.end(), '{"closeStream":{}}');
+  s.message(inworld('Bis dann.', true), h);
+  assert.ok(!s.finished(), 'its last words can still come');
+  s.message('{"result":{"usage":{"transcribedAudioMs":2400,"modelId":"inworld/inworld-stt-1.5"}}}', h);
+  assert.ok(s.finished());
+  assert.equal(h.lines[1].endMs, -1);
+  assert.deepEqual(h.problems, []);
+});
+
+test('inworldSaysWhyItStops', () => {
+  const h = heard();
+  for (const [code, message] of [[3, 'invalid transcribe config'], [16, 'x'], [8, 'Too many streams'], [8, 'Out of credits'], [14, 'unavailable'], [402, 'x'], [502, 'x']])
+    new Inworld('de').message(JSON.stringify({ error: { code, message } }), h);
+  assert.deepEqual(h.problems, ['provider_refused false', 'key_refused false', 'provider_down true', 'service_no_credit false', 'provider_down true', 'service_no_credit false', 'provider_down true']);
 });

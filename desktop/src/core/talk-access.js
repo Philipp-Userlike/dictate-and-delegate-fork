@@ -1,6 +1,7 @@
 'use strict';
-// Port of TalkAccess.java. What a recording's live text comes from: Soniox, ElevenLabs Scribe or MAI,
-// with own keys or through the cloud, and the text models that translate beside it.
+// Port of TalkAccess.java. What a recording's live text comes from: Soniox, Inworld,
+// ElevenLabs Scribe or MAI, with own keys or through the cloud, which one takes over when the chosen
+// one doesn't work, and the text models that translate beside it.
 //
 // ctx is what main/context.js builds; used here: prefs, vault, cloud (none counts as off), fetch.
 
@@ -8,7 +9,8 @@ const { tr } = require('./util');
 const netLog = require('./net-log');
 const openrouter = require('./openrouter');
 const cloudLib = require('./cloud');
-const { SONIOX, SCRIBE, MAI } = require('./live-speech');
+const { Takeover } = require('./takeover');
+const { SONIOX, SCRIBE, MAI, INWORLD } = require('./live-speech');
 
 /** The vault entry with the user's own Soniox key. */
 const SONIOX_KEY = 'sonioxKey';
@@ -17,11 +19,27 @@ const VERCEL_KEY = 'vercelKey';
 /** Setting: which live service; "" chooses by itself. */
 const SERVICE = 'talkService',
   AUTO = '';
+/** Setting: which one takes over when that one doesn't work; "" chooses by itself. */
+const BACKUP = 'talkBackup',
+  NONE = 'none';
+
+/**
+ * The live services, in the order they are offered. Without a choice, the first other one with a key
+ * takes over, but never MAI. key: the vault entry it runs with; tells: it tells languages apart, which translating needs; cloud: the cloud has it too;
+ * hour: about what an hour costs, in dollars, at the list prices of December 2026.
+ */
+const SERVICES = {
+  [SONIOX]: { title: 'Soniox', key: SONIOX_KEY, tells: true, cloud: true, hour: '0.15' },
+  [INWORLD]: { title: 'Inworld', key: openrouter.KEY, tells: false, cloud: false, hour: '0.10' },
+  [MAI]: { title: 'MAI', key: VERCEL_KEY, tells: false, cloud: false, hour: '0.54' },
+  [SCRIBE]: { title: 'ElevenLabs Scribe', key: openrouter.KEY, tells: true, cloud: true, hour: '0.22' },
+};
+const ALL = Object.keys(SERVICES);
 
 // The environment points tests at fakes; read anew each time, so a test can start its own.
 const sonioxUrl = () => process.env.DD_SONIOX_URL || 'wss://stt-rt.soniox.com/transcribe-websocket';
 const maiUrl = () => process.env.DD_MAI_URL || 'wss://ai-gateway.vercel.sh/v4/ai/transcription-model';
-const scribeUrl = () => process.env.DD_SCRIBE_URL || 'wss://openrouter.ai/api/alpha/realtime';
+const realtimeUrl = () => process.env.DD_SCRIBE_URL || 'wss://openrouter.ai/api/alpha/realtime';
 const sonioxApi = () => process.env.DD_SONIOX_API || 'https://api.soniox.com';
 
 const cloudOn = (ctx) => !!ctx.cloud && ctx.cloud.on();
@@ -37,27 +55,40 @@ function keyOf(ctx, name) {
 
 const sonioxKey = (ctx) => keyOf(ctx, SONIOX_KEY);
 const vercelKey = (ctx) => keyOf(ctx, VERCEL_KEY);
+const hasKey = (ctx, service) => !!keyOf(ctx, SERVICES[service].key);
 
 /**
- * The one used now. By itself: Soniox in the cloud or with a key for it, else Scribe. MAI only when it
- * was chosen and with an own key; it doesn't tell languages, so translating needs another one.
+ * The one used now. By itself: Soniox in the cloud or with a key for it, else Scribe. The others only
+ * when chosen and with an own key; those that don't tell languages leave translating to one that does.
  */
 function which(ctx, translating) {
-  const s = ctx.prefs.get(SERVICE, AUTO);
-  if (s === MAI && !cloudOn(ctx)) {
-    if (!translating) return MAI;
-    return sonioxKey(ctx) ? SONIOX : SCRIBE;
-  }
-  if (s === SCRIBE) return SCRIBE;
-  return s === SONIOX || cloudOn(ctx) || sonioxKey(ctx) ? SONIOX : SCRIBE;
+  const s = SERVICES[ctx.prefs.get(SERVICE, AUTO)];
+  if (s && (s.cloud || !cloudOn(ctx)) && (s.tells || !translating)) return ctx.prefs.get(SERVICE, AUTO);
+  return cloudOn(ctx) || sonioxKey(ctx) ? SONIOX : SCRIBE;
 }
 
-const title = (service) => (service === MAI ? 'MAI' : service === SONIOX ? 'Soniox' : 'ElevenLabs Scribe');
+/** The one that takes over when the chosen one doesn't work, "" for none. By itself the first other one with a key. Not in the cloud: it's all one account. */
+function backup(ctx, translating) {
+  const chosen = ctx.prefs.get(BACKUP, AUTO),
+    main = which(ctx, translating);
+  if (chosen === NONE || cloudOn(ctx)) return '';
+  const can = ALL.filter((s) => s !== main && hasKey(ctx, s) && (SERVICES[s].tells || !translating));
+  // MAI is billed by Vercel, through an account of its own, and costs by far the most: only when chosen.
+  return can.includes(chosen) ? chosen : can.find((s) => s !== MAI) || '';
+}
 
-/** Which one writes down now, and through what. */
-function name(ctx, translating) {
-  const s = which(ctx, translating);
+const title = (service) => SERVICES[service].title;
+
+/** A service, and through what it runs. */
+function name(ctx, s) {
   return title(s) + ' · ' + (cloudOn(ctx) ? tr('cloud') : s === MAI ? tr('your Vercel key') : tr('your key'));
+}
+
+/** The same, and the one that takes over. */
+function names(ctx) {
+  const b = backup(ctx, false);
+  const s = which(ctx, false);
+  return (cloudOn(ctx) || hasKey(ctx, s) ? name(ctx, s) : title(s) + ' · ' + tr('needs a key for %1$s', { [SONIOX_KEY]: 'Soniox', [VERCEL_KEY]: 'Vercel', [openrouter.KEY]: 'OpenRouter' }[SERVICES[s].key])) + (b ? ' · ' + tr('otherwise %1$s', title(b)) : '');
 }
 
 /** Why nothing can listen, "" when something can. */
@@ -66,32 +97,47 @@ function missing(ctx) {
   const s = which(ctx, false);
   if (s === MAI) return vercelKey(ctx) ? '' : tr('MAI is chosen, but there is no key for Vercel. Add it in Settings → Services and keys.');
   if (s === SONIOX) return sonioxKey(ctx) ? '' : tr('Soniox is chosen, but there is no key for it. Add it in Settings → Services and keys.');
-  return openrouter.savedKey(ctx.vault) ? '' : tr('Add a key for OpenRouter or Soniox first, or use the cloud (Settings → Services and keys).');
+  if (openrouter.savedKey(ctx.vault)) return '';
+  return sonioxKey(ctx) ? tr('%1$s is chosen, but there is no key for OpenRouter. Add it in Settings → Services and keys.', title(s)) : tr('Add a key for OpenRouter or Soniox first, or use the cloud (Settings → Services and keys).');
 }
 
 /** Text models are there: translating, the built-in assistant, reading aloud. */
 const text = (ctx) => openrouter.ready(ctx);
 
 /**
- * SpeechLine's service. kind: what it's for in the cloud's usage list; speech(): made anew for each
- * connection, and says which service that one goes to; used(service, dollars): what it costs, told as
- * it goes.
+ * SpeechLine's service. kind: what it's for in the cloud's usage list; translating(): whether this recording is being
+ * translated;
+ * speech(service): made anew for each connection; used(service, dollars): what it costs, told as it
+ * goes. When the chosen one doesn't work, the backup takes over (Takeover).
  */
-function service(ctx, kind, speech, used) {
-  let now = null;
+function service(ctx, kind, translating, speech, used) {
+  let now = null,
+    cloud = cloudOn(ctx);
+  const who = new Takeover((t) => [which(ctx, t), backup(ctx, t)].filter(Boolean), translating, (s) => SERVICES[s].key);
   return {
-    speech: () => (now = speech()),
+    speech() {
+      if (cloud !== cloudOn(ctx)) {
+        cloud = !cloud;
+        who.fresh(); // It has other services and other keys.
+      }
+      return (now = speech(who.next()));
+    },
     used,
+    fresh: () => who.fresh(),
+    instead: (code, detail, final, tries) => who.instead(code, detail, final, tries),
+    writes: () => who.writes(),
+    standIn: () => who.standIn(),
+    refusals: () => who.refusals(),
     url() {
       const s = now.service(),
         query = now.query();
       if (cloudOn(ctx)) return ctx.cloud.live(s === SONIOX ? 'soniox' : 'openrouter', kind, query).url;
-      return s === SONIOX ? sonioxUrl() : (s === MAI ? maiUrl() : scribeUrl()) + query;
+      return s === SONIOX ? sonioxUrl() : (s === MAI ? maiUrl() : realtimeUrl()) + query;
     },
     headers() {
       if (cloudOn(ctx)) return ctx.cloud.headers(kind);
       const s = now.service();
-      return { Authorization: 'Bearer ' + String(ctx.vault.get(s === SONIOX ? SONIOX_KEY : s === MAI ? VERCEL_KEY : openrouter.KEY) || '').trim() };
+      return { Authorization: 'Bearer ' + String(ctx.vault.get(SERVICES[s].key) || '').trim() };
     },
   };
 }
@@ -151,14 +197,22 @@ module.exports = {
   VERCEL_KEY,
   SERVICE,
   AUTO,
+  BACKUP,
+  NONE,
+  SERVICES,
+  ALL,
   SONIOX,
   SCRIBE,
   MAI,
+  INWORLD,
+  hasKey,
   sonioxKey,
   vercelKey,
   which,
+  backup,
   title,
   name,
+  names,
   missing,
   text,
   service,

@@ -208,7 +208,7 @@ function usage(ctx, entries, monthsAgo, names) {
   for (const e of entries) {
     if (e.created() < from || e.created() >= to) continue;
     let live = 0;
-    for (const service of [talkAccess.MAI, talkAccess.SONIOX, talkAccess.SCRIBE]) {
+    for (const service of talkAccess.ALL) {
       const c = e.liveCost(service), mai = service === talkAccess.MAI;
       spent(tr('Live text · %1$s', talkAccess.title(service)) + (mai ? ' · ' + tr('credit at Vercel') : ''), true, c, mai);
       if (!mai) live += c;
@@ -256,7 +256,7 @@ function behind(ctx, versions, names, stepLine) {
   for (const e of versions) {
     const steps = Array.isArray(e.json.steps) ? e.json.steps.filter((s) => s && typeof s === 'object') : [], kinds = new Set(steps.map((s) => s.kind));
     for (const s of steps) parts.push(stepLine(s).line);
-    for (const service of [talkAccess.MAI, talkAccess.SONIOX, talkAccess.SCRIBE])
+    for (const service of talkAccess.ALL)
       if (e.liveCost(service) > 0) parts.push(tr('Live text · %1$s', talkAccess.title(service)) + ' · ≈' + exact(e.liveCost(service)) + (service === talkAccess.MAI ? ' ' + tr('(credit at Vercel)') : ''));
     if (e.cloudLive() > 0) parts.push(tr('Live text · %1$s', tr('cloud')) + ' · ≈' + credits(e.cloudLive()));
     if ('parts' in e.json && !kinds.has('speech') && !kinds.has('jev')) {

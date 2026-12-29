@@ -369,7 +369,7 @@ final class ChatPanel implements ChatRow.Host {
         hub.changed();
       });
     } else if (s.live()) {
-      String how = ChatRow.how(hub, s);
+      String how = s.instead().isEmpty() || s.view().sending() ? ChatRow.how(hub, s) : s.instead();
       if (!how.isEmpty()) line(how, look.muted(), null);
     }
   }

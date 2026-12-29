@@ -100,6 +100,11 @@ abstract class LiveSpeech {
   /** Asks it to finish the words it has heard; null: it only does at its end, so it is ended and a new connection goes on. */
   abstract String finish();
 
+  /** Whether words may still come that aren't in a line yet. False only when the service wouldn't answer finish(). */
+  boolean open() {
+    return true;
+  }
+
   /** What this service means by not taking a connection (HTTP status and body), null when it is what everybody means. */
   String refused(int status, String body) {
     return null;
@@ -108,6 +113,11 @@ abstract class LiveSpeech {
   /** Keeps the connection open without sound, null if nothing is needed. */
   Object keepAlive() {
     return null;
+  }
+
+  /** ms of silence that keepAlive() sends and the service counts in its word times. */
+  int quietMs() {
+    return 0;
   }
 
   /**
@@ -471,6 +481,125 @@ abstract class LiveSpeech {
           out.problem(key ? "key_refused" : credit ? "service_no_credit" : refused ? "provider_refused" : "provider_down", why, !refused);
         }
       }
+    }
+  }
+
+  // ------------------------------------------------------------------ Inworld, over OpenRouter
+
+  /** Inworld STT 1.5 live over OpenRouter: words with their times; no languages, no voices, no translation. */
+  static final class Inworld extends LiveSpeech {
+    static final String MODEL = "inworld/inworld-stt-1.5-realtime";
+    /** Status codes of gRPC, which Inworld's own errors carry. EXHAUSTED: no credit, or too many requests; only its message says which. */
+    private static final int INVALID = 3, NOT_FOUND = 5, DENIED = 7, UNKNOWN_KEY = 16, EXHAUSTED = 8;
+
+    private final String spoken;
+    private boolean finished;
+
+    /** The characters a hint may have: with any other one the whole connection is refused. */
+    private static final java.util.regex.Pattern TAKES = java.util.regex.Pattern.compile("[\\p{L}\\p{M}\\p{N} .,'():!?;-]+");
+
+    private final JSONArray hints = new JSONArray();
+    /** Someone began to talk, and the line isn't there yet. */
+    private volatile boolean talking;
+
+    /** spoken: the language to lean to; others are still written in theirs. hints: words to expect. */
+    Inworld(String spoken, List<String> hints) {
+      this.spoken = spoken;
+      for (String w : hints) if (TAKES.matcher(w).matches()) this.hints.put(w);
+    }
+
+    @Override
+    String service() {
+      return TalkAccess.INWORLD;
+    }
+
+    @Override
+    String query() {
+      return "?model=" + MODEL;
+    }
+
+    @Override
+    String hello() {
+      return "{\"transcribeConfig\":{\"audioEncoding\":\"LINEAR16\",\"sampleRateHertz\":" + RATE + ",\"numberOfChannels\":1,\"language\":\"" + spoken + "\",\"includeWordTimestamps\":true,\"prompts\":" + hints + "}}";
+    }
+
+    /** $0.10 an hour of sound. */
+    @Override
+    BigDecimal price(long sentMs, long openMs) {
+      return dollars(sentMs / 1000.0 * 0.1 / 3600);
+    }
+
+    @Override
+    String audio(byte[] pcm) {
+      return "{\"audioChunk\":{\"content\":\"" + Base64.getEncoder().encodeToString(pcm) + "\"}}";
+    }
+
+    @Override
+    String finish() {
+      return "{\"endTurn\":{}}";
+    }
+
+    /** It says when someone begins to talk, and answers endTurn only from then until the line. */
+    @Override
+    boolean open() {
+      return talking;
+    }
+
+    @Override
+    String keepAlive() {
+      return audio(new byte[quietMs() * BYTES_PER_MS]);
+    }
+
+    @Override
+    int quietMs() {
+      return 100;
+    }
+
+    @Override
+    String end() {
+      return "{\"closeStream\":{}}";
+    }
+
+    @Override
+    boolean finished() {
+      return finished;
+    }
+
+    @Override
+    void message(JSONObject m, Out out) {
+      if (m.has("error")) {
+        problem(m.opt("error"), out);
+        return;
+      }
+      JSONObject result = m.optJSONObject("result"), heard = result == null ? null : result.optJSONObject("transcription");
+      // How much it wrote down comes last, after every word.
+      if (result != null && result.optJSONObject("usage") != null) finished = true;
+      if (result != null && result.optJSONObject("speechStarted") != null) talking = true;
+      if (heard == null) return;
+      String text = heard.optString("transcript").trim();
+      talking = !heard.optBoolean("isFinal");
+      if (!heard.optBoolean("isFinal")) {
+        out.partial(text, "", "", null);
+        return;
+      }
+      JSONArray times = heard.optJSONArray("wordTimestamps");
+      boolean timed = times != null && times.length() > 0;
+      long start = timed ? times.optJSONObject(0).optLong("startTimeMs", -1) : -1, end = timed ? times.optJSONObject(times.length() - 1).optLong("endTimeMs", -1) : -1;
+      if (text.isEmpty()) out.nothing();
+      else out.line(new Line(text, "", "", null, start, end));
+      if (end < 0) out.done(upTo(NEWS_MS));
+      out.partial("", "", "", null);
+    }
+
+    /** OpenRouter's own errors carry HTTP's numbers, Inworld's those of gRPC. */
+    private static void problem(Object e, Out out) {
+      JSONObject o = e instanceof JSONObject j ? j : null;
+      int code = o == null ? 0 : o.optInt("code");
+      String why = o == null ? String.valueOf(e) : (code + " " + o.optString("message")).trim();
+      boolean key = List.of(401, 403, DENIED, UNKNOWN_KEY).contains(code);
+      boolean credit = code == 402 || code == EXHAUSTED && java.util.regex.Pattern.compile("credit|balance|budget", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(why).find();
+      boolean refused = key || credit || List.of(400, 404, INVALID, NOT_FOUND).contains(code);
+      out.problem(key ? "key_refused" : credit ? "service_no_credit" : refused ? "provider_refused" : "provider_down", why, !refused);
     }
   }
 

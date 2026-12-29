@@ -236,23 +236,26 @@ function createMethods(ctx, shell) {
 
   // ---------------------------------------------------------------- the whole picture
 
-  const liveKeys = { [talkAccess.MAI]: 'vercel', [talkAccess.SONIOX]: 'soniox', [talkAccess.SCRIBE]: 'key' };
+  /** By the vault entry a live service runs with: the page for that key, and whose it is. */
+  const KEYS = { [talkAccess.SONIOX_KEY]: ['soniox', 'Soniox'], [talkAccess.VERCEL_KEY]: ['vercel', 'Vercel'], [openrouter.KEY]: ['key', 'OpenRouter'] };
 
+  /** The live services to choose from: which one is used (on), and which takes over (backup). */
   function services() {
-    const on = ctx.cloud.on(), chosen = talkAccess.which(ctx, false);
-    const keyed = { [talkAccess.MAI]: !!talkAccess.vercelKey(ctx), [talkAccess.SONIOX]: !!talkAccess.sonioxKey(ctx), [talkAccess.SCRIBE]: !!openrouter.savedKey(vault) };
-    const about = {
-      [talkAccess.SONIOX]: tr('tells voices and languages apart, translates while you talk'),
-      [talkAccess.SCRIBE]: tr('tells voices apart'),
-      [talkAccess.MAI]: tr("for translating, %1$s takes over: MAI doesn't tell voices or languages apart", talkAccess.title(talkAccess.sonioxKey(ctx) ? talkAccess.SONIOX : talkAccess.SCRIBE)),
-    };
-    return [talkAccess.SONIOX, talkAccess.SCRIBE, ...(on ? [] : [talkAccess.MAI])].map((s) => ({
-      id: s,
-      title: talkAccess.title(s),
-      on: chosen === s,
-      line: (on ? tr('through the cloud') : keyed[s] ? tr('with your %1$s key', { vercel: 'Vercel', soniox: 'Soniox', key: 'OpenRouter' }[liveKeys[s]]) : tr('needs a key for %1$s', { vercel: 'Vercel', soniox: 'Soniox', key: 'OpenRouter' }[liveKeys[s]])) + ' · ' + about[s],
-      needs: on || keyed[s] ? '' : liveKeys[s],
-    }));
+    const cloud = ctx.cloud.on(), chosen = talkAccess.which(ctx, false), backup = talkAccess.backup(ctx, false);
+    return talkAccess.ALL.filter((s) => !cloud || talkAccess.SERVICES[s].cloud).map((s) => {
+      const { key, hour, tells } = talkAccess.SERVICES[s], [page, whose] = KEYS[key], has = cloud || talkAccess.hasKey(ctx, s);
+      const can = s === talkAccess.SONIOX ? tr('tells voices and languages apart, translates') : tells ? tr('tells languages apart, translates') : tr('only words');
+      const cost = cloud ? '' : tr('about $%1$s an hour', hour), missing = has ? '' : tr('needs a key for %1$s', whose);
+      return {
+        id: s,
+        title: talkAccess.title(s),
+        on: chosen === s,
+        backup: backup === s,
+        line: [missing, cost, can].filter(Boolean).join(' · '),
+        short: missing || cost,
+        needs: has ? '' : page,
+      };
+    });
   }
 
   function servicesLabel() {
@@ -293,7 +296,9 @@ function createMethods(ctx, shell) {
   /** What leaves the computer, and where it goes: as it is set now. */
   function facts() {
     const live = talkAccess.which(ctx, false), on = ctx.cloud.on(), out = [];
-    out.push(tr('Nothing is recorded or sent until you start. While you record, your voice goes to %1$s, which writes it down.', on ? tr('the cloud you signed in to (%1$s) and on to %2$s', ctx.cloud.host(), talkAccess.title(live)) : live === talkAccess.MAI ? tr("Microsoft's MAI, through your account at Vercel") : live === talkAccess.SONIOX ? tr('Soniox, with your key') : tr('ElevenLabs, through your account at OpenRouter')));
+    out.push(tr('Nothing is recorded or sent until you start. While you record, your voice goes to %1$s, which writes it down.', on ? tr('the cloud you signed in to (%1$s) and on to %2$s', ctx.cloud.host(), talkAccess.title(live)) : live === talkAccess.MAI ? tr("Microsoft's MAI, through your account at Vercel") : live === talkAccess.SONIOX ? tr('Soniox, with your key') : tr('%1$s, through your account at OpenRouter', live === talkAccess.INWORLD ? 'Inworld' : 'ElevenLabs')));
+    const backup = talkAccess.backup(ctx, false);
+    if (backup) out.push(tr("When that doesn't work, it goes to %1$s instead, with your %2$s key.", talkAccess.title(backup), KEYS[talkAccess.SERVICES[backup].key][1]));
     out.push(tr('With the sound of the computer switched on, what it plays goes the same way.'));
     out.push(tr("Translating, the built-in assistant, reading aloud and what's written down afterwards go to the models you chose, %1$s.", on ? tr('through the cloud') : hasKey(anthropic.KEY) ? tr('through OpenRouter, the built-in assistant to Anthropic') : tr('through OpenRouter')));
     for (const a of assistants.ready(ctx)) out.push(tr('What you give %1$s goes to %2$s, over one encrypted connection.', assistants.name(ctx, a), link().host(ctx, a)));
@@ -335,7 +340,7 @@ function createMethods(ctx, shell) {
         shortcuts: shell.shortcuts(),
         labels: {
           speech: modelName(profile.fixedModel()) + (perMinute(profile.fixedModel()) ? ' · ' + perMinute(profile.fixedModel()) : ''),
-          live: talkAccess.name(ctx, false),
+          live: talkAccess.names(ctx),
           voice: currentVoice().name + ' · ' + voiceNote(currentVoice()),
           refineModel: textModel.direct(vault) ? tr('%1$s · Anthropic, your key', textModel.claude(prefs).name) : textModel.modelName(prefs) + (openrouter.inCloud() ? ' · Cloud' : ' · OpenRouter'),
           refinePrompt: profile.refinePrompt() === textModel.DEFAULT_PROMPT ? tr('Default') : tr('Your own'),
@@ -520,8 +525,8 @@ function createMethods(ctx, shell) {
 
     // ---------------------------------------------------------------- services and keys
 
-    /** Asked with it first: a key that isn't taken is never saved. */
-    async saveKey(service, key) {
+    /** Asked with it first: a key that isn't taken is never saved. picked: what is chosen with it, { method, id } of setLiveService or setLiveBackup. */
+    async saveKey(service, key, picked) {
       const k = String(key || '').trim();
       if (!k) throw new Error(tr('Paste your key first'));
       let said = tr('Key saved');
@@ -534,9 +539,14 @@ function createMethods(ctx, shell) {
       else if (service === 'soniox') await talkAccess.checkSoniox(k);
       else if (service === 'vercel') costs.vercelLeft(ctx, await talkAccess.vercelCredit(k));
       else throw new Error('not allowed');
+      const main = talkAccess.which(ctx, false);
       vault.set({ openrouter: openrouter.KEY, anthropic: anthropic.KEY, soniox: talkAccess.SONIOX_KEY, vercel: talkAccess.VERCEL_KEY }[service], k);
       await flush();
-      if (service === 'vercel') {
+      if (picked && picked.method === 'setLiveBackup') {
+        this.setLiveService(main); // Without a choice it follows the keys: the one that writes now stays it.
+        this.setLiveBackup(picked.id);
+      } else if (picked) this.setLiveService(picked.id);
+      if (service === 'vercel' && !(picked && picked.method === 'setLiveBackup')) {
         prefs.set(talkAccess.SERVICE, talkAccess.MAI);
         said = tr('Key saved. MAI writes down from your next recording on.');
       }
@@ -561,8 +571,14 @@ function createMethods(ctx, shell) {
       return tr('Credit left at Vercel: %1$s', '$' + left.toFixed(2));
     },
     setLiveService(id) {
-      if (![talkAccess.MAI, talkAccess.SONIOX, talkAccess.SCRIBE].includes(id)) throw new Error('not allowed');
+      if (!talkAccess.ALL.includes(id)) throw new Error('not allowed');
       prefs.set(talkAccess.SERVICE, id);
+      return true;
+    },
+    /** Which one takes over; "none": none does. */
+    setLiveBackup(id) {
+      if (id !== talkAccess.NONE && !talkAccess.ALL.includes(id)) throw new Error('not allowed');
+      prefs.set(talkAccess.BACKUP, id);
       return true;
     },
 

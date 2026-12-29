@@ -6,7 +6,7 @@ The short version is in the [README](../README.md), how to use it in the [guide]
 
 ```mermaid
 flowchart LR
-    rec["🎙️ You talk<br/>(and others, or the phone's sound)"] --> live["Live service<br/>Soniox, MAI or ElevenLabs Scribe"]
+    rec["🎙️ You talk<br/>(and others, or the phone's sound)"] --> live["Live service<br/>Soniox, Inworld, MAI or ElevenLabs Scribe"]
     live --> text["📄 The text<br/>what you said"]
     live --> chat["💬 The chat<br/>a bubble for each voice"]
     chat -. "🌐 on" .-> tr["The other language<br/>below the words"]
@@ -35,9 +35,11 @@ Nothing goes to an assistant because of what you said: you tap it. The send word
 
 While you talk, the live service writes. The sound is written to the phone at the same time, so nothing depends on the connection.
 
-What it wrote is the text: nothing is changed after Stop. The sound is written down by a second model (MAI-Transcribe 2.5 by default) only where the live service got nothing, or when you ask for it on the recording's page.
+When the live service refuses or can't be reached several times in a row, a second one takes over where the first left off, if there is a key it can use, and the recording says so.
 
-If the live service was away for a moment, that stretch is marked and written down from the sound. Without internet the whole recording is, once there is a connection. OpenRouter sets $0.50 aside for each live connection and lets all of them take at most half your balance: with less than about $1 of credit there is no live text. The app says so, keeps recording and trying, and writes the rest down from the sound.
+What was written is the text: nothing is changed after Stop. The sound is written down by a second model (MAI-Transcribe 2.5 by default) only where the live service got nothing, or when you ask for it on the recording's page.
+
+If the live service was away for a moment, that stretch is marked and written down from the sound. Without internet the whole recording is, once there is a connection. OpenRouter sets $0.50 aside for each live connection and lets all of them take at most half your balance: with less than about $1 of credit there is no live text, unless a service with another key takes over. The app says so, keeps recording and trying, and writes the rest down from the sound.
 
 ## Who talks to whom
 
@@ -49,7 +51,7 @@ flowchart TB
     subgraph cloud["Internet"]
         so["Soniox (optional)<br/>live text, voices, translation"]
         ve["Vercel AI Gateway (optional)<br/>live text from Microsoft's MAI"]
-        or["OpenRouter<br/>live text from ElevenLabs, what it missed,<br/>Jev, the built-in assistant, voices"]
+        or["OpenRouter<br/>live text from Inworld or ElevenLabs, what was missed,<br/>Jev, the built-in assistant, voices"]
         an["Anthropic (optional)<br/>the built-in assistant with your own key"]
     end
     subgraph mac["💻 Your computer or server"]

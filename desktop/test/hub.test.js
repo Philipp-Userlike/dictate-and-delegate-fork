@@ -7,7 +7,7 @@ const { Chat, Item } = require('../src/core/chat');
 const { HistoryEntry } = require('../src/core/history-entry');
 const { waitFor } = require('../src/core/util');
 const { Recording } = require('../src/core/hub');
-const { SCRIBE, MAI } = require('../src/core/live-speech');
+const { SCRIBE, MAI, SONIOX, INWORLD } = require('../src/core/live-speech');
 const { app } = require('./support/app');
 const { hubOn } = require('./support/hub');
 
@@ -121,10 +121,22 @@ test('whatWasOnItsWayWithNobodySendingItIsInYourHands', (t) => {
 
 // The key that refused the live text is the one the writing down after Stop would use, too.
 test('aRefusedKeyPromisesNoOtherModel', () => {
-  const said = (service, code) => Recording.prototype.problem.call({ hub: { openRouter: { ready: () => true }, writer: { model: () => 'a/model-x' }, access: { which: () => service, words: () => 'Refused.' } } }, { line: 'REFUSED', code, into: '', assistant: -2 });
+  const refused = (...refusals) => Recording.prototype.problem.call({ hub: { openRouter: { ready: () => true }, writer: { model: () => 'a/model-x' }, access: { words: () => 'Refused.' } }, service: { refusals: () => refusals } }, { line: 'REFUSED', code: refusals.at(-1).code, into: '', assistant: -2 });
+  const said = (service, code) => refused({ service, code });
   assert.doesNotMatch(said(SCRIBE, 'key_refused'), /model-x/);
   assert.match(said(SCRIBE, 'provider_refused'), /After Stop, model-x/);
   assert.match(said(MAI, 'key_refused'), /After Stop, model-x/);
+  const both = refused({ service: INWORLD, code: 'key_refused' }, { service: SONIOX, code: 'service_no_credit' });
+  assert.match(both, /Inworld: Refused\. Soniox: Refused\./);
+  assert.doesNotMatch(both, /model-x/);
+});
+
+test('whoWritesInsteadIsSaidWhileItDoesButIsNoProblem', () => {
+  const r = { hub: { access: { why: (code) => 'because of ' + code } }, standIn: () => ({ chosen: SONIOX, now: INWORLD, code: 'service_no_credit' }) };
+  const v = (line) => ({ line, code: '', assistant: -2, notice: '' });
+  assert.equal(Recording.prototype.instead.call(r, v('OPEN')), 'Inworld writes this down instead of Soniox: because of service_no_credit');
+  assert.equal(Recording.prototype.instead.call(r, v('RETRYING')), '');
+  assert.equal(Recording.prototype.problem.call(r, v('OPEN')), '');
 });
 
 // Recorded further while a stretch of the first part still waits for its text, then killed: two sound files are there.

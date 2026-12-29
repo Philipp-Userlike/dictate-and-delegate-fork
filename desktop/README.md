@@ -51,7 +51,7 @@ with the arrow. Close it with ✕ while you talk and the recording ends, is kept
   starts such a talk at once; the first one then sends, the second ends it. Or say "over" to send.
 
 **The window** has your recordings on the left, with a search and what the month cost, and the one you
-opened on the right: its text, the chat, its sound. Change a text and it's a version of its own. Assistants and
+opened on the right: its text, the chat, its sound. Change a text and it's a version of its own. Home, Assistants and
 Settings are at the bottom left. Closing the window doesn't quit the app; its icon is in the menu bar or beside the clock.
 
 **Settings → How you start** changes the shortcuts, and has a third one for Insert.

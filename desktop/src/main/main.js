@@ -377,7 +377,7 @@ function start() {
         const r = recorder.live(), aloud = !!r && r.session.view().aloud;
         return aloud ? { stop: label('call'), send: label('dictate'), insert: label('insert') } : { stop: label('dictate'), send: '', insert: label('insert') };
       },
-      serviceName: (translating) => talkAccess.name(ctx, translating),
+      serviceName: (service) => talkAccess.name(ctx, service),
     };
   }
 
@@ -497,7 +497,7 @@ function start() {
         } catch (e) {
           notes = `(couldn't be read: ${e.name})`;
         }
-        return `${name()}\nSpeech model: ${ctx.profile.fixedModel()}\nLive text: ${talkAccess.name(ctx, false)}\nTechnical data: ${ctx.telemetry.line()}\n\n== Recent recordings: steps ==\n${notes}\n\n== Technical data not sent yet ==\n${ctx.telemetry.read()}\n\n== Network log ==\n${netLog.report(name(), netLog.read())}`;
+        return `${name()}\nSpeech model: ${ctx.profile.fixedModel()}\nLive text: ${talkAccess.names(ctx)}\nTechnical data: ${ctx.telemetry.line()}\n\n== Recent recordings: steps ==\n${notes}\n\n== Technical data not sent yet ==\n${ctx.telemetry.read()}\n\n== Network log ==\n${netLog.report(name(), netLog.read())}`;
       },
       // The newest one that isn't written down.
       recording: async () => {

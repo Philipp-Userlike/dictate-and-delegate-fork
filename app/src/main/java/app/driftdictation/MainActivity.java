@@ -207,6 +207,7 @@ public final class MainActivity extends Activity {
 
   void open(String next) {
     if (next.equals("cloud")) cloudPages.forgetShown();
+    picked = null;
     stack.push(page);
     show(next);
   }
@@ -457,6 +458,7 @@ public final class MainActivity extends Activity {
                   return;
                 }
                 toast(tr("Key saved"));
+                keySaved();
                 if (onboarding) nextSetupPage();
                 else show("key");
               });
@@ -1386,7 +1388,7 @@ public final class MainActivity extends Activity {
           for (HistoryEntry e : all) {
             if (e.created() < from || e.created() >= to) continue;
             BigDecimal live = BigDecimal.ZERO;
-            for (String service : new String[] {TalkAccess.MAI, TalkAccess.SONIOX, TalkAccess.SCRIBE}) {
+            for (String service : TalkAccess.SERVICES.keySet()) {
               BigDecimal c = e.liveCost(service);
               spent(byModel, tr("Live text · %1$s", TalkAccess.title(service)) + (service.equals(TalkAccess.MAI) ? " · " + tr("credit at Vercel") : ""), true, c);
               if (!service.equals(TalkAccess.MAI)) live = live.add(c);
@@ -1478,7 +1480,7 @@ public final class MainActivity extends Activity {
 
   /** What each part of a recording cost that is no step of its own. */
   private void costRows(LinearLayout card, HistoryEntry e, int gap) {
-    for (String service : new String[] {TalkAccess.MAI, TalkAccess.SONIOX, TalkAccess.SCRIBE})
+    for (String service : TalkAccess.SERVICES.keySet())
       if (e.liveCost(service).signum() > 0)
         ui.add(card, ui.text(tr("Live text · %1$s", TalkAccess.title(service)) + " · ≈" + dollarsExact(e.liveCost(service)) + (service.equals(TalkAccess.MAI) ? " " + tr("(credit at Vercel)") : ""), 13, Ui.BODY), gap);
     if (e.cloudLive().signum() > 0) ui.add(card, ui.text(tr("Live text · %1$s", tr("cloud")) + " · ≈" + credits(e.cloudLive()), 13, Ui.BODY), gap);
@@ -2842,6 +2844,7 @@ public final class MainActivity extends Activity {
     LinearLayout text = group(tr("When you talk"));
     Languages.Language mine = Languages.of(ChatHub.mine(prefs));
     entry(text, tr("Your language"), tr("%1$s · others are recognized by themselves", mine.name()), this::chooseLanguage);
+    entry(text, tr("Speech models"), TalkAccess.names(this), () -> open("service"));
     int words = profile.words().size();
     entry(text, tr("Names and special words"), words == 0 ? tr("Add those that are often misspelled") : I18n.plural(words, "%1$d word", "%1$d words"), () -> open("words"));
     entry(text, tr("Microphone"), microphoneLabel(), () -> open("sound"));
@@ -2910,11 +2913,7 @@ public final class MainActivity extends Activity {
 
   /** What each service does for you, and which one it is: all in one place, below the keys. */
   void whoDoesWhat(LinearLayout box) {
-    String live = TalkAccess.which(this, false), translating = TalkAccess.which(this, true);
-    boolean mai = live.equals(TalkAccess.MAI);
-    String name = noKey(live) ? TalkAccess.title(live) + " · " + (mai ? tr("needs a Vercel key") : tr("needs a Soniox key")) : TalkAccess.name(this, false);
-    if (mai) name += " · " + tr("for translating: %1$s", TalkAccess.title(translating));
-    entry(box, tr("Writing down while you talk"), name, () -> open("service"));
+    entry(box, tr("Writing down while you talk"), TalkAccess.names(this), () -> open("service"));
     entry(box, tr("Writing down what was missed"), modelName(profile.fixedModel()) + " · " + tr("from the recording, for example after a lost connection"), () -> open("models"));
     entry(box, tr("The built-in assistant"), refineModelLabel(), () -> open("refineModel"));
     entry(box, tr("Reading answers aloud"), voiceLabel(), () -> open("voices"));
@@ -2935,29 +2934,57 @@ public final class MainActivity extends Activity {
     };
   }
 
-  /** What writes down while you talk: one tap. */
+  /** What turns speech into text: while you talk, when that one doesn't work, and afterwards. */
   private void servicePage() {
-    heading(tr("Back"), tr("Writing down while you talk"), tr("The text you see while you talk comes from one of these. A change counts from the next recording on."));
-    LinearLayout box = group(null);
-    String chosen = TalkAccess.which(this, false);
-    boolean key = Cloud.on() || !noKey(TalkAccess.SONIOX), vercel = !noKey(TalkAccess.MAI);
-    if (!Cloud.on())
-      entry(box, (chosen.equals(TalkAccess.MAI) ? "✓  " : "") + "MAI", (vercel ? tr("your Vercel key") : tr("needs a Vercel key")) + " · " + tr("for translating: %1$s", TalkAccess.title(TalkAccess.sonioxKey(this).isEmpty() ? TalkAccess.SCRIBE : TalkAccess.SONIOX)), () -> service(TalkAccess.MAI, vercel, "vercel"));
-    entry(box, (chosen.equals(TalkAccess.SONIOX) ? "✓  " : "") + "Soniox", (Cloud.on() ? "" : (key ? tr("your key") : tr("needs a Soniox key")) + " · ") + tr("Tells voices and languages apart and translates while someone is still speaking"), () -> service(TalkAccess.SONIOX, key, "soniox"));
-    entry(box, (chosen.equals(TalkAccess.SCRIBE) ? "✓  " : "") + "ElevenLabs Scribe", tr("Through OpenRouter. Doesn't tell voices apart; translates line by line"), () -> service(TalkAccess.SCRIBE, true, ""));
-  }
-
-  private boolean noKey(String service) {
-    return !Cloud.on() && (service.equals(TalkAccess.MAI) ? TalkAccess.vercelKey(this).isEmpty() : service.equals(TalkAccess.SONIOX) && TalkAccess.sonioxKey(this).isEmpty());
-  }
-
-  /** Chosen; without its key, the page for that. */
-  private void service(String which, boolean key, String keyPage) {
-    if (!key) {
-      open(keyPage);
-      return;
+    heading(tr("Back"), tr("Speech models"), tr("What turns your speech into text. A change counts from the next recording on."));
+    String chosen = TalkAccess.which(this, false), backup = TalkAccess.backup(this, false);
+    LinearLayout box = group(tr("While you talk"));
+    for (String s : TalkAccess.SERVICES.keySet()) if (!Cloud.on() || TalkAccess.SERVICES.get(s).cloud()) live(box, s, s.equals(chosen), TalkAccess.SERVICE);
+    if (!Cloud.on()) {
+      ui.add(content, ui.text(tr("Inworld and MAI don't tell languages apart: while you translate, Soniox or ElevenLabs writes instead."), 13, Ui.MUTED), 8);
+      LinearLayout other = group(tr("If that one doesn't work"));
+      for (String s : TalkAccess.SERVICES.keySet()) if (!s.equals(chosen)) live(other, s, s.equals(backup), TalkAccess.BACKUP);
+      entry(other, (backup.isEmpty() ? "✓  " : "") + tr("None"), tr("It's written down after you stop"), () -> choose(TalkAccess.BACKUP, TalkAccess.NONE));
+      ui.add(content, ui.text(tr("It takes over by itself, and the recording says so. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works."), 13, Ui.MUTED), 8);
     }
-    prefs.edit().putString(TalkAccess.SERVICE, which).apply();
+    LinearLayout after = group(tr("Afterwards, from the recording"));
+    entry(after, modelName(profile.fixedModel()), tr("Writes down what was missed live, for example after a lost connection"), () -> open("models"));
+  }
+
+  /** A live service to choose for that setting; without its key, the page for that. */
+  private void live(LinearLayout box, String service, boolean on, String setting) {
+    TalkAccess.Live s = TalkAccess.SERVICES.get(service);
+    boolean key = Cloud.on() || TalkAccess.hasKey(this, service);
+    String can = service.equals(TalkAccess.SONIOX) ? tr("tells voices and languages apart, translates") : s.tells() ? tr("tells languages apart, translates") : tr("only words");
+    String cost = tr("about $%1$s an hour", s.hour()), missing = tr("needs a key for %1$s", TalkAccess.whose(service));
+    String line = Cloud.on() ? can : setting.equals(TalkAccess.BACKUP) ? key ? cost : missing : (key ? "" : missing + " · ") + cost + " · " + can;
+    entry(box, (on ? "✓  " : "") + s.title(), line, () -> {
+      if (key) {
+        choose(setting, service);
+        return;
+      }
+      String main = TalkAccess.which(this, false);
+      open(s.key().equals(TalkAccess.SONIOX_KEY) ? "soniox" : s.key().equals(TalkAccess.VERCEL_KEY) ? "vercel" : "key");
+      picked = new String[] {setting, service, main};
+    });
+  }
+
+  /** The setting and the service that were tapped, while the page for its key is open, and the main service until then. */
+  private String[] picked;
+
+  /** A key was saved: what was tapped for it is chosen now. Gives the setting, "" for none. */
+  String keySaved() {
+    if (picked == null) return "";
+    String setting = picked[0];
+    // Without a choice the main service follows the keys: the one that writes now stays it.
+    if (setting.equals(TalkAccess.BACKUP)) prefs.edit().putString(TalkAccess.SERVICE, picked[2]).apply();
+    prefs.edit().putString(setting, picked[1]).apply();
+    picked = null;
+    return setting;
+  }
+
+  private void choose(String setting, String value) {
+    prefs.edit().putString(setting, value).apply();
     show(page);
   }
 

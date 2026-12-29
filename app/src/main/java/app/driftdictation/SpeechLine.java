@@ -39,6 +39,14 @@ final class SpeechLine implements Hearing {
 
     /** What the connection to this service (TalkAccess's names) has cost since it was last told, in dollars, at list price. From any thread. */
     default void used(String service, BigDecimal dollars) {}
+
+    /** It is tried from the start again. */
+    default void fresh() {}
+
+    /** A connection failed (Takeover); true: speech() gives another service from now on. */
+    default boolean instead(String code, String detail, boolean refusal, int tries) {
+      return false;
+    }
   }
 
   /** Told in order, never with a lock of this class held. */
@@ -78,6 +86,8 @@ final class SpeechLine implements Hearing {
   private int wanted, asked;
   /** After this much sound a ping, also when kept sound goes out at once: else a slow connection looks dead until all of it is through. */
   private static final int PING_SOUND_MS = 1000;
+  /** The service says that someone talks at most this long after they begin. */
+  private static final int HEARD_MS = 700;
   /** Sent along from before that voice. */
   static final int LEAD_MS = 2000;
   static volatile long[] RETRY_MS = {1000, 2000, 4000, 8000};
@@ -100,6 +110,8 @@ final class SpeechLine implements Hearing {
     long from;
     /** Sent so far, and at the last ping. */
     long at, pinged;
+    /** Sound of its own making (keepAlive), which its times count too, ms. */
+    volatile long quiet;
     boolean ending;
     /** It ends so that the service finishes its words; a new connection goes on right behind it. */
     boolean turning, turn;
@@ -291,9 +303,14 @@ final class SpeechLine implements Hearing {
     synchronized (this) {
       if (closed || now != null || state == State.CONNECTING) return;
       draining = false;
-      tries = 0;
+      fresh();
     }
     connect();
+  }
+
+  private void fresh() {
+    tries = 0;
+    service.fresh();
   }
 
   /** Goes on after drain() or a refusal: a new connection, with what wasn't written down yet. */
@@ -323,18 +340,27 @@ final class SpeechLine implements Hearing {
       }
       if (state != State.RETRYING) return;
       if (retry != null) retry.cancel(false);
-      tries = 0;
+      fresh();
     }
     connect();
   }
 
   /** Has the service finish the words it has heard. */
-  public synchronized void finish() {
-    if (now == null || now.ending) return;
-    String ask = now.speech.finish();
-    if (ask == null) now.turn = true;
-    else now.asks.add(ask);
-    notifyAll();
+  public void finish() {
+    synchronized (this) {
+      if (now == null || now.ending) return;
+      now.arrived();
+      long heard = now.from + now.speech.upTo(HEARD_MS);
+      if (now.speech.open() || heard < lastVoice) {
+        String ask = now.speech.finish();
+        if (ask == null) now.turn = true;
+        else now.asks.add(ask);
+        notifyAll();
+        return;
+      }
+      done = Math.max(done, Math.min(heard, end()));
+    }
+    events.nothing();
   }
 
   /**
@@ -384,11 +410,16 @@ final class SpeechLine implements Hearing {
   // ------------------------------------------------------------------ connecting
 
   private void connect() {
+    connect(false);
+  }
+
+  /** said: also when it isn't the first connection. */
+  private void connect(boolean said) {
     synchronized (this) {
       if (closed || now != null || state == State.CONNECTING) return;
       state = State.CONNECTING;
     }
-    if (tries == 0 && !wasOpen) events.state(State.CONNECTING, "", "");
+    if (said || tries == 0 && !wasOpen) events.state(State.CONNECTING, "", "");
     daemon(this::open, "speech-connect").start();
   }
 
@@ -490,7 +521,8 @@ final class SpeechLine implements Hearing {
         /* The status says enough. */
       }
     String code =
-        status == 401 || status == 403 ? "key_refused"
+        m.contains("budget is insufficient") ? "key_limit" // OpenRouter's 403 for a key that has less left than a live connection sets aside.
+            : status == 401 || status == 403 ? "key_refused"
             : status == 402 ? m.contains("openrouter_key_limit") ? "key_limit" : "credit_held"
             : status == 408 || status == 429 || status >= 500 ? "provider_down"
             : "provider_refused";
@@ -512,19 +544,22 @@ final class SpeechLine implements Hearing {
   }
 
   private void again(String code, String detail) {
-    long[] waits = code.equals(HELD) ? HELD_MS : RETRY_MS;
     long wait = 0;
-    boolean stopped;
+    boolean stopped, other = false;
     synchronized (this) {
       if (closed) return;
       turned = false;
       creditHeld = code.equals(HELD);
       stopped = creditHeld && draining; // The rest is written down from the recording: nobody waits for this.
       if (!stopped) {
-        wait = waits[Math.min(tries++, waits.length - 1)];
+        tries++;
+        other = service.instead(code, detail, false, tries);
+        if (other) creditHeld = false;
+        long[] waits = creditHeld ? HELD_MS : RETRY_MS;
+        wait = waits[Math.min(tries, waits.length) - 1];
         state = State.RETRYING;
         try {
-          retry = timer.schedule(this::connect, wait, TimeUnit.MILLISECONDS);
+          retry = timer.schedule(() -> connect(), wait, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException ended) {
           return;
         }
@@ -534,7 +569,7 @@ final class SpeechLine implements Hearing {
       refuse(code, detail);
       return;
     }
-    events.log("speech: " + code + ": " + detail + "; again in " + wait / 1000.0 + " s");
+    events.log("speech: " + code + ": " + detail + "; " + (other ? "another service" : "again") + " in " + wait / 1000.0 + " s");
     events.state(State.RETRYING, code, detail);
   }
 
@@ -545,6 +580,16 @@ final class SpeechLine implements Hearing {
       waiting = draining;
     }
     events.log("speech: refused: " + code + ": " + detail);
+    if (service.instead(code, detail, true, 0)) {
+      events.log("speech: another service takes over");
+      synchronized (this) {
+        turned = false;
+        tries = 0;
+        state = State.CLOSED;
+      }
+      connect(true);
+      return;
+    }
     state(State.REFUSED, code, detail);
     if (waiting) events.drained(false);
   }
@@ -596,6 +641,7 @@ final class SpeechLine implements Hearing {
             c.lastSent = t;
             what = c.speech.keepAlive();
             if (what instanceof byte[] quiet) c.sound += quiet.length / LiveSpeech.BYTES_PER_MS;
+            c.quiet += c.speech.quietMs();
           } else {
             wait(200);
             continue;
@@ -687,10 +733,14 @@ final class SpeechLine implements Hearing {
             synchronized (SpeechLine.this) {
               tries = 0;
             }
-            events.line(new LiveSpeech.Line(l.text(), l.lang(), voice(l.voice()), l.tr(), l.startMs() < 0 ? -1 : c.from + l.startMs(), l.endMs() < 0 ? -1 : c.from + l.endMs()));
+            events.line(new LiveSpeech.Line(l.text(), l.lang(), voice(l.voice()), l.tr(), at(l.startMs()), at(l.endMs())));
             synchronized (SpeechLine.this) { // Told first: an end in between finds the words, or that they're missing.
-              if (l.endMs() >= 0) done = Math.max(done, c.from + l.endMs());
+              if (l.endMs() >= 0) done = Math.max(done, at(l.endMs()));
             }
+          }
+
+          private long at(long ms) {
+            return ms < 0 ? -1 : c.from + Math.max(0, ms - c.quiet);
           }
 
           public void moreTranslation(String t, String voice) {

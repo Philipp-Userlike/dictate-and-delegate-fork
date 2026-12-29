@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const http = require('http');
 const { WebSocketServer } = require('ws');
 const { SpeechLine, refusal, CHUNK } = require('../src/core/speech-line');
-const { Soniox, Scribe, Mai, MAI } = require('../src/core/live-speech');
+const { Soniox, Scribe, Mai, Inworld, MAI } = require('../src/core/live-speech');
 const { sleep, waitFor } = require('../src/core/util');
 
 /** refuse: the HTTP answer instead of a connection; silent: nothing it gets is answered or counted. */
@@ -36,20 +36,21 @@ async function lineServer() {
 }
 
 const NORMAL = { ...SpeechLine };
-let server, line, mai, scribe, events, used;
+let server, line, mai, scribe, events, used, instead, inworld;
 const until = (what, ok) => waitFor(ok, 5000, what);
 const cost = (service) => used.get(service) || 0;
 
 test.beforeEach(async () => {
   Object.assign(SpeechLine, NORMAL, { RETRY_MS: [50, 100] });
   server = await lineServer();
-  [mai, scribe, events, used] = [false, false, [], new Map()];
+  [mai, scribe, events, used, instead, inworld] = [false, false, [], new Map(), null, false];
   const tell = (e) => events.push(e);
   line = new SpeechLine(
     {
-      speech: () => (scribe ? new Scribe('de') : mai ? new Mai() : new Soniox('de', 'es', 2000)),
+      speech: () => (inworld ? new Inworld('de') : scribe ? new Scribe('de') : mai ? new Mai() : new Soniox('de', 'es', 2000)),
       url: () => server.url,
       headers: () => ({ Authorization: 'Bearer x' }),
+      instead: (...a) => !!instead && instead(...a),
       used: (service, dollars) => (assert.ok(dollars > 0), used.set(service, cost(service) + dollars)),
     },
     {
@@ -379,6 +380,104 @@ test('stoppingWhileFinishingEnds', async () => {
   await until('drained', () => events.includes('drained true'));
   await sleep(100);
   assert.equal(server.connections.length, 1);
+});
+
+// Inworld's sound comes as text here; its pieces are counted by their number, too.
+const number = (text) => Buffer.from(JSON.parse(text).audioChunk.content, 'base64').readUInt16LE(0);
+
+test('anotherServiceTakesOverAndHearsWhatWasSaidMeanwhile', async () => {
+  mai = true;
+  instead = (code, detail, final) => {
+    assert.deepEqual([code, final], ['vercel_no_credit', true]);
+    server.refuse = null;
+    mai = false;
+    inworld = true;
+    return true;
+  };
+  const body = '{"error":{"message":"x","type":"insufficient"}}';
+  server.refuse = 'HTTP/1.1 402 Payment Required\r\nContent-Length: ' + body.length + '\r\n\r\n' + body;
+  sound(0, 5);
+  line.start();
+  const a = await connection(1);
+  await until('all of it', () => a.texts.length === 6);
+  assert.deepEqual(a.texts.slice(1).map(number), [0, 1, 2, 3, 4]);
+  assert.ok(!events.some((e) => e.startsWith('state REFUSED')));
+});
+
+test('refusedInTheMiddleTheNextServiceHearsTheOpenWordsAgain', async () => {
+  instead = () => (inworld = true);
+  line.start();
+  const a = await connection(1);
+  sound(0, 10);
+  await until('sent', () => a.pieces.length === 10);
+  a.say('{"tokens":[' + token('Hello.', true, 0, 480) + ',{"text":"<end>","is_final":true}]}');
+  a.say('{"tokens":[' + token('And', false, 600, 800) + ']}');
+  a.say('{"error_code":402,"error_type":"x","error_message":"no credit"}');
+  await until('it says so', () => events.filter((e) => e === 'state CONNECTING').length === 2);
+  const b = await connection(2);
+  await until('again from the end of the line', () => b.texts.length === 7);
+  assert.equal(number(b.texts[1]), 4);
+  line.drain();
+  await until('asked to finish', () => b.texts.at(-1) === '{"closeStream":{}}');
+  b.say('{"result":{"transcription":{"transcript":"And bye.","isFinal":true}}}');
+  b.say('{"result":{"usage":{"transcribedAudioMs":600}}}');
+  await until('the end', () => events.includes('drained true'));
+  assert.ok(events.some((e) => e.startsWith('line And bye.')));
+});
+
+// Inworld says nothing when it's asked to finish and nobody has talked since the last line: a message would wait for that.
+test('askedToFinishWhatIsFinishedItSaysSoItself', async () => {
+  inworld = true;
+  line.start();
+  const a = await connection(1);
+  a.say('{"result":{"speechStarted":{"startTimeMs":0}}}');
+  for (let n = 0; n < 10; n++) line.audio(loudness(n, true));
+  await until('sent', () => a.texts.length === 11);
+  line.finish();
+  await until('asked', () => a.texts.at(-1) === '{"endTurn":{}}');
+  a.say('{"result":{"transcription":{"transcript":"Hello.","isFinal":true,"wordTimestamps":[{"word":"Hello.","startTimeMs":100,"endTimeMs":900}]}}}');
+  await until('the line', () => events.includes('line Hello.  100-900'));
+  for (let n = 10; n < 25; n++) line.audio(loudness(n, false));
+  await until('it got there', () => a.pings.at(-1) === 2500);
+  await sleep(1000);
+  assert.ok(!events.includes('nothing'));
+  line.finish();
+  assert.ok(events.includes('nothing'));
+  assert.ok(line.length() - line.written() <= 700);
+});
+
+// Right after a new connection it hasn't heard the kept sound yet, so nobody talking says nothing.
+test('whatInworldHasNotHeardYetIsNotFinished', async () => {
+  inworld = true;
+  for (let n = 0; n < 30; n++) line.audio(loudness(n, true));
+  for (let n = 30; n < 40; n++) line.audio(loudness(n, false));
+  line.start();
+  const a = await connection(1);
+  await until('open', () => events.includes('state OPEN'));
+  line.finish();
+  assert.ok(!events.includes('nothing'));
+  assert.equal(line.written(), 0);
+  await until('asked behind all of it', () => a.texts.at(-1) === '{"endTurn":{}}');
+  assert.equal(a.texts.length, 42);
+  a.socket.terminate();
+  const b = await connection(2);
+  await until('all of it again', () => b.texts.length === 41);
+  assert.equal(number(b.texts[1]) & 0xff, number(a.texts[1]) & 0xff);
+});
+
+test('theQuietThatKeepsInworldOpenDoesntCount', async () => {
+  inworld = true;
+  SpeechLine.IDLE_MS = 50;
+  line.start();
+  const a = await connection(1);
+  sound(0, 10);
+  await until('quiet of its own', () => a.texts.length > 14);
+  SpeechLine.IDLE_MS = 60_000;
+  await sleep(200);
+  const quiet = (a.texts.length - 11) * 100;
+  a.say(`{"result":{"transcription":{"transcript":"Hello.","isFinal":true,"wordTimestamps":[{"word":"Hello.","startTimeMs":${quiet + 100},"endTimeMs":${quiet + 900}}]}}}`);
+  await until('the line', () => events.includes('line Hello.  100-900'));
+  assert.equal(line.written(), 900);
 });
 
 test('vercelsCreditIsUsedUp', async () => {

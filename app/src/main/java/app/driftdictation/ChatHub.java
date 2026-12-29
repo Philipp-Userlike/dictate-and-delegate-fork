@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -160,16 +161,20 @@ final class ChatHub {
 
   /**
    * A chat as a screen shows it. view: only while it's recorded. writing: its final text is on its
-   * way; waits: what for. problem: what's wrong, "" nothing. again: tapping the problem tries again.
+   * way; waits: what for. problem: what's wrong, "" nothing. writer: the live service that writes; instead: why it isn't the chosen one, "" when it is. again: tapping the problem tries again.
    */
-  record Shown(String id, Chat chat, ChatSession.View view, boolean writing, String waits, String problem, boolean again, long recordedMs, HistoryEntry entry) {
+  record Shown(String id, Chat chat, ChatSession.View view, boolean writing, String waits, String problem, boolean again, long recordedMs, HistoryEntry entry, String writer, String instead) {
+    Shown(String id, Chat chat, ChatSession.View view, boolean writing, String waits, String problem, boolean again, long recordedMs, HistoryEntry entry) {
+      this(id, chat, view, writing, waits, problem, again, recordedMs, entry, "", "");
+    }
+
     boolean live() {
       return view != null;
     }
 
     /** The same recording, showing this instead of its chat. */
     Shown with(Chat c, ChatSession.Live l) {
-      return new Shown(id, c, view == null ? null : view.with(c, l), writing, waits, problem, again, recordedMs, entry);
+      return new Shown(id, c, view == null ? null : view.with(c, l), writing, waits, problem, again, recordedMs, entry, writer, instead);
     }
   }
 
@@ -178,7 +183,7 @@ final class ChatHub {
     Recording r = now;
     if (r != null && r.id.equals(id) && r.session != null) {
       ChatSession.View v = r.session.view();
-      return new Shown(id, v.chat(), v, false, "", r.problem(v), v.line() == SpeechLine.State.REFUSED, r.before + r.ms(), null);
+      return new Shown(id, v.chat(), v, false, "", r.problem(v), v.line() == SpeechLine.State.REFUSED, r.before + r.ms(), null, TalkAccess.name(app, r.who.writes()), r.instead(v));
     }
     HistoryEntry e = DictationService.load(app, id);
     if (e == null) return null;
@@ -474,6 +479,8 @@ final class ChatHub {
     private int unpriced;
     /** The call with an assistant that goes with reading aloud: its number (NOBODY none) and ID. On the sending thread. */
     private int callWith = Chat.NOBODY, calls;
+    /** Which live service writes, set as the session begins. */
+    private volatile Takeover who;
     private String call = "";
 
     Recording(String id, int part, long before, Chat chat) throws IOException {
@@ -519,15 +526,22 @@ final class ChatHub {
       if (v.line() == SpeechLine.State.RETRYING) l = tr("No connection: it goes on recording, and is written down once it's back.");
       if (v.code().equals(SpeechLine.HELD)) l = tr("No live text: OpenRouter needs about $1 of credit that isn't in use. It goes on recording and keeps trying; what's missing is written down after Stop.");
       if (v.line() == SpeechLine.State.REFUSED) {
-        String why = words(v.code(), v.detail());
+        List<Takeover.Refusal> no = who.refusals();
+        String why = no.size() > 1 ? no.stream().map(r -> TalkAccess.title(r.service()) + ": " + words(r.code(), r.detail())).collect(java.util.stream.Collectors.joining(" ")) : words(v.code(), v.detail());
+        boolean sameKey = no.stream().anyMatch(r -> TalkAccess.SERVICES.get(r.service()).key().equals(OpenRouter.KEY) && List.of("key_refused", "key_limit", "no_key").contains(r.code())); // It would refuse that, too.
         // The small window has one line: what happened stands first in it.
         l = v.code().startsWith("vercel_") ? why + " " + tr("It goes on recording.") : tr("Not written down live: %1$s It goes on recording.", why);
         // Another service writes it down then: said before it does.
-        if (OpenRouter.ready(app)) l += " " + tr("After Stop, %1$s writes down what is missing (through OpenRouter).", new Profile(prefs).fixedModel().replaceFirst("^.*/", ""));
+        if (OpenRouter.ready(app) && !sameKey) l += " " + tr("After Stop, %1$s writes down what is missing (through OpenRouter).", new Profile(prefs).fixedModel().replaceFirst("^.*/", ""));
       }
-      String notice = v.notice();
-      for (String w : new String[] {saveError, warning, l, phoneNote, v.assistant() >= 0 ? away : "", voiceNote, notice}) if (!w.isEmpty()) return w;
+      for (String w : new String[] {saveError, warning, l, phoneNote, v.assistant() >= 0 ? away : "", voiceNote, v.notice()}) if (!w.isEmpty()) return w;
       return "";
+    }
+
+    /** Which other service writes, and why, while one does; not a problem, so what is one stands before it. */
+    private String instead(ChatSession.View v) {
+      Takeover.StandIn s = v.line() == SpeechLine.State.OPEN ? who.standIn() : null;
+      return s == null ? "" : tr("%1$s writes this down instead of %2$s: %3$s", TalkAccess.title(s.now()), TalkAccess.title(s.chosen()), why(s.code(), s.detail()));
     }
 
     // ---------------- the session's parts
@@ -545,15 +559,16 @@ final class ChatHub {
     }
 
     public Hearing hearing(SpeechLine.Events events, Supplier<ChatSession.Want> want) {
-      Supplier<LiveSpeech> speech =
-          () -> {
+      Function<String, LiveSpeech> speech =
+          service -> {
             ChatSession.Want w = want.get();
-            String service = TalkAccess.which(app, !w.into().isEmpty());
             if (service.equals(TalkAccess.MAI)) return new LiveSpeech.Mai();
+            if (service.equals(TalkAccess.INWORLD)) return new LiveSpeech.Inworld(mine(prefs), SendWord.words(prefs, SendWord.SEND_WORDS, SendWord.DEFAULT_SEND));
             if (service.equals(TalkAccess.SCRIBE)) return new LiveSpeech.Scribe(w.into().isEmpty() ? mine(prefs) : "");
             return new LiveSpeech.Soniox(w.into().isEmpty() ? null : w.into(), w.theirs().isEmpty() ? null : w.theirs(), 1500);
           };
-      return new SpeechLine(TalkAccess.service(app, "chat", speech, this::live), events, (u, h, l, ms) -> WebSocket.open("live text", u, h, l, ms));
+      who = TalkAccess.takeover(app, () -> !want.get().into().isEmpty());
+      return new SpeechLine(TalkAccess.service(app, "chat", who, speech, this::live), events, (u, h, l, ms) -> WebSocket.open("live text", u, h, l, ms));
     }
 
     public void writeDown(long from, long to, long maxMs, Consumer<String> then) {
@@ -871,6 +886,15 @@ final class ChatHub {
       case "provider_down" -> tr("the service has a problem right now");
       case "provider_refused" -> tr("The service refused the conversation: %1$s", detail);
       default -> Cloud.words(code, detail);
+    };
+  }
+
+  /** Like words(), for the message that another service has taken over: it already names the service, and there is nothing to resume. */
+  private static String why(String code, String detail) {
+    return switch (code) {
+      case "key_refused" -> tr("your key isn't accepted there");
+      case "service_no_credit" -> tr("your credit there is used up");
+      default -> words(code, detail);
     };
   }
 

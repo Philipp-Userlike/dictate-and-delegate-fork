@@ -96,7 +96,9 @@
     <string name="t_18991a24" formatted="false">Other</string>
     <string name="t_18e177ba" formatted="false">%1$d waiting.</string>
     <string name="t_1959e611" formatted="false">Open source, MIT License · github.com/Philipp258/dictate-and-delegate</string>
+    <string name="t_19615e7f" formatted="false">otherwise %1$s</string>
     <string name="t_1964b988" formatted="false">Stop</string>
+    <string name="t_1980a116" formatted="false">only words</string>
     <string name="t_1a0dd3f6" formatted="false">Request check · %1$s</string>
     <string name="t_1a4505f3" formatted="false">The app was closed before it was done.</string>
     <string name="t_1a703323" formatted="false">That isn\'t a complete link: it starts with https:// and has a # and a key at the end.</string>
@@ -130,9 +132,11 @@
     <string name="t_20eb9d10" formatted="false">Your credits, and what used them</string>
     <string name="t_21077124" formatted="false">Edit</string>
     <string name="t_21544d1c" formatted="false">This was deleted.</string>
+    <string name="t_21b28cb8" formatted="false">your key isn\'t accepted there</string>
     <string name="t_2262717e" formatted="false">The sound can\'t be kept: %1$s</string>
     <string name="t_22747cc0" formatted="false">Messages</string>
     <string name="t_22a3ef54" formatted="false">Legal</string>
+    <string name="t_22eaeaba" formatted="false">your credit there is used up</string>
     <string name="t_230cee95" formatted="false">No live text: OpenRouter needs about $1 of credit that isn\'t in use. It goes on recording and keeps trying; what\'s missing is written down after Stop.</string>
     <string name="t_232b7928" formatted="false">This phone</string>
     <string name="t_236a5def" formatted="false">What you said</string>
@@ -145,6 +149,7 @@
     <string name="t_24d0b22c" formatted="false">Tap to sign it out</string>
     <string name="t_24df3bb6" formatted="false">%1$d attached. Change it</string>
     <string name="t_24f4e7d0" formatted="false">What couldn\'t be written down while you talked, for example without internet, is written down from the recording afterwards. This is what does it; also for a whole recording, when you ask for it there.</string>
+    <string name="t_252a2b20" formatted="false">needs a key for %1$s</string>
     <string name="t_255b09d9" formatted="false">Translation is on. Switch it off</string>
     <string name="t_2561911e" formatted="false">Language of the app</string>
     <string name="t_256649c4" formatted="false">fast</string>
@@ -172,6 +177,7 @@
     <string name="t_2b605d42" formatted="false">More</string>
     <string name="t_2beb4bcb" formatted="false">failed: writing down</string>
     <string name="t_2c467e9e" formatted="false">Tap to stop</string>
+    <string name="t_2cb4885b" formatted="false">%1$s writes this down instead of %2$s: %3$s</string>
     <string name="t_2ce33943" formatted="false">Default</string>
     <string name="t_2d8e320f" formatted="false">Sending the report…</string>
     <string name="t_2dc29d4d" formatted="false">Later</string>
@@ -204,12 +210,16 @@
     <string name="t_34087440" formatted="false">Text model</string>
     <string name="t_34c685f5" formatted="false">Optional: an assistant of your own, on your computer or a server.</string>
     <string name="t_34f63f9b" formatted="false">Report sent</string>
+    <string name="t_35d4d5ff" formatted="false">If that one doesn\'t work</string>
     <string name="t_367266d7" formatted="false">Sign in on another device</string>
+    <string name="t_369e528d" formatted="false">about $%1$s an hour</string>
     <string name="t_36a1e64d" formatted="false">Try now</string>
     <string name="t_36ab2407" formatted="false">audio gone</string>
     <string name="t_36e67eda" formatted="false">Nobody spoke for a while.</string>
     <string name="t_3750a1e7" formatted="false">Send by itself again and again</string>
+    <string name="t_37ce54f4" formatted="false">tells languages apart, translates</string>
     <string name="t_383e423f" formatted="false">Hold the key to start, hold it again to stop. A short press still changes the volume. Works while the screen is on and unlocked, not during calls.</string>
+    <string name="t_38c613b9" formatted="false">What turns your speech into text. A change counts from the next recording on.</string>
     <string name="t_38f75207" formatted="false">One key per assistant</string>
     <string name="t_392fc8a5" formatted="false">%1$s doesn\'t accept this link. A link works only once, and only for a day: ask for a new one.</string>
     <string name="t_394fec80" formatted="false">Sound</string>
@@ -217,8 +227,6 @@
     <string name="t_39873da2" formatted="false">Window over other apps</string>
     <string name="t_39a8cb63" formatted="false">Show the text: %1$s</string>
     <string name="t_39d6b660" formatted="false">Me</string>
-    <string name="t_3a0e82ff" formatted="false">The text you see while you talk comes from one of these. A change counts from the next recording on.</string>
-    <string name="t_3a4cd0f3" formatted="false">Through OpenRouter. Doesn\'t tell voices apart; translates line by line</string>
     <string name="t_3a98665a" formatted="false">For example: I build an app called Dictate &amp; Delegate. Jana is a colleague. Write numbers as digits.</string>
     <string name="t_3b3d002e" formatted="false">So that they are spelled right in your texts.</string>
     <string name="t_3b45163d" formatted="false">Nothing sent yet.</string>
@@ -265,6 +273,7 @@
     <string name="t_44a50df7" formatted="false">from the recording, for example after a lost connection</string>
     <string name="t_44ec6f03" formatted="false">optional: writes down while you talk, tells voices apart, translates at once</string>
     <string name="t_44ecafff" formatted="false">a text couldn\'t be stored on this phone</string>
+    <string name="t_457dab85" formatted="false">It takes over by itself, and the recording says so. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works.</string>
     <string name="t_45d08313" formatted="false">OpenRouter couldn\'t run this request (HTTP %1$d).</string>
     <string name="t_46ad7659" formatted="false">Names and special words</string>
     <string name="t_46e4fba1" formatted="false">%1$d s</string>
@@ -324,7 +333,6 @@
     <string name="t_5331500e" formatted="false">It wasn\'t written down until now, so it didn\'t go by itself.</string>
     <string name="t_53b19702" formatted="false">Couldn\'t go along: %1$s</string>
     <string name="t_53e69361" formatted="false">Bluetooth</string>
-    <string name="t_54d4ab2a" formatted="false">Tells voices and languages apart and translates while someone is still speaking</string>
     <string name="t_54dcf9c9" formatted="false">Delete this conversation?</string>
     <string name="t_551d8c4b" formatted="false">No app to pick files with.</string>
     <string name="t_5581e58b" formatted="false">not written down: %1$s The audio is kept.</string>
@@ -418,7 +426,6 @@
     <string name="t_6a21d63f" formatted="false">Start dictating</string>
     <string name="t_6a811f23" formatted="false">Robot %1$d</string>
     <string name="t_6a91305a" formatted="false">No sound from the microphone</string>
-    <string name="t_6aa2af59" formatted="false">needs a Soniox key</string>
     <string name="t_6af7900c" formatted="false">another device uses this link now</string>
     <string name="t_6b50c6a8" formatted="false">What you say and write in this app then goes through this server. Go on only if this link was made for you.</string>
     <string name="t_6bc2e735" formatted="false">Keep</string>
@@ -448,6 +455,7 @@
     <string name="t_749dd663" formatted="false">%1$s · Anthropic, your key</string>
     <string name="t_74ea6182" formatted="false">The sound of this recording (%1$s)</string>
     <string name="t_750222ec" formatted="false">Helper and decisions</string>
+    <string name="t_757ac7de" formatted="false">Speech models</string>
     <string name="t_75b09250" formatted="false">On its way</string>
     <string name="t_75c4b7f4" formatted="false">not sent yet</string>
     <string name="t_75cfcf01" formatted="false">Sign out</string>
@@ -456,6 +464,7 @@
     <string name="t_763983fa" formatted="false">Sign in</string>
     <string name="t_763df0cb" formatted="false">1 · Start from anywhere</string>
     <string name="t_77083f49" formatted="false">What leaves your phone</string>
+    <string name="t_7728013e" formatted="false">While you talk</string>
     <string name="t_773ad11d" formatted="false">New answer</string>
     <string name="t_775e9946" formatted="false">A recording ended by itself</string>
     <string name="t_777bc8c5" formatted="false">The microphone gets only silence: another app is using it, or Android\'s microphone access is off. Nothing is written down meanwhile.</string>
@@ -509,6 +518,7 @@
     <string name="t_82a7b056" formatted="false">The text model returned nothing. Try again.</string>
     <string name="t_82b71f87" formatted="false">Missing: the small window over other apps</string>
     <string name="t_8315a33b" formatted="false">Not kept: there wasn\'t enough room for it.</string>
+    <string name="t_835d2be8" formatted="false">Writes down what was missed live, for example after a lost connection</string>
     <string name="t_83a0a195" formatted="false">Nothing goes to %1$s any more until you paste a link again. Your history stays.</string>
     <string name="t_841186e2" formatted="false">Use it</string>
     <string name="t_84119bba" formatted="false">Could not save encrypted data.</string>
@@ -546,6 +556,7 @@
     <string name="t_8d9d215f" formatted="false">Only https:// works, except for an address on this device.</string>
     <string name="t_8dd3b328" formatted="false">Not written down, not sent to %1$s</string>
     <string name="t_8ea3a953" formatted="false">the network changed</string>
+    <string name="t_8eb03bbc" formatted="false">It\'s written down after you stop</string>
     <string name="t_8ed3beae" formatted="false">it can\'t be read</string>
     <string name="t_8f258278" formatted="false">The server passes on what you say and write, and keeps none of it. It keeps your name, your devices, and how many credits were used when and for what.</string>
     <string name="t_8fe78547" formatted="false">no speech</string>
@@ -578,6 +589,7 @@
     <string name="t_98b7d5b6" formatted="false">Last sent %1$s.</string>
     <string name="t_98c7b107" formatted="false">%1$s · others are recognized by themselves</string>
     <string name="t_98ca17ae" formatted="false">What you say to your assistant then goes to this address. Go on only if this link was made for you.</string>
+    <string name="t_999b970c" formatted="false">%1$s is chosen, but there is no key for OpenRouter. Add it in Settings → Services and keys.</string>
     <string name="t_9a097ab7" formatted="false">The transcript %1$s can\'t be read: %2$s</string>
     <string name="t_9a9143e3" formatted="false">Another device or app uses this link now.</string>
     <string name="t_9ae2cb2b" formatted="false">Import</string>
@@ -614,7 +626,6 @@
     <string name="t_a16e6631" formatted="false">This phone is signed out of the cloud. Sign in again in Settings → Services and keys.</string>
     <string name="t_a1b47f25" formatted="false">Dictate &amp; Delegate can\'t dictate until you add a key again.</string>
     <string name="t_a23585a4" formatted="false">Read aloud</string>
-    <string name="t_a23a878d" formatted="false">needs a Vercel key</string>
     <string name="t_a25bd8f3" formatted="false">This file isn\'t a Dictate &amp; Delegate settings file.</string>
     <string name="t_a2878767" formatted="false">Choose a model first.</string>
     <string name="t_a2e6cadf" formatted="false">Android asks you to confirm the update.</string>
@@ -702,7 +713,6 @@
     <string name="t_b95f3f58" formatted="false">The phone\'s, or a Bluetooth headset\'s while answers are read aloud</string>
     <string name="t_b99de9e8" formatted="false">No Anthropic key is set.</string>
     <string name="t_b9ab862c" formatted="false">As in a phone call. For headsets.</string>
-    <string name="t_ba64550f" formatted="false">• With your own keys nothing goes through a server of this app. To write down what you said, your recording goes straight to OpenRouter with your key, and on to the speech model\'s provider. If you have templates, the text goes the same way to Jev, a fast model that picks the template you named, with your template names. When you give it to the built-in assistant, it goes to the text model, with what you told Dictate &amp; Delegate about you, your words, the template you named and what you attached.\n• With an assistant chosen, the text also goes to Jev when it ends with your send word, to tell whether you meant it.\n• While you record, the sound goes to the live service: Soniox with your key, MAI through Vercel with your key, or ElevenLabs through OpenRouter. What is translated or read aloud goes through OpenRouter to the models that do it.\n• With your own Anthropic key, the built-in assistant goes straight to Anthropic instead.</string>
     <string name="t_ba9e20d4" formatted="false">Its sound is gone. The text so far is in the history.</string>
     <string name="t_bb72c083" formatted="false">Connect</string>
     <string name="t_bbb4c248" formatted="false">Anything else Dictate &amp; Delegate should know?</string>
@@ -719,6 +729,7 @@
     <string name="t_be627fe1" formatted="false">New password, at least 8 characters</string>
     <string name="t_c0253833" formatted="false">%1$s doesn\'t take it; tried again once a day.</string>
     <string name="t_c0e43103" formatted="false">the recording was cut off without Stop</string>
+    <string name="t_c1573903" formatted="false">Afterwards, from the recording</string>
     <string name="t_c1829c8e_few" formatted="false">%1$d words</string>
     <string name="t_c1829c8e_many" formatted="false">%1$d words</string>
     <string name="t_c1829c8e_one" formatted="false">%1$d word</string>
@@ -733,6 +744,7 @@
     <string name="t_c34fa500" formatted="false">Give the template a name and a text</string>
     <string name="t_c37118a8" formatted="false">Dictate &amp; Delegate couldn\'t read or write its files. Check available storage, then retry.</string>
     <string name="t_c37292d9" formatted="false">about %1$s</string>
+    <string name="t_c3b788d6" formatted="false">tells voices and languages apart, translates</string>
     <string name="t_c3cd3265" formatted="false">(Anthropic credits)</string>
     <string name="t_c3d36dc4" formatted="false">%1$s can\'t be reached: %2$s</string>
     <string name="t_c415c08f" formatted="false">Times and errors. Never what you said.</string>
@@ -807,6 +819,7 @@
     <string name="t_d69287e4" formatted="false">Hold volume down, or tap the tile at the top of the screen</string>
     <string name="t_d6d7613f" formatted="false">Your template</string>
     <string name="t_d736d92d" formatted="false">OK</string>
+    <string name="t_d7915f9f" formatted="false">• With your own keys nothing goes through a server of this app. To write down what you said, your recording goes straight to OpenRouter with your key, and on to the speech model\'s provider. If you have templates, the text goes the same way to Jev, a fast model that picks the template you named, with your template names. When you give it to the built-in assistant, it goes to the text model, with what you told Dictate &amp; Delegate about you, your words, the template you named and what you attached.\n• With an assistant chosen, the text also goes to Jev when it ends with your send word, to tell whether you meant it.\n• While you record, the sound goes to the live service: Soniox with your key, MAI through Vercel with your key, or Inworld or ElevenLabs through OpenRouter. If the one you chose doesn\'t work, it goes to the one that takes over (Settings → Speech models). What is translated or read aloud goes through OpenRouter to the models that do it.\n• With your own Anthropic key, the built-in assistant goes straight to Anthropic instead.</string>
     <string name="t_d839c2bd" formatted="false">Android closed the app around %1$s. What was said until then is kept.</string>
     <string name="t_d84148b6" formatted="false">It goes to %1$s once it\'s written down.</string>
     <string name="t_d8427f19" formatted="false">Your OpenRouter key</string>
@@ -933,13 +946,13 @@
     <string name="t_f43772fa" formatted="false">Credit at Vercel (MAI): %1$s used</string>
     <string name="t_f43c716e" formatted="false">its sound can\'t be read from storage</string>
     <string name="t_f49e6d7a" formatted="false">Only silence (%1$s), not sent. Mic off in Quick Settings, or used by another app?</string>
-    <string name="t_f4e1bc4b" formatted="false">for translating: %1$s</string>
     <string name="t_f5053ffa" formatted="false">This recording already used the most accurate model.</string>
     <string name="t_f55495e0" formatted="false">Save</string>
     <string name="t_f5e73ad1" formatted="false">The connection to OpenRouter was lost. Check your internet connection, then retry.</string>
     <string name="t_f73016bd" formatted="false">With your Anthropic key, the built-in assistant uses the Claude model you pick here. If Anthropic fails, it goes through OpenRouter, to the OpenRouter model.</string>
     <string name="t_f747e8fc" formatted="false">Written down.</string>
     <string name="t_f7e960db" formatted="false">Not sent to %1$s</string>
+    <string name="t_f85de12b" formatted="false">Inworld and MAI don\'t tell languages apart: while you translate, Soniox or ElevenLabs writes instead.</string>
     <string name="t_f8a28f83" formatted="false">Quick Settings tile</string>
     <string name="t_f9250f25" formatted="false">Deleted recordings</string>
     <string name="t_f927dded" formatted="false">%1$s recorded</string>

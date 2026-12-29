@@ -41,6 +41,9 @@ const ICONS = Object.freeze({
     { d: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z', stroke: 2 },
     { d: 'M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18', stroke: 2 },
   ],
+  home: [
+    { d: 'M4 11l8-7 8 7M6 9.500V20h12V9.500M10 20v-6h4v6', stroke: 2 },
+  ],
   insert: [
     { d: 'M12 3v12M7 10l5 5 5-5M4 20h16', stroke: 2 },
   ],

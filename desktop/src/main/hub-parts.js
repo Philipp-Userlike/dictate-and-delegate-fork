@@ -56,6 +56,13 @@ function refused(code, detail = '') {
   }
 }
 
+/** Like refused(), for the message that another service has taken over: it already names the service, and there is nothing to resume. */
+function left(code, detail) {
+  if (code === 'key_refused') return tr("your key isn't accepted there");
+  if (code === 'service_no_credit') return tr('your credit there is used up');
+  return refused(code, detail);
+}
+
 /** microphone { reopen(call), close() }; problem({ id, title, text }); resolved(id). */
 function hubParts(ctx, { audio, microphone, problem, resolved }) {
   const writer = require('../core/writer');
@@ -82,7 +89,7 @@ function hubParts(ctx, { audio, microphone, problem, resolved }) {
       },
     },
     links: require('../core/link').bound(ctx),
-    access: { ...access, title: talkAccess.title, words: refused, socket: undefined },
+    access: { ...access, title: talkAccess.title, words: refused, why: left, socket: undefined },
     openRouter: Object.assign(openrouter.forKind(ctx, 'chat'), { ready: () => openrouter.ready(ctx) }),
     judge: (before, word) => jev.meant(ctx.openRouter, before, word),
     builtIn: (chat, request, aloud, names) => builtIn.ask(ctx, chat, request, aloud, names),

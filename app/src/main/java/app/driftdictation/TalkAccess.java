@@ -8,15 +8,19 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import org.json.JSONObject;
 
 /**
- * What a recording's live text comes from: Soniox, ElevenLabs Scribe or MAI, with own keys or through the
- * cloud, and the text models that translate beside it.
+ * What a recording's live text comes from: Soniox, Inworld, ElevenLabs Scribe or MAI, with own keys or
+ * through the cloud, which one takes over when the chosen one doesn't work, and the text models that
+ * translate beside it.
  */
 final class TalkAccess {
   private TalkAccess() {}
@@ -26,7 +30,22 @@ final class TalkAccess {
   /** The Vault entry with the user's own key for Vercel's AI Gateway, which MAI runs over. */
   static final String VERCEL_KEY = "vercelKey";
   /** Setting: which live service; "" chooses by itself. */
-  static final String SERVICE = "talkService", AUTO = "", SONIOX = "soniox", SCRIBE = "scribe", MAI = "mai";
+  static final String SERVICE = "talkService", AUTO = "", SONIOX = "soniox", SCRIBE = "scribe", MAI = "mai", INWORLD = "inworld";
+  /** Setting: which one takes over when that one doesn't work; "" chooses by itself. */
+  static final String BACKUP = "talkBackup", NONE = "none";
+
+  /** key: the Vault entry it runs with; tells: it tells languages apart, which translating needs; cloud: the cloud has it too; hour: about what an hour costs, in dollars, at the list prices of December 2026. */
+  record Live(String title, String key, boolean tells, boolean cloud, String hour) {}
+
+  /** The live services, in the order they are offered. Without a choice, the first other one with a key takes over, but never MAI. */
+  static final Map<String, Live> SERVICES = new LinkedHashMap<>();
+
+  static {
+    SERVICES.put(SONIOX, new Live("Soniox", SONIOX_KEY, true, true, "0.15"));
+    SERVICES.put(INWORLD, new Live("Inworld", OpenRouter.KEY, false, false, "0.10"));
+    SERVICES.put(MAI, new Live("MAI", VERCEL_KEY, false, false, "0.54"));
+    SERVICES.put(SCRIBE, new Live("ElevenLabs Scribe", OpenRouter.KEY, true, true, "0.22"));
+  }
 
   static String sonioxKey(Context c) {
     return key(c, SONIOX_KEY);
@@ -47,27 +66,49 @@ final class TalkAccess {
   }
 
   /**
-   * The one used now. By itself: Soniox in the cloud or with a key for it, else Scribe. MAI only when
-   * it was chosen and with an own key; it doesn't tell languages, so translating needs another one.
+   * The one used now. By itself: Soniox in the cloud or with a key for it, else Scribe. The others only
+   * when chosen and with an own key; those that don't tell languages leave translating to one that does.
    */
   static String which(Context c, boolean translating) {
-    String s = prefs(c).getString(SERVICE, AUTO);
-    if (s.equals(MAI) && !Cloud.on()) {
-      if (!translating) return MAI;
-      return sonioxKey(c).isEmpty() ? SCRIBE : SONIOX;
-    }
-    if (s.equals(SCRIBE)) return SCRIBE;
-    return s.equals(SONIOX) || Cloud.on() || !sonioxKey(c).isEmpty() ? SONIOX : SCRIBE;
+    String chosen = prefs(c).getString(SERVICE, AUTO);
+    Live s = SERVICES.get(chosen);
+    if (s != null && (s.cloud || !Cloud.on()) && (s.tells || !translating)) return chosen;
+    return Cloud.on() || !sonioxKey(c).isEmpty() ? SONIOX : SCRIBE;
+  }
+
+  /** The one that takes over when the chosen one doesn't work, "" for none. By itself the first other one with a key. Not in the cloud: it's all one account. */
+  static String backup(Context c, boolean translating) {
+    String chosen = prefs(c).getString(BACKUP, AUTO), main = which(c, translating);
+    if (chosen.equals(NONE) || Cloud.on()) return "";
+    List<String> can = SERVICES.keySet().stream().filter(s -> !s.equals(main) && hasKey(c, s) && (SERVICES.get(s).tells || !translating)).toList();
+    // MAI is billed by Vercel, through an account of its own, and costs by far the most: only when chosen.
+    return can.contains(chosen) ? chosen : can.stream().filter(s -> !s.equals(MAI)).findFirst().orElse("");
+  }
+
+  static boolean hasKey(Context c, String service) {
+    return !key(c, SERVICES.get(service).key).isEmpty();
+  }
+
+  /** Whose key it runs with. */
+  static String whose(String service) {
+    String key = SERVICES.get(service).key;
+    return key.equals(SONIOX_KEY) ? "Soniox" : key.equals(VERCEL_KEY) ? "Vercel" : "OpenRouter";
   }
 
   static String title(String service) {
-    return service.equals(MAI) ? "MAI" : service.equals(SONIOX) ? "Soniox" : "ElevenLabs Scribe";
+    return SERVICES.get(service).title;
   }
 
-  /** Which one writes down now, and through what. */
-  static String name(Context c, boolean translating) {
-    String s = which(c, translating);
+  /** A service, and through what it runs. */
+  static String name(Context c, String s) {
     return title(s) + " · " + (Cloud.on() ? tr("cloud") : s.equals(MAI) ? tr("your Vercel key") : tr("your key"));
+  }
+
+  /** The same, and the one that takes over. */
+  static String names(Context c) {
+    String b = backup(c, false);
+    String s = which(c, false);
+    return (Cloud.on() || hasKey(c, s) ? name(c, s) : title(s) + " · " + tr("needs a key for %1$s", whose(s))) + (b.isEmpty() ? "" : " · " + tr("otherwise %1$s", title(b)));
   }
 
   /** Why nothing can listen, "" when something can. */
@@ -76,7 +117,8 @@ final class TalkAccess {
     String s = which(c, false);
     if (s.equals(MAI)) return vercelKey(c).isEmpty() ? tr("MAI is chosen, but there is no key for Vercel. Add it in Settings → Services and keys.") : "";
     if (s.equals(SONIOX)) return sonioxKey(c).isEmpty() ? tr("Soniox is chosen, but there is no key for it. Add it in Settings → Services and keys.") : "";
-    return OpenRouter.hasKey(c) ? "" : tr("Add a key for OpenRouter or Soniox first, or use the cloud (Settings → Services and keys).");
+    if (OpenRouter.hasKey(c)) return "";
+    return !sonioxKey(c).isEmpty() ? tr("%1$s is chosen, but there is no key for OpenRouter. Add it in Settings → Services and keys.", title(s)) : tr("Add a key for OpenRouter or Soniox first, or use the cloud (Settings → Services and keys).");
   }
 
   /** Text models are there: translating, the built-in assistant, reading aloud. */
@@ -84,14 +126,41 @@ final class TalkAccess {
     return OpenRouter.ready(c);
   }
 
-  /** kind: what it's for in the cloud's usage list; speech: made anew for each connection, and says which service that one goes to; used: what it costs, told as it goes. */
-  static SpeechLine.Service service(Context context, String kind, Supplier<LiveSpeech> speech, BiConsumer<String, BigDecimal> used) {
+  /** The chosen service and the one that takes over, for a recording. */
+  static Takeover takeover(Context context, BooleanSupplier translating) {
+    Context c = context.getApplicationContext();
+    return new Takeover(
+        t -> {
+          String b = backup(c, t);
+          return b.isEmpty() ? List.of(which(c, t)) : List.of(which(c, t), b);
+        },
+        translating,
+        s -> SERVICES.get(s).key);
+  }
+
+  /** kind: what it's for in the cloud's usage list; who: which service a connection goes to; speech: made anew for each connection, for that service; used: what it costs, told as it goes. */
+  static SpeechLine.Service service(Context context, String kind, Takeover who, Function<String, LiveSpeech> speech, BiConsumer<String, BigDecimal> used) {
     Context c = context.getApplicationContext();
     return new SpeechLine.Service() {
       private LiveSpeech now;
+      private boolean cloud = Cloud.on();
 
       public LiveSpeech speech() {
-        return now = speech.get();
+        if (cloud != Cloud.on()) {
+          cloud = !cloud;
+          who.fresh(); // It has other services and other keys.
+        }
+        return now = speech.apply(who.next());
+      }
+
+      @Override
+      public void fresh() {
+        who.fresh();
+      }
+
+      @Override
+      public boolean instead(String code, String detail, boolean refusal, int tries) {
+        return who.instead(code, detail, refusal, tries);
       }
 
       @Override
@@ -109,7 +178,7 @@ final class TalkAccess {
         if (Cloud.on()) return Cloud.headers(kind);
         String s = now.service();
         try {
-          return Map.of("Authorization", "Bearer " + new Vault(c).get(s.equals(SONIOX) ? SONIOX_KEY : s.equals(MAI) ? VERCEL_KEY : OpenRouter.KEY).trim());
+          return Map.of("Authorization", "Bearer " + new Vault(c).get(SERVICES.get(s).key).trim());
         } catch (Exception ex) {
           throw new IOException(ex);
         }

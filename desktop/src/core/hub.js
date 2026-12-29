@@ -25,6 +25,7 @@ const { ChatSession } = require('./chat-session');
 const { SpeechLine } = require('./speech-line');
 const live = require('./live-speech');
 const talkAccess = require('./talk-access');
+const openrouter = require('./openrouter');
 const { TalkText } = require('./talk-text');
 const { Vad } = require('./vad');
 const { HistoryEntry } = require('./history-entry');
@@ -130,7 +131,7 @@ class Hub extends EventEmitter {
     const r = this.now;
     if (r && r.id === id) {
       const v = r.session.view();
-      return { id, chat: v.chat, view: v, writing: false, waits: '', problem: r.problem(v), again: v.line === 'REFUSED', recordedMs: r.before + r.ms(), entry: null, computerSound: r.computerSound, computerWait: r.computerWait, level: r.vad.level, heard: r.bytes > 0, stopped: !!r.stopped };
+      return { id, chat: v.chat, view: v, writing: false, waits: '', problem: r.problem(v), writes: r.service && r.service.writes(), instead: r.instead(v), again: v.line === 'REFUSED', recordedMs: r.before + r.ms(), entry: null, computerSound: r.computerSound, computerWait: r.computerWait, level: r.vad.level, heard: r.bytes > 0, stopped: !!r.stopped };
     }
     const e = id ? this.writer.load(id) : null;
     if (!e) return null;
@@ -1334,13 +1335,25 @@ class Recording {
     if (v.line === 'RETRYING') l = tr("No connection: it goes on recording, and is written down once it's back.");
     if (v.code === SpeechLine.HELD) l = tr("No live text: OpenRouter needs about $1 of credit that isn't in use. It goes on recording and keeps trying; what's missing is written down after Stop.");
     if (v.line === 'REFUSED') {
-      const why = hub.access.words(v.code, v.detail);
+      const no = this.service.refusals(), { SERVICES, title } = talkAccess;
+      const why = no.length > 1 ? no.map((r) => title(r.service) + ': ' + hub.access.words(r.code, r.detail)).join(' ') : hub.access.words(v.code, v.detail);
       l = v.code.startsWith('vercel_') ? why + ' ' + tr('It goes on recording.') : tr('Not written down live: %1$s It goes on recording.', why);
       // Another service writes it down then: said before it does.
-      const sameKey = hub.access.which(!!v.into) === talkAccess.SCRIBE && ['key_refused', 'key_limit', 'no_key'].includes(v.code); // It would refuse that, too.
+      const sameKey = no.some((r) => SERVICES[r.service].key === openrouter.KEY && ['key_refused', 'key_limit', 'no_key'].includes(r.code)); // It would refuse that, too.
       if (hub.openRouter.ready() && !sameKey) l += ' ' + tr('After Stop, %1$s writes down what is missing (through OpenRouter).', hub.writer.model().replace(/^.*\//, ''));
     }
     return [this.saveError, this.warning, l, this.computerNote, v.assistant >= 0 ? this.away : '', this.voiceNote, v.notice].find(Boolean) || '';
+  }
+
+  /** Another live service than the chosen one writes: { chosen, now, code, detail }, else null. */
+  standIn() {
+    return this.service ? this.service.standIn() : null;
+  }
+
+  /** The same in words, while it writes; not a problem, so what is one stands before it. */
+  instead(v) {
+    const s = v.line === 'OPEN' && this.standIn(), { title } = talkAccess;
+    return s ? tr('%1$s writes this down instead of %2$s: %3$s', title(s.now), title(s.chosen), this.hub.access.why(s.code, s.detail)) : '';
   }
 
   // ---------------- the session's parts
@@ -1359,13 +1372,15 @@ class Recording {
 
   hearing(events, want) {
     const { hub } = this;
-    const speech = () => {
-      const w = want(), service = hub.access.which(!!w.into);
+    const speech = (service) => {
+      const w = want();
       if (service === talkAccess.MAI) return new live.Mai();
+      if (service === talkAccess.INWORLD) return new live.Inworld(hub.mine(), hub.sendWords());
       if (service === talkAccess.SCRIBE) return new live.Scribe(w.into ? '' : hub.mine());
       return new live.Soniox(w.into || null, w.theirs || null, 1500);
     };
-    return new SpeechLine(hub.access.service('chat', speech, (service, c) => this.live(service, c)), events, hub.access.socket);
+    this.service = hub.access.service('chat', () => !!want().into, speech, (service, c) => this.live(service, c));
+    return new SpeechLine(this.service, events, hub.access.socket);
   }
 
   writeDown(from, to, maxMs, then) {

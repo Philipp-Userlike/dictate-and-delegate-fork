@@ -180,6 +180,9 @@ public class SpeechLineTest {
         public void log(String line) {}
       };
 
+  private volatile boolean inworld;
+  private volatile java.util.function.BiPredicate<String, Boolean> instead;
+
   private final Map<String, java.math.BigDecimal> used = new java.util.HashMap<>();
 
   private double used(String service) {
@@ -196,7 +199,7 @@ public class SpeechLineTest {
         new SpeechLine(
             new SpeechLine.Service() {
               public LiveSpeech speech() {
-                return scribe ? new LiveSpeech.Scribe("de") : mai ? new LiveSpeech.Mai() : new LiveSpeech.Soniox("de", "es", 2000);
+                return inworld ? new LiveSpeech.Inworld("de", List.of()) : scribe ? new LiveSpeech.Scribe("de") : mai ? new LiveSpeech.Mai() : new LiveSpeech.Soniox("de", "es", 2000);
               }
 
               public String url() {
@@ -205,6 +208,11 @@ public class SpeechLineTest {
 
               public Map<String, String> headers() {
                 return Map.of("Authorization", "Bearer x");
+              }
+
+              @Override
+              public boolean instead(String code, String detail, boolean refusal, int tries) {
+                return instead != null && instead.test(code, refusal);
               }
 
               @Override
@@ -661,6 +669,112 @@ public class SpeechLineTest {
     until("drained", () -> events.contains("drained true"));
     Thread.sleep(100);
     assertEquals(1, server.connections.size());
+  }
+
+  /** Inworld's sound comes as text; its pieces are counted by their number, too. */
+  private static int number(String text) {
+    try {
+      byte[] b = java.util.Base64.getDecoder().decode(new org.json.JSONObject(text).getJSONObject("audioChunk").getString("content"));
+      return (b[0] & 0xff) | (b[1] & 0xff) << 8;
+    } catch (org.json.JSONException ex) {
+      throw new AssertionError(text, ex);
+    }
+  }
+
+  @Test
+  public void anotherServiceTakesOverAndHearsWhatWasSaidMeanwhile() throws Exception {
+    mai = true;
+    instead = (code, refusal) -> {
+      server.refuse = null;
+      return code.equals("vercel_no_credit") && refusal && (inworld = true);
+    };
+    String body = "{\"error\":{\"message\":\"x\",\"type\":\"insufficient\"}}";
+    server.refuse = "HTTP/1.1 402 Payment Required\r\nContent-Length: " + body.length() + "\r\n\r\n" + body;
+    sound(0, 5);
+    line.start();
+    Got a = connection(1);
+    until("all of it", () -> a.texts.size() == 6);
+    for (int i = 0; i < 5; i++) assertEquals(i, number(a.texts.get(i + 1)));
+    assertFalse(events.stream().anyMatch(e -> e.startsWith("state REFUSED")));
+  }
+
+  @Test
+  public void refusedInTheMiddleTheNextServiceHearsTheOpenWordsAgain() throws Exception {
+    instead = (code, refusal) -> inworld = true;
+    line.start();
+    Got a = connection(1);
+    sound(0, 10);
+    until("sent", () -> a.pieces.size() == 10);
+    a.say("{\"tokens\":[" + token("Hello.", true, 0, 480) + ",{\"text\":\"<end>\",\"is_final\":true}]}");
+    a.say("{\"tokens\":[" + token("And", false, 600, 800) + "]}");
+    a.say("{\"error_code\":402,\"error_type\":\"x\",\"error_message\":\"no credit\"}");
+    Got b = connection(2);
+    until("again from the end of the line", () -> b.texts.size() == 7);
+    assertEquals(4, number(b.texts.get(1)));
+    line.drain();
+    until("asked to finish", () -> b.texts.get(b.texts.size() - 1).equals("{\"closeStream\":{}}"));
+    b.say("{\"result\":{\"transcription\":{\"transcript\":\"And bye.\",\"isFinal\":true}}}");
+    b.say("{\"result\":{\"usage\":{\"transcribedAudioMs\":600}}}");
+    until("the end", () -> events.contains("drained true"));
+    assertTrue(events.stream().anyMatch(e -> e.startsWith("line And bye.")));
+  }
+
+  /** Inworld says nothing when it's asked to finish and nobody has talked since the last line: a message would wait for that. */
+  @Test
+  public void askedToFinishWhatIsFinishedItSaysSoItself() throws Exception {
+    inworld = true;
+    line.start();
+    Got a = connection(1);
+    a.say("{\"result\":{\"speechStarted\":{\"startTimeMs\":0}}}");
+    for (int n = 0; n < 10; n++) line.audio(sound(n, true), 3200);
+    until("sent", () -> a.texts.size() == 11);
+    line.finish();
+    until("asked", () -> a.texts.get(a.texts.size() - 1).equals("{\"endTurn\":{}}"));
+    a.say("{\"result\":{\"transcription\":{\"transcript\":\"Hello.\",\"isFinal\":true,\"wordTimestamps\":[{\"word\":\"Hello.\",\"startTimeMs\":100,\"endTimeMs\":900}]}}}");
+    until("the line", () -> events.contains("line Hello.  100-900"));
+    for (int n = 10; n < 25; n++) line.audio(sound(n, false), 3200);
+    until("sent", () -> a.texts.size() == 27);
+    Thread.sleep(1500);
+    assertFalse(events.contains("nothing"));
+    line.finish();
+    assertTrue(events.contains("nothing"));
+    assertTrue(line.length() - line.written() <= 700);
+  }
+
+  /** Right after a new connection it hasn't heard the kept sound yet, so nobody talking says nothing. */
+  @Test
+  public void whatInworldHasNotHeardYetIsNotFinished() throws Exception {
+    inworld = true;
+    for (int n = 0; n < 30; n++) line.audio(sound(n, true), 3200);
+    for (int n = 30; n < 40; n++) line.audio(sound(n, false), 3200);
+    line.start();
+    Got a = connection(1);
+    until("open", () -> events.contains("state OPEN"));
+    line.finish();
+    assertFalse(events.contains("nothing"));
+    assertEquals(0, line.written());
+    until("asked behind all of it", () -> a.texts.size() == 42);
+    assertEquals("{\"endTurn\":{}}", a.texts.get(41));
+  }
+
+  @Test
+  public void theQuietThatKeepsInworldOpenDoesntCount() throws Exception {
+    inworld = true;
+    long idle = SpeechLine.IDLE_MS;
+    SpeechLine.IDLE_MS = 50;
+    try {
+      line.start();
+      Got a = connection(1);
+      sound(0, 10);
+      until("quiet of its own", () -> a.texts.size() > 14);
+      SpeechLine.IDLE_MS = 60_000;
+      Thread.sleep(500);
+      int quiet = (a.texts.size() - 11) * 100;
+      a.say("{\"result\":{\"transcription\":{\"transcript\":\"Hello.\",\"isFinal\":true,\"wordTimestamps\":[{\"word\":\"Hello.\",\"startTimeMs\":" + (quiet + 100) + ",\"endTimeMs\":" + (quiet + 900) + "}]}}}");
+      until("the line", () -> events.contains("line Hello.  100-900"));
+    } finally {
+      SpeechLine.IDLE_MS = idle;
+    }
   }
 
   @Test

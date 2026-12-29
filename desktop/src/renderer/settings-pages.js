@@ -113,6 +113,7 @@ function pageSettings(root) {
     label('When you talk'),
     card('list',
       row({ title: 'Your language', sub: fmt('%1$s · others are recognized by themselves', language().name), onclick: () => open('language') }),
+      row({ title: 'Speech models', sub: L.live, onclick: () => open('service') }),
       row({ title: 'Names and special words', sub: L.words, onclick: () => open('words') }),
       row({ title: 'Microphone', sub: S.settings.micLabel || 'The one the system uses', onclick: () => open('mic') }),
       row({ title: 'Send by voice', sub: fmt('Say “%1$s” and your assistant gets what you said', S.sendWord), onclick: () => open('send') })),
@@ -136,7 +137,8 @@ function pageSettings(root) {
       row({ title: fmt('What leaves %1$s', sys), sub: 'Who gets your voice and your texts', onclick: () => open('data') }),
       row({ title: fmt('Delete everything on %1$s', sys), sub: 'History, templates, keys, your assistants’ links and settings', onclick: deleteLocalData, warn: true })),
     label('About'),
-    card('list',
+    updateBanner(),
+    card(S.update && S.update.available ? 'list gap-12' : 'list',
       S.caps.autostart.ok ? row({ title: 'Start with the computer', sub: 'Without a window, so the shortcut is there', control: switchEl(S.settings.autostart, (on, el) => act(() => api('setAutostart', on), (r) => { if (r === undefined) el.checked = !on; }), 'Start with the computer') }) : null,
       row({ title: 'Check for updates', sub: updateLine(), id: 'check-updates', onclick: () => act(() => api('checkUpdates')) }),
       S.previous ? row({ title: fmt('Back to version %1$s', S.previous), sub: 'The version before this one is still here', onclick: goBackTo }) : null,
@@ -394,10 +396,21 @@ function pageAccess(root) {
     row({ title: 'Reading answers aloud', sub: S.labels.voice, onclick: () => open('voices') }))]);
 }
 
-/** What writes down while you talk. */
+/** What turns speech into text: while you talk, when that one doesn't work, and afterwards. */
 function pageService(root) {
-  heading(root, 'Writing down while you talk', 'The text you see while you talk comes from one of these. A change counts from the next recording on.');
-  add(root, card('list gap-16', S.services.map((s) => row({ title: (s.on ? '✓  ' : '') + s.title, sub: s.line, onclick: () => (s.needs ? open(s.needs) : act(() => api('setLiveService', s.id))) }))));
+  heading(root, 'Speech models', 'What turns your speech into text. A change counts from the next recording on.');
+  const pick = (chosen, method, line) => (s) => row({ title: (chosen(s) ? '✓  ' : '') + s.title, sub: s[line], onclick: () => (s.needs ? open(s.needs, { picked: { method, id: s.id } }) : act(() => api(method, s.id))) });
+  add(root, [label('While you talk'), card('list', S.services.map(pick((s) => s.on, 'setLiveService', 'line')))]);
+  if (!S.cloud.on) add(root, p('Inworld and MAI don’t tell languages apart: while you translate, Soniox or ElevenLabs writes instead.', 'muted small gap-8'));
+  if (!S.cloud.on)
+    add(root, [
+      label('If that one doesn’t work'),
+      card('list',
+        S.services.filter((s) => !s.on).map(pick((s) => s.backup, 'setLiveBackup', 'short')),
+        row({ title: (S.services.some((s) => s.backup) ? '' : '✓  ') + 'None', sub: 'It’s written down after you stop', onclick: () => act(() => api('setLiveBackup', 'none')) })),
+      p('It takes over by itself, and the recording says so. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works.', 'muted small gap-8'),
+    ]);
+  add(root, [label('Afterwards, from the recording'), card('list', row({ title: S.labels.speech, sub: 'Writes down what was missed live, for example after a lost connection', onclick: () => open('models') }))]);
 }
 
 const KEY_PAGES = {
@@ -424,7 +437,7 @@ function pageKey(root) {
     check.disabled = true;
     showResult(result, { message: 'Checking…' });
     try {
-      const said = await api('saveKey', k.service, field.value.trim());
+      const said = await api('saveKey', k.service, field.value.trim(), ui.params.picked);
       ui.params = {};
       if (setup) {
         toast(said);
@@ -535,7 +548,7 @@ function updateLine() {
   if (!u) return fmt('Version %1$s', S.version);
   if (u.checking) return 'Checking…';
   if (u.error) return u.error;
-  if (u.available) return fmt('Version %1$s is there: it’s on the first page', u.available.version);
+  if (u.available) return fmt('Version %1$s is there', u.available.version);
   if (u.upToDate) return fmt('Up to date (%1$s)', S.version);
   return fmt('Version %1$s', S.version);
 }
@@ -933,7 +946,7 @@ async function pageNetLog(root) {
   add(root, h('div', { class: 'mono pre gap-12', style: 'font-size:10px;color:var(--ink);user-select:text;white-space:pre-wrap' }, lines.slice(Math.max(0, lines.length - 400)).reverse().join('\n')));
 }
 
-/** Home's banner when a newer version is out: what's new, and Update (download, check, restart). */
+/** The banner on Home and in Settings when a newer version is out: what's new, and Update (download, check, restart). */
 function updateBanner() {
   const u = S.update;
   if (!u || !u.available) return null;

@@ -294,4 +294,50 @@ public class LiveSpeechTest {
     assertNull(CloudPages.vercelKey("dictate-delegate://key/vercel"));
     assertNull(CloudPages.vercelKey("dictate-delegate://host.example/#abc"));
   }
+
+  // ------------------------------------------------------------------ Inworld: its documented messages
+
+  private static String inworld(String transcript, boolean last, String times) {
+    return "{\"result\":{\"transcription\":{\"transcript\":\"" + transcript + "\",\"isFinal\":" + last + ",\"wordTimestamps\":[" + times + "]}}}";
+  }
+
+  @Test
+  public void inworldWritesLinesWithTheirTimes() throws Exception {
+    LiveSpeech.Inworld s = new LiveSpeech.Inworld("de", List.of("over", "send it!", "so & so"));
+    Heard h = new Heard();
+    JSONObject asked = new JSONObject(s.hello()).getJSONObject("transcribeConfig");
+    assertEquals("LINEAR16", asked.getString("audioEncoding"));
+    assertEquals(16000, asked.getInt("sampleRateHertz"));
+    assertEquals("de", asked.getString("language"));
+    assertTrue(asked.getBoolean("includeWordTimestamps"));
+    assertEquals("[\"over\",\"send it!\"]", asked.getJSONArray("prompts").toString());
+    assertEquals("AQI=", new JSONObject(s.audio(new byte[] {1, 2})).getJSONObject("audioChunk").getString("content"));
+    assertFalse(s.open());
+    s.message("{\"result\":{\"speechStarted\":{\"startTimeMs\":0,\"confidence\":0}}}", h);
+    assertTrue(s.open());
+    s.message(inworld("Wir treffen", false, ""), h);
+    s.message(inworld("Wir treffen uns", false, ""), h);
+    assertEquals(List.of("Wir treffen", "Wir treffen uns"), h.partials);
+    s.message(inworld("Wir treffen uns um acht.", true, "{\"word\":\"Wir\",\"startTimeMs\":120,\"endTimeMs\":300},{\"word\":\"acht.\",\"startTimeMs\":1500,\"endTimeMs\":1900}"), h);
+    assertFalse(s.open());
+    assertEquals(new LiveSpeech.Line("Wir treffen uns um acht.", "", "", null, 120, 1900), h.lines.get(0));
+    assertEquals("", h.partials.get(2));
+    s.message(inworld("", true, ""), h);
+    assertEquals("asked to finish, there was nothing", 1, h.nothing);
+    assertFalse(s.finished());
+    s.message(inworld("Bis dann.", true, ""), h);
+    assertFalse("its last words can still come", s.finished());
+    s.message("{\"result\":{\"usage\":{\"transcribedAudioMs\":2400}}}", h);
+    assertTrue(s.finished());
+    assertEquals(-1, h.lines.get(1).endMs());
+    assertEquals(List.of(), h.problems);
+  }
+
+  @Test
+  public void inworldSaysWhyItStops() {
+    Heard h = new Heard();
+    for (String e : new String[] {"3,\"message\":\"invalid transcribe config\"", "16,\"message\":\"x\"", "8,\"message\":\"Too many streams\"", "8,\"message\":\"Out of credits\"", "14,\"message\":\"unavailable\"", "402,\"message\":\"x\"", "502,\"message\":\"x\""})
+      new LiveSpeech.Inworld("de", List.of()).message("{\"error\":{\"code\":" + e + "}}", h);
+    assertEquals(List.of("provider_refused false", "key_refused false", "provider_down true", "service_no_credit false", "provider_down true", "service_no_credit false", "provider_down true"), h.problems);
+  }
 }

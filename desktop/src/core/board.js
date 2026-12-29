@@ -5,12 +5,13 @@
 //
 // shell: { copy(text), insert(text, earlier) → { ok, say, inserted }, start({ assistant, goOn, aloud }),
 //   computerSound(on), open(id): in the app's window, attached() → [{ id, name }], detach(id),
-//   pasteCopied(), chooseFiles(), autoInsert(), keys() → { stop, send, insert }, serviceName(translating) }
+//   pasteCopied(), chooseFiles(), autoInsert(), keys() → { stop, send, insert }, serviceName(service) }
 
 const { EventEmitter } = require('events');
 const { NOBODY, BUILT_IN, YOU } = require('./chat');
 const { Places, SAID } = require('./places');
 const { row, withWhom, how, every, EVERY, COLORS } = require('./chat-row');
+const talkAccess = require('./talk-access');
 const { tr } = require('./util');
 
 /** Nothing goes on any more: the small window goes by itself after this long without a touch, later while an answer is awaited. */
@@ -168,7 +169,7 @@ class Board extends EventEmitter {
 
   head(s) {
     const v = s.view, kind = this.hub.kind(s), said = how(s, this.looks(), this.hub.sendWords(), this.shell.keys().send);
-    let wrong = s.writing ? (s.waits ? tr('Trying again: %1$s', s.waits) : '') : s.problem;
+    let wrong = s.writing ? (s.waits ? tr('Trying again: %1$s', s.waits) : '') : s.problem || s.instead || '';
     let again = s.again && !s.writing;
     if (this.message && this.message.bad) {
       wrong = this.message.text;
@@ -177,7 +178,7 @@ class Board extends EventEmitter {
     return {
       kind,
       title: v ? kind : title(s.chat, s.entry) || kind,
-      under: v ? said || tr('Written down by %1$s', this.shell.serviceName(!!v.into)) : '',
+      under: v ? said || tr('Written down by %1$s', this.shell.serviceName(s.writes)) : '',
       created: v || !s.entry ? 0 : s.entry.created(),
       ms: s.recordedMs,
       toast: this.message && !this.message.bad ? this.message.text : '',
@@ -209,7 +210,7 @@ class Board extends EventEmitter {
     }
     if (places.note) return places.note;
     if (answered && places.sheet) return { text: tr('%1$s answered. Show it', h.name(answered)), color: h.robot(answered.number).color, act: 'toChat' };
-    const said = how(s, this.looks(), h.sendWords(), this.shell.keys().send);
+    const said = (!(s.view && s.view.sending) && s.instead) || how(s, this.looks(), h.sendWords(), this.shell.keys().send);
     return said ? { text: said, color: muted } : null;
   }
 

@@ -7,6 +7,8 @@
 // service, what to connect to, asked for each connection:
 //   speech()                  a LiveSpeech
 //   url(), headers()          may throw
+//   fresh()                   optional: it is tried from the start again
+//   instead(code, detail, final, tries)   optional: a connection failed; true: speech() gives another service from now on
 //   used(service, dollars)    optional: what the connection has cost since it was last told, at list price
 //
 // events, told in order:
@@ -35,6 +37,8 @@ const KEEP_CHUNKS = 900;
 const BEFORE_MS = 30_000;
 /** After this much sound a ping, also when kept sound goes out at once: else a slow connection looks dead until all of it is through. */
 const PING_SOUND_MS = 1000;
+/** The service says that someone talks at most this long after they begin. */
+const HEARD_MS = 700;
 /** Sent along from before the voice that opens a resting connection again. */
 const LEAD_MS = 2000;
 /**
@@ -62,6 +66,8 @@ class Connection {
     this.endedAt = 0;
     this.lastSent = this.lastPing = Date.now();
     this.asks = [];
+    /** Sound of its own making (keepAlive), which its times count too, ms. */
+    this.quiet = 0;
     /** For its cost: when it opened (0 not yet), how much sound went out, what was told already, and that it ended. */
     this.openedAt = this.countedAt = 0;
     this.sound = 0;
@@ -214,7 +220,7 @@ class SpeechLine {
   start() {
     if (this.closed || this.now || this.is === 'CONNECTING') return;
     this.draining = false;
-    this.tries = 0;
+    this.fresh();
     this.connect();
   }
 
@@ -241,14 +247,32 @@ class SpeechLine {
     }
     if (this.is !== 'RETRYING') return;
     clearTimeout(this.retry);
-    this.tries = 0;
+    this.fresh();
     this.connect();
+  }
+
+  fresh() {
+    this.tries = 0;
+    if (this.service.fresh) this.service.fresh();
+  }
+
+  instead(code, detail, final) {
+    if (!this.service.instead || !this.service.instead(code, detail, final, this.tries)) return false;
+    this.events.log('speech: ' + code + ': another service takes over');
+    return true;
   }
 
   /** Has the service finish the words it has heard. */
   finish() {
     const c = this.now;
     if (!c || c.ending) return;
+    c.arrived();
+    const heard = c.from + c.speech.upTo(HEARD_MS);
+    if (!c.speech.open() && heard >= this.lastVoice) {
+      this.done = Math.max(this.done, Math.min(heard, this.end()));
+      this.events.nothing();
+      return;
+    }
     const ask = c.speech.finish();
     if (ask === null) c.turn = true;
     else c.asks.push(ask);
@@ -286,10 +310,11 @@ class SpeechLine {
 
   // ------------------------------------------------------------------ connecting
 
-  connect() {
+  /** said: also when it isn't the first connection. */
+  connect(said = false) {
     if (this.closed || this.now || this.is === 'CONNECTING') return;
     this.is = 'CONNECTING';
-    if (this.tries === 0 && !this.wasOpen) this.events.state('CONNECTING', '', '');
+    if (said || (this.tries === 0 && !this.wasOpen)) this.events.state('CONNECTING', '', '');
     this.open();
   }
 
@@ -381,8 +406,11 @@ class SpeechLine {
       this.refuse(code, detail); // The rest is written down from the recording: nobody waits for this.
       return;
     }
+    this.tries++;
+    const other = this.instead(code, detail, false);
+    if (other) this.creditHeld = false;
     const waits = this.creditHeld ? SpeechLine.HELD_MS : SpeechLine.RETRY_MS;
-    const wait = waits[Math.min(this.tries++, waits.length - 1)];
+    const wait = waits[Math.min(this.tries, waits.length) - 1];
     this.is = 'RETRYING';
     this.retry = setTimeout(() => this.connect(), wait);
     this.events.log('speech: ' + code + ': ' + detail + '; again in ' + wait / 1000 + ' s');
@@ -394,6 +422,12 @@ class SpeechLine {
     const waiting = this.draining;
     this.events.log('speech: refused: ' + code + ': ' + detail);
     this.turned = false;
+    if (this.instead(code, detail, true)) {
+      this.tries = 0;
+      this.is = 'CLOSED';
+      this.connect(true);
+      return;
+    }
     this.is = 'REFUSED';
     this.events.state('REFUSED', code, detail);
     if (waiting) this.events.drained(false);
@@ -454,6 +488,7 @@ class SpeechLine {
     } else if (t - c.lastSent > SpeechLine.IDLE_MS && !c.ending && (what = c.speech.keepAlive()) !== null) {
       c.lastSent = t;
       if (Buffer.isBuffer(what)) c.sound += Math.trunc(what.length / BYTES_PER_MS);
+      c.quiet += c.speech.quietMs();
     } else return false;
     c.socket.send(what);
     return true;
@@ -506,8 +541,9 @@ class SpeechLine {
       },
       line: (l) => {
         this.tries = 0;
-        if (l.endMs >= 0) this.done = Math.max(this.done, c.from + l.endMs);
-        events.line({ ...l, voice: voice(l.voice), startMs: l.startMs < 0 ? -1 : c.from + l.startMs, endMs: l.endMs < 0 ? -1 : c.from + l.endMs });
+        const at = (ms) => (ms < 0 ? -1 : c.from + Math.max(0, ms - c.quiet));
+        if (l.endMs >= 0) this.done = Math.max(this.done, at(l.endMs));
+        events.line({ ...l, voice: voice(l.voice), startMs: at(l.startMs), endMs: at(l.endMs) });
       },
       moreTranslation: (t, v) => events.moreTranslation(t, voice(v)),
       nothing: () => events.nothing(),
@@ -591,7 +627,9 @@ function refusal(ex) {
       /* Cut short. The status says enough. */
     }
   return [
-    status === 401 || status === 403
+    m.includes('budget is insufficient') // OpenRouter's 403 for a key that has less left than a live connection sets aside.
+      ? 'key_limit'
+      : status === 401 || status === 403
       ? 'key_refused'
       : status === 402
         ? m.includes('openrouter_key_limit')

@@ -23,7 +23,8 @@ const RATE = 16_000,
 
 const SONIOX = 'soniox',
   SCRIBE = 'scribe',
-  MAI = 'mai';
+  MAI = 'mai',
+  INWORLD = 'inworld';
 
 const obj = (v) => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v : null);
 const str = (v) => (v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
@@ -93,6 +94,11 @@ class LiveSpeech {
     return null;
   }
 
+  /** Whether words may still come that aren't in a line yet. False only when the service wouldn't answer finish(). */
+  open() {
+    return true;
+  }
+
   /** What this service means by not taking a connection (HTTP status and body), null when it is what everybody means. */
   refused() {
     return null;
@@ -101,6 +107,11 @@ class LiveSpeech {
   /** Keeps the connection open without sound, null if nothing is needed. */
   keepAlive() {
     return null;
+  }
+
+  /** ms of silence that keepAlive() sends and the service counts in its word times. */
+  quietMs() {
+    return 0;
   }
 
   /**
@@ -568,6 +579,102 @@ Mai.NO_CREDIT = 'vercel_no_credit';
 Mai.UNVERIFIED = 'vercel_unverified';
 Mai.BUDGET = 'vercel_budget';
 
-Object.assign(LiveSpeech, { Soniox, Scribe, Mai, RATE, BYTES_PER_MS, again });
+// ------------------------------------------------------------------ Inworld, over OpenRouter
 
-module.exports = { LiveSpeech, Soniox, Scribe, Mai, RATE, BYTES_PER_MS, SONIOX, SCRIBE, MAI, again };
+/** Status codes of gRPC, which Inworld's own errors carry. EXHAUSTED: no credit, or too many requests; only its message says which. */
+const INVALID = 3, NOT_FOUND = 5, DENIED = 7, UNKNOWN_KEY = 16, EXHAUSTED = 8;
+
+/** Inworld STT 1.5 live over OpenRouter: words with their times; no languages, no voices, no translation. */
+class Inworld extends LiveSpeech {
+  /** spoken: the language to lean to; others are still written in theirs. hints: words to expect. */
+  constructor(spoken, hints = [], clock = Date.now) {
+    super(clock);
+    this.spoken = spoken;
+    this.hints = hints.filter((w) => Inworld.TAKES.test(w));
+    this.over = this.talking = false;
+  }
+
+  service() {
+    return INWORLD;
+  }
+
+  query() {
+    return '?model=' + Inworld.MODEL;
+  }
+
+  hello() {
+    return JSON.stringify({ transcribeConfig: { audioEncoding: 'LINEAR16', sampleRateHertz: RATE, numberOfChannels: 1, language: this.spoken, includeWordTimestamps: true, prompts: this.hints } });
+  }
+
+  /** $0.10 an hour of sound. */
+  price(sentMs) {
+    return dollars(((sentMs / 1000) * 0.1) / 3600);
+  }
+
+  audio(pcm) {
+    return JSON.stringify({ audioChunk: { content: Buffer.from(pcm).toString('base64') } });
+  }
+
+  finish() {
+    return '{"endTurn":{}}';
+  }
+
+  /** It says when someone begins to talk, and answers endTurn only from then until the line. */
+  open() {
+    return this.talking;
+  }
+
+  keepAlive() {
+    return this.audio(Buffer.alloc(this.quietMs() * BYTES_PER_MS));
+  }
+
+  quietMs() {
+    return 100;
+  }
+
+  end() {
+    return '{"closeStream":{}}';
+  }
+
+  finished() {
+    return this.over;
+  }
+
+  read(m, out) {
+    if (m.error !== undefined) return this.problem(m.error, out);
+    const result = obj(m.result) || {},
+      heard = obj(result.transcription);
+    // How much it wrote down comes last, after every word.
+    if (obj(result.usage)) this.over = true;
+    if (obj(result.speechStarted)) this.talking = true;
+    if (!heard) return undefined;
+    const text = str(heard.transcript).trim();
+    this.talking = heard.isFinal !== true;
+    if (heard.isFinal !== true) return out.partial(text, '', '', null);
+    const times = (Array.isArray(heard.wordTimestamps) ? heard.wordTimestamps : []).map(obj).filter(Boolean);
+    const startMs = times.length ? long(times[0].startTimeMs, -1) : -1,
+      endMs = times.length ? long(times[times.length - 1].endTimeMs, -1) : -1;
+    if (!text) out.nothing();
+    else out.line({ text, lang: '', voice: '', tr: null, startMs, endMs });
+    if (endMs < 0) out.done(this.upTo(NEWS_MS));
+    return out.partial('', '', '', null);
+  }
+
+  /** OpenRouter's own errors carry HTTP's numbers, Inworld's those of gRPC. */
+  problem(e, out) {
+    const o = obj(e),
+      code = o ? long(o.code) : 0,
+      why = o ? code + ' ' + str(o.message) : String(e);
+    const key = [401, 403, DENIED, UNKNOWN_KEY].includes(code),
+      credit = code === 402 || (code === EXHAUSTED && /credit|balance|budget/i.test(why)),
+      refused = key || credit || [400, 404, INVALID, NOT_FOUND].includes(code);
+    out.problem(key ? 'key_refused' : credit ? 'service_no_credit' : refused ? 'provider_refused' : 'provider_down', why.trim(), !refused);
+  }
+}
+Inworld.MODEL = 'inworld/inworld-stt-1.5-realtime';
+/** The characters a hint may have: with any other one the whole connection is refused. */
+Inworld.TAKES = /^[\p{L}\p{M}\p{N} .,'():!?;-]+$/u;
+
+Object.assign(LiveSpeech, { Soniox, Scribe, Mai, Inworld, RATE, BYTES_PER_MS, again });
+
+module.exports = { LiveSpeech, Soniox, Scribe, Mai, Inworld, RATE, BYTES_PER_MS, SONIOX, SCRIBE, MAI, INWORLD, again };

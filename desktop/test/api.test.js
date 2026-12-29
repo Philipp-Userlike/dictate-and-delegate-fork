@@ -108,6 +108,22 @@ test('aKeyThatIsRefusedIsNeverSaved', async (t) => {
   assert.equal(ctx.vault.get('openrouterKey'), null);
 });
 
+test('aKeyForTheOneThatTakesOverDoesntMakeItTheMainOne', async (t) => {
+  const { ctx, api } = setUp(t), url = process.env.DD_MAI_URL;
+  const server = require('http').createServer((req, res) => res.writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' }).end('{"balance":"4"}'));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  process.env.DD_MAI_URL = `ws://127.0.0.1:${server.address().port}/v4`;
+  t.after(() => {
+    if (url === undefined) delete process.env.DD_MAI_URL;
+    else process.env.DD_MAI_URL = url;
+    server.close();
+  });
+  assert.equal(await api.saveKey('vercel', 'v', { method: 'setLiveBackup', id: 'mai' }), 'Key saved');
+  assert.deepEqual([ctx.prefs.get('talkService', ''), ctx.prefs.get('talkBackup', '')], ['scribe', 'mai']);
+  assert.match(await api.saveKey('vercel', 'v'), /MAI writes down/);
+  assert.equal(ctx.prefs.get('talkService', ''), 'mai');
+});
+
 test('onlyKnownSettingsAndValuesAreTaken', (t) => {
   const { ctx, api } = setUp(t);
   assert.throws(() => api.setPref('linkAddress', 'x'), /cannot be changed here/);

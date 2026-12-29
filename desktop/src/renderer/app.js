@@ -57,7 +57,7 @@ function drawFrame() {
   chatEl.classList.toggle('hidden', !isChat);
   document.getElementById('content').classList.toggle('hidden', isChat);
   document.body.classList.toggle('setup', inSetup(ui.page) && ui.page !== 'try1' && !(S && S.onboarded));
-  const section = ui.page === 'assistants' || (ui.stack[0] && ui.stack[0].page === 'assistants') ? 'assistants' : isChat || ui.page === 'home' || inSetup(ui.page) ? '' : 'settings';
+  const section = ui.page === 'assistants' || (ui.stack[0] && ui.stack[0].page === 'assistants') ? 'assistants' : isChat || inSetup(ui.page) ? '' : ui.page === 'home' ? 'home' : 'settings';
   for (const b of document.querySelectorAll('#nav .nav')) b.classList.toggle('on', b.dataset.page === section);
   for (const r of historyEl.querySelectorAll('.note[data-id]')) {
     const on = isChat && r.dataset.id === ui.params.id;
@@ -138,7 +138,7 @@ dd.on('event', (name, payload) => {
 });
 
 for (const b of document.querySelectorAll('#nav .nav')) {
-  b.prepend(pic(b.dataset.page === 'settings' ? 'gear' : 'aloud', 17));
+  b.prepend(pic({ home: 'home', assistants: 'aloud', settings: 'gear' }[b.dataset.page], 17));
   b.addEventListener('click', () => go(b.dataset.page));
 }
 
