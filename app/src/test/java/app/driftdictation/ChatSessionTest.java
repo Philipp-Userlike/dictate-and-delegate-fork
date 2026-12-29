@@ -482,6 +482,45 @@ public class ChatSessionTest {
     return w.handed.get(w.handed.size() - 1).missed();
   }
 
+  private List<String> offered() {
+    return items().stream().filter(i -> i.who == Chat.Who.ASSISTANT && i.fresh).map(i -> i.text).toList();
+  }
+
+  @Test
+  public void anAnswerYouTalkedOverIsntOfferedAnyMore() {
+    s.choose(0);
+    s.aloud(true);
+    ask("Erzähl.");
+    answer("rec-1", 7, "Also, das ist eine lange Geschichte.");
+    w.pass(3000);
+    w.cutAt = 5;
+    assertEquals(List.of("Also, das ist eine lange Geschichte."), offered());
+    s.partial("warte mal kurz", "de", "1.1", null);
+    assertEquals("talked over", List.of(), offered());
+    ask("Warte mal kurz.");
+    s.partial("und noch etwas", "de", "1.1", null);
+    answer("rec-2", 8, "Gut.");
+    w.pass(3000);
+    assertEquals("came while you were talking", List.of(), offered());
+    assertEquals("the assistant knows", List.of(new ChatSession.Missed(0, 8, "")), told("Und noch etwas."));
+    s.aloud(false);
+    answer("rec-3", 9, "Bitte.");
+    assertEquals("without reading aloud it is", List.of("Bitte."), offered());
+  }
+
+  @Test
+  public void anAnswerThatStoppedForAnotherReasonIsStillOffered() {
+    s.choose(0);
+    s.aloud(true);
+    ask("Erzähl.");
+    answer("rec-1", 7, "Also, das ist eine lange Geschichte.");
+    w.pass(3000);
+    w.cutAt = 5;
+    s.aloud(false);
+    assertEquals(Chat.PART, items().stream().filter(i -> i.who == Chat.Who.ASSISTANT).findFirst().orElseThrow().heard);
+    assertEquals("reading aloud was switched off", 1, offered().size());
+  }
+
   @Test
   public void whatNeverFoundSilenceIsNotReadLater() {
     s.choose(0);

@@ -12,7 +12,7 @@
 //   line(line)
 //   moreTranslation(text, voice)     more of the translation of the last line this voice said
 //   nothing()                        asked to finish, there was nothing to finish
-//   done(ms)                         every word up to here is in finished lines (-1: up to about now)
+//   done(ms)                         every word up to here is in finished lines (ms of this connection's sound)
 //   problem(code, detail, again)     the service said no, or had a problem; again: worth another try
 //   credits(left, low)               cloud mode: credits left
 
@@ -35,7 +35,39 @@ const dollars = (d) => Math.round(d * 1e8) / 1e8;
 const NO = new Set(['no_credit', 'cloud_limit', 'too_many_live', 'signed_out', 'not_allowed', 'too_large', 'provider_refused', 'blocked', 'bad_request']);
 const again = (code) => !NO.has(code);
 
+/** Words arrive at least SHOWN_AFTER_MS after they were said. Silence in the last NEWS_MS may still turn out to be a word. */
+const SHOWN_AFTER_MS = 700,
+  NEWS_MS = 1000;
+/** Sound from before a break is sent at once: a service hears it faster than it was said, MAI about five times as fast. */
+const CATCHES_UP = 3;
+
 class LiveSpeech {
+  constructor(clock = Date.now) {
+    this.clock = clock;
+    /** ms of this connection's sound: surely at the service, and about heard by it. */
+    this.there = this.heard = 0;
+    this.heardAt = clock();
+  }
+
+  /** So much of the sound is surely at the service: on a stalled connection less than was sent. */
+  arrived(ms) {
+    this.hears();
+    this.there = Math.max(this.there, ms);
+  }
+
+  /** About how much of the sound it has heard by now. */
+  hears() {
+    const now = this.clock();
+    this.heard = Math.min(this.there, this.heard + (now - this.heardAt) * CATCHES_UP);
+    this.heardAt = now;
+    return this.heard;
+  }
+
+  /** For a service that gives no times: roughly where in the sound the words arriving now end. late: ms from a word being said to its text arriving. Rather too early than too late: too early repeats a word after a break, too late loses it. */
+  upTo(late) {
+    return Math.max(0, this.hears() - late);
+  }
+
   /** Which service it is (TalkAccess's names). */
   service() {
     throw new Error('not here');
@@ -283,6 +315,9 @@ function most(tokens, what) {
 
 // ------------------------------------------------------------------ Scribe, over OpenRouter
 
+/** Scribe finishes a line after half a second of quiet; the rest is travel time. */
+const ENDS_MS = 700;
+
 /** ElevenLabs Scribe v3 live over OpenRouter: words and the language of each line; no voices, no translation. */
 class Scribe extends LiveSpeech {
   /**
@@ -348,7 +383,7 @@ class Scribe extends LiveSpeech {
       case 'committed_transcript_with_timestamps':
         if (!text) out.nothing();
         else out.line({ text, lang: this.spoken ? '' : str(m.language_code), voice: '', tr: null, startMs: -1, endMs: -1 });
-        out.done(-1);
+        out.done(this.upTo(ENDS_MS));
         out.partial('', '', '', '');
         // Lines may still wait behind this one; asked twice, an empty one comes after the last.
         if (this.ending && !text) this.over = true;
@@ -375,11 +410,7 @@ Scribe.MODEL = 'elevenlabs/scribe-v3-live';
 
 // ------------------------------------------------------------------ MAI, over Vercel
 
-/** Words are on the screen at least this long after they were said; and a pause this close to now may hide a word. */
-const SHOWN_AFTER_MS = 700,
-  NEWS_MS = 1000;
-/** Sound from before a break is sent at once; it hears it about five times as fast as it was said. */
-const CATCHES_UP = 4;
+
 const SENTENCE = /[.!?…。？！]["'”“’»«)]*(?=\s|$)/g;
 
 /**
@@ -390,15 +421,12 @@ const SENTENCE = /[.!?…。？！]["'”“’»«)]*(?=\s|$)/g;
  */
 class Mai extends LiveSpeech {
   constructor(clock = Date.now) {
-    super();
-    this.clock = clock;
+    super(clock);
     /** Words that stay, not in a line yet; the item's words in lines before them, in characters. */
     this.fixed = '';
     this.before = 0;
     /** How long the text was when, in ms of the sound: tells roughly when a line ended. */
     this.grew = [];
-    this.sent = this.heard = 0;
-    this.heardAt = -1;
     this.empty = 0;
     this.over = false;
     /** Asked for its last words: they come as one line, and nothing looks finished before. */
@@ -417,23 +445,9 @@ class Mai extends LiveSpeech {
     return JSON.stringify({ type: 'transcription-stream.start', inputAudioFormat: { type: 'audio/pcm', rate: RATE } });
   }
 
-  audio(pcm) {
-    this.hears();
-    this.sent += Math.trunc(pcm.length / BYTES_PER_MS);
-    return pcm;
-  }
-
   /** $0.54 an hour of sound; measured once: 30.1 s were billed as that. */
   price(sentMs) {
     return dollars(((sentMs / 1000) * 0.54) / 3600);
-  }
-
-  /** About how much of the sound it has heard by now. */
-  hears() {
-    const now = this.clock();
-    if (this.heardAt >= 0) this.heard = Math.min(this.sent, this.heard + (now - this.heardAt) * CATCHES_UP);
-    this.heardAt = now;
-    return this.heard;
   }
 
   finish() {
@@ -466,7 +480,7 @@ class Mai extends LiveSpeech {
         return;
       case 'transcript-partial': {
         const tail = str(m.text),
-          at = this.hears();
+          at = this.upTo(SHOWN_AFTER_MS);
         const length = this.before + this.fixed.length + tail.trimEnd().length;
         if (!this.grew.length || length > this.grew[this.grew.length - 1].length) this.grew.push({ length, at });
         if (this.last) {
@@ -477,7 +491,7 @@ class Mai extends LiveSpeech {
         this.sentences(tail, out);
         // Quiet, and what was said has no full stop: it is a line all the same.
         if (this.empty >= 2) this.cut(this.fixed.length, out);
-        if (!this.fixed.trim() && !tail.trim()) out.done(Math.max(0, at - NEWS_MS));
+        if (!this.fixed.trim() && !tail.trim()) out.done(this.upTo(NEWS_MS));
         out.partial((this.fixed + tail).trim(), '', '', null);
         return;
       }
@@ -542,10 +556,10 @@ class Mai extends LiveSpeech {
     this.before += length;
     let end = -1;
     while (this.grew.length && end < 0) {
-      if (this.grew[0].length >= upTo) end = Math.max(0, this.grew[0].at - SHOWN_AFTER_MS);
+      if (this.grew[0].length >= upTo) end = this.grew[0].at;
       else this.grew.shift();
     }
-    if (line) out.line({ text: line, lang: '', voice: '', tr: null, startMs: -1, endMs: end >= 0 ? end : Math.max(0, this.hears() - NEWS_MS) });
+    if (line) out.line({ text: line, lang: '', voice: '', tr: null, startMs: -1, endMs: end >= 0 ? end : this.upTo(NEWS_MS) });
   }
 }
 Mai.MODEL = 'microsoft/mai-transcribe-2-streaming';

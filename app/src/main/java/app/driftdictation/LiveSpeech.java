@@ -31,7 +31,7 @@ abstract class LiveSpeech {
     /** Asked to finish, there was nothing to finish. */
     void nothing();
 
-    /** Every word up to here is in finished lines (ms of this connection's sound; -1: up to about now). */
+    /** Every word up to here is in finished lines (ms of this connection's sound). */
     void done(long ms);
 
     /** The service said no, or had a problem; again: worth another try. */
@@ -42,6 +42,42 @@ abstract class LiveSpeech {
   }
 
   static final int RATE = 16_000, BYTES_PER_MS = 32;
+  /** Words arrive at least SHOWN_AFTER_MS after they were said. Silence in the last NEWS_MS may still turn out to be a word. */
+  static final int SHOWN_AFTER_MS = 700, NEWS_MS = 1000;
+  /** Sound from before a break is sent at once: a service hears it faster than it was said, MAI about five times as fast. */
+  private static final int CATCHES_UP = 3;
+
+  private final java.util.function.LongSupplier clock;
+  /** ms of this connection's sound: surely at the service, and about heard by it. */
+  private long there, heard, heardAt;
+
+  LiveSpeech() {
+    this(() -> System.nanoTime() / 1_000_000);
+  }
+
+  LiveSpeech(java.util.function.LongSupplier clock) {
+    this.clock = clock;
+    heardAt = clock.getAsLong();
+  }
+
+  /** So much of the sound is surely at the service: on a stalled connection less than was sent. */
+  final synchronized void arrived(long ms) {
+    hears();
+    there = Math.max(there, ms);
+  }
+
+  /** About how much of the sound it has heard by now. */
+  private synchronized long hears() {
+    long now = clock.getAsLong();
+    heard = Math.min(there, heard + (now - heardAt) * CATCHES_UP);
+    heardAt = now;
+    return heard;
+  }
+
+  /** For a service that gives no times: roughly where in the sound the words arriving now end. late: ms from a word being said to its text arriving. Rather too early than too late: too early repeats a word after a break, too late loses it. */
+  final synchronized long upTo(int late) {
+    return Math.max(0, hears() - late);
+  }
 
   /** Which service it is (TalkAccess's names). */
   abstract String service();
@@ -341,6 +377,8 @@ abstract class LiveSpeech {
    */
   static final class Scribe extends LiveSpeech {
     static final String MODEL = "elevenlabs/scribe-v3-live";
+    /** Scribe finishes a line after half a second of quiet; the rest is travel time. */
+    private static final int ENDS_MS = 700;
 
     /** "" when each line's language is to be told. */
     private final String spoken;
@@ -414,7 +452,7 @@ abstract class LiveSpeech {
         case "committed_transcript_with_timestamps" -> {
           if (text.isEmpty()) out.nothing();
           else out.line(new Line(text, !spoken.isEmpty() || m.isNull("language_code") ? "" : m.optString("language_code"), "", null, -1, -1));
-          out.done(-1);
+          out.done(upTo(ENDS_MS));
           out.partial("", "", "", "");
           // Lines may still wait behind this one; asked twice, an empty one comes after the last.
           if (ending && text.isEmpty()) finished = true;
@@ -448,30 +486,22 @@ abstract class LiveSpeech {
     static final String MODEL = "microsoft/mai-transcribe-2-streaming";
     /** Its account has no credit left; it wants a payment method first. */
     static final String NO_CREDIT = "vercel_no_credit", UNVERIFIED = "vercel_unverified", BUDGET = "vercel_budget";
-    /** Words are on the screen at least this long after they were said; and a pause this close to now may hide a word. */
-    private static final int SHOWN_AFTER_MS = 700, NEWS_MS = 1000;
-    /** Sound from before a break is sent at once; it hears it about five times as fast as it was said. */
-    private static final int CATCHES_UP = 4;
     private static final java.util.regex.Pattern SENTENCE = java.util.regex.Pattern.compile("[.!?…。？！][\"'”“’»«)]*(?=\\s|$)");
 
-    private final java.util.function.LongSupplier clock;
     /** Words that stay, not in a line yet; the item's words in lines before them, in characters. */
     private final StringBuilder fixed = new StringBuilder();
     private int before;
     /** How long the text was when, in ms of the sound: tells roughly when a line ended. */
     private final java.util.ArrayDeque<long[]> grew = new java.util.ArrayDeque<>();
-    private long sent, heard, heardAt = -1;
     private int empty;
     private boolean finished;
     /** Asked for its last words: they come as one line, and nothing looks finished before. */
     private volatile boolean last;
 
-    Mai() {
-      this(() -> System.nanoTime() / 1_000_000);
-    }
+    Mai() {}
 
     Mai(java.util.function.LongSupplier clock) {
-      this.clock = clock;
+      super(clock);
     }
 
     @Override
@@ -489,25 +519,10 @@ abstract class LiveSpeech {
       return "{\"type\":\"transcription-stream.start\",\"inputAudioFormat\":{\"type\":\"audio/pcm\",\"rate\":" + RATE + "}}";
     }
 
-    @Override
-    synchronized Object audio(byte[] pcm) {
-      hears();
-      sent += pcm.length / BYTES_PER_MS;
-      return pcm;
-    }
-
     /** $0.54 an hour of sound; measured once: 30.1 s were billed as that. */
     @Override
     BigDecimal price(long sentMs, long openMs) {
       return dollars(sentMs / 1000.0 * 0.54 / 3600);
-    }
-
-    /** About how much of the sound it has heard by now. */
-    private synchronized long hears() {
-      long now = clock.getAsLong();
-      if (heardAt >= 0) heard = Math.min(sent, heard + (now - heardAt) * CATCHES_UP);
-      heardAt = now;
-      return heard;
     }
 
     @Override
@@ -544,7 +559,7 @@ abstract class LiveSpeech {
         case "transcript-delta" -> fixed.append(m.optString("delta"));
         case "transcript-partial" -> {
           String tail = m.optString("text");
-          long at = hears();
+          long at = upTo(SHOWN_AFTER_MS);
           int length = before + fixed.length() + tail.stripTrailing().length();
           if (grew.isEmpty() || length > grew.peekLast()[0]) grew.addLast(new long[] {length, at});
           if (last) {
@@ -555,7 +570,7 @@ abstract class LiveSpeech {
           sentences(tail, out);
           // Quiet, and what was said has no full stop: it is a line all the same.
           if (empty >= 2) cut(fixed.length(), out);
-          if (fixed.toString().isBlank() && tail.isBlank()) out.done(Math.max(0, at - NEWS_MS));
+          if (fixed.toString().isBlank() && tail.isBlank()) out.done(upTo(NEWS_MS));
           out.partial((fixed + tail).trim(), "", "", null);
         }
         case "transcript-final" -> {
@@ -609,9 +624,9 @@ abstract class LiveSpeech {
       while (words > before && !Character.isLetterOrDigit(text.charAt(words - before - 1))) words--; // Its full stop comes later.
       before += length;
       long end = -1;
-      while (!grew.isEmpty() && end < 0) if (grew.peekFirst()[0] >= words) end = Math.max(0, grew.peekFirst()[1] - SHOWN_AFTER_MS);
+      while (!grew.isEmpty() && end < 0) if (grew.peekFirst()[0] >= words) end = grew.peekFirst()[1];
         else grew.removeFirst();
-      if (!line.isEmpty()) out.line(new Line(line, "", "", null, -1, end >= 0 ? end : Math.max(0, hears() - NEWS_MS)));
+      if (!line.isEmpty()) out.line(new Line(line, "", "", null, -1, end >= 0 ? end : upTo(NEWS_MS)));
     }
   }
 }
