@@ -364,7 +364,7 @@ class ChatSession {
       from = l.startMs >= 0 ? l.startMs : -1;
     // Without times: it came about a second after its last word (as in SpeechLine). What is behind it may not be written down yet.
     const surely = l.endMs >= 0 ? to : Math.max(0, to - 1000);
-    const person = this.whoIs(l.voice, l.lang, from, to, true),
+    const person = this.whoIs(l.voice, l.lang, from, surely, true),
       who = person === 1 ? 'ME' : 'OTHER',
       number = person === 1 ? 0 : person;
     const text = l.text.trim(),

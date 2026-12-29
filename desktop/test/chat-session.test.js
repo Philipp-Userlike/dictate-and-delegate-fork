@@ -652,6 +652,28 @@ test('severalVoicesAreSeveralPeople', () => {
   assert.ok(w.handed[0].text.startsWith('Me: Hallo'));
 });
 
+/** One second of speech, by the computer or into the microphone. Its line comes a second later and, as from ElevenLabs, without times. */
+function untimed(text, byComputer) {
+  for (const [voice, phone] of [[true, byComputer], [false, false]]) {
+    for (let i = 0; i < 50; i++) s.audio(Buffer.alloc(20 * BYTES_PER_MS), 20 * BYTES_PER_MS, voice, phone);
+    w.pass(1000);
+  }
+  w.ear.written = w.ear.length;
+  s.line({ text, lang: 'de', voice: '', tr: null, startMs: -1, endMs: -1 });
+}
+
+test('whatTheComputerPlaysIsSomebodyElseAlsoWithoutTimes', () => {
+  s.phone(true);
+  s.choose(0);
+  untimed('Hallo, hört ihr mich?', true);
+  untimed('Ja, sehr gut.', false);
+  untimed('Dann fangen wir an.', true);
+  s.send();
+  w.pass(2000);
+  assert.equal(w.handed[0].text, 'Person 2: Hallo, hört ihr mich?\n\nMe: Ja, sehr gut.\n\nPerson 2: Dann fangen wir an.');
+  assert.ok(w.handed[0].several);
+});
+
 test('withTwoLanguagesEachIsTranslatedIntoTheOther', () => {
   s = session(true);
   assert.deepEqual(w.want(), { into: 'de', theirs: '' });

@@ -21,3 +21,15 @@ test('theBuiltInAssistantIsCalledByItsNameLikeTheOthers', () => {
   assert.deepEqual(robots(true, false), as('Built-in assistant', 'Ada'));
   assert.deepEqual(robots(true, true), as('', ''));
 });
+
+test('theComputersSoundCanBeSwitchedWithAnAssistantChosenToo', () => {
+  const looks = { offered: () => [0], robot: () => ({ image: 0, color: '#fff' }), name: () => 'Ada' };
+  const sources = (assistant, computerSound) => {
+    const s = { chat: new Chat(), view: { phase: 'RECORDING', assistant, into: '', every: 60 }, recordedMs: 1000, computerSound };
+    return row(s, { over: true, keys: {} }, looks).filter((b) => b.k === 'sources').map((b) => [b.act, b.arg, b.on]);
+  };
+  for (const assistant of [-2, 0]) {
+    assert.deepEqual(sources(assistant, false), [['computerSound', true, false]]);
+    assert.deepEqual(sources(assistant, true), [['computerSound', false, true]]);
+  }
+});
