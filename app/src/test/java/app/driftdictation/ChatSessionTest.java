@@ -341,6 +341,23 @@ public class ChatSessionTest {
     assertEquals(2, w.handed.size());
   }
 
+  @Test
+  public void aSendWordInOtherLettersSendsWhenJevSaysSoAndIsntPartOfTheMessage() {
+    s.choose(0);
+    for (String word : new String[] {"Ова.", "オーバー。", "ओवर", "ഓവർ.", "Ovar."}) {
+      say("Das passt so. " + word);
+      w.pass(3000);
+      assertEquals(word, "Das passt so.", w.handed.get(w.handed.size() - 1).text());
+    }
+    assertEquals(5, w.handed.size());
+    assertEquals("each is asked about", 5, w.judged.size());
+    // A hum in other letters isn't even asked about, and stays.
+    say("Und noch etwas. ممم");
+    w.pass(5000);
+    assertEquals(5, w.handed.size());
+    assertEquals(5, w.judged.size());
+  }
+
   private String sent(String... texts) {
     int n = w.handed.size();
     for (String t : texts) say(t);

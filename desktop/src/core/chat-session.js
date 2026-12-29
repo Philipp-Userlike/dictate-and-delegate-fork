@@ -612,7 +612,7 @@ class ChatSession {
   check() {
     if (this.assistant === NOBODY || this.phase !== 'RECORDING' || !this.sendWords.length) return;
     const text = this.unsentText();
-    if (sendWord.endsWith(text, sendWord.sendCandidates(this.sendWords)) === null) return;
+    if (!sendWord.isCandidate(text, this.sendWords)) return;
     const heard = sendWord.misheard(text, this.sendWords);
     if (heard && !heard.before && heard.word !== 'or') {
       this.parts.log('chat: only what may be a misheard send word, nothing before it to send');

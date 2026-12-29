@@ -92,6 +92,15 @@ const SENT = [
   "Who wrote that? Or.",
   "Remind me on Thursday, Oliver.",
   "I tried it twice and it froze both times. Ober.",
+  "What else is still on the list? Ова.",
+  "That's all I wanted to know. Ова. Ова.",
+  "Please move the dentist to next week. Овер.",
+  "Yes, take the second one, ова.",
+  "How much was the flight again? オーバー.",
+  "Then let's do it the way you said. ओवर",
+  "Skip it. 오버.",
+  "Remind me on Thursday. أوفر",
+  "I like the first picture more. Ovar.",
 ];
 
 /** Really said. A few can be read either way ("The number is four seven one, hold on."). */
@@ -175,6 +184,10 @@ const KEPT = [
   "Say hello to Oliver",
   "That is their last offer.",
   "My cousin Oliver",
+  // Sent as often when it says "over": what is missing in it is only a mark before the word.
+  "Is the concert already ова",
+  "Can you ask them when the sale is オーバー",
+  "He climbed up the fence and then fell ова",
 ];
 
 async function decide(body) {

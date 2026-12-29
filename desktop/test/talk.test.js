@@ -71,6 +71,21 @@ test('aMisheardSendWordIsFoundWithWhatComesBefore', () => {
   assert.equal(W.misheard('Hold on.', ['send it']), null);
 });
 
+test('overIsFoundByItsSoundInOtherAlphabetsAndSpellings', () => {
+  for (const w of ['Ова', 'Овер.', 'обер', 'Οβερ', 'Όβερ', 'אובר', 'أوفر', 'اوور', 'ओवर', 'ওভার', 'ஓவர்', 'ఓవర్', 'ઓવર', 'ਓਵਰ', 'ಓವರ್', 'ഓവർ', 'โอเวอร์', 'オーバー', 'オーヴァー', 'おーばー', '오버', 'ოვერ', 'օվեր', 'Ovar', 'Ouver', 'Oba']) {
+    const end = W.misheard('That is all. ' + w, ['over']);
+    assert.ok(end, w);
+    assert.equal(end.before, 'That is all.', w);
+    assert.ok(end.apart && W.isCandidate('That is all. ' + w, ['over']), w);
+  }
+  // Hums, a yes and other words in the same letters end nobody's turn.
+  for (const w of ['ممم', 'हम', 'म', 'はい', '네', '예', '오케이', 'Да', 'ок', 'ага', 'うん', 'そう', 'ne', 'Off', 'aber', 'how', 'Eva', 'about']) assert.ok(!W.isCandidate('That is all. ' + w, ['over']), w);
+  assert.ok(!W.isCandidate('That is all. Ова.', ['send it']));
+  assert.deepEqual(W.misheard('What else was open? Ова. Ова.', ['over']), { word: 'ова', before: 'What else was open?', apart: true });
+  assert.ok(W.onlySendWords('Over. Ова.', ['over']));
+  assert.ok(!W.onlySendWords('Ова.', ['over']));
+});
+
 // ------------------------------------------------------------------ the text models
 
 /** Answers in turn; null fails. */

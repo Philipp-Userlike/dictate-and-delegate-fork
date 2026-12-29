@@ -82,7 +82,54 @@ function endings(text, wordList) {
  */
 const HEARD_AS = { over: ['or', 'hold on', 'ova', 'ober', 'offer', 'oliver'] };
 
-/** The send words and how each may come out of the speech model. */
+/**
+ * What "over" sounds like in other spellings, also in other alphabets: a live service that guesses the
+ * language of a single word writes it in that language's letters ("Ова", "オーバー", "ओवर"). An o or a,
+ * then v, b or f, then a vowel or r. Hums and a yes come out in other letters as well ("ممم", "はい"):
+ * they sound different, so they aren't candidates. Without accents and vowel signs (soundsLike).
+ */
+const SOUNDS = {
+  over: new RegExp(
+    '^(?:' +
+      [
+        'h?(?:o|ou|oh|au)[vb]+[aeou][hr]?', // ova, ovar, ouver, oba
+        '[оа]у?[вбф]+[аеэо]р?', // Cyrillic
+        '[οω]υ?(?:β|φ|μπ)+[αε]ρ?', // Greek
+        '[אעה]ו+[בפו][אה]?ר?', // Hebrew
+        '[اأآع]و+[فڤبپو][اهة]?ر?', // Arabic, Persian, Urdu
+        '[अआऒओऔ][वबभफ][रॼ]?', // Devanagari, and the other scripts of India (toDevanagari)
+        'โอเ?[วบฟ][อา]*ร?', // Thai
+        '[オお][ーウう]*(?:ヴ[ァア]?|ファ|[バばワわ])[ーァアあ]*', // Japanese
+        '[오어]우?[버바벌]', // Korean
+        'ო[ვბფ][ეა]რ?', // Georgian
+        '[օո]ւ?[վբֆ][եէա]ր?', // Armenian
+      ].join('|') +
+      ')$',
+    'u',
+  ),
+};
+
+/** The scripts of India have their letters in the same order, 128 apart. */
+const toDevanagari = (s) => s.replace(/[\u0980-\u0d7f]/g, (c) => String.fromCharCode(0x900 + (c.charCodeAt(0) & 0x7f)));
+
+/** The text's last word when it sounds like one of the send words, as it stands there in lower case; otherwise null. */
+function soundsLike(text, wordList) {
+  const last = /([\p{L}\p{M}\p{N}]+)[^\p{L}\p{M}\p{N}]*$/u.exec(String(text == null ? '' : text).normalize('NFC'));
+  if (!last) return null;
+  const word = last[1].toLowerCase(),
+    bare = toDevanagari(/[ぁ-ヿ가-힣]/.test(word) ? word : normalizeMarks(word));
+  return wordList.some((w) => SOUNDS[normalize(w)] && SOUNDS[normalize(w)].test(bare)) ? word : null;
+}
+
+/** Without accents and vowel signs. */
+const normalizeMarks = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
+
+/** Whether the text ends with a send word or with what may be a misheard one. */
+function isCandidate(text, wordList) {
+  return endsWith(text, sendCandidates(wordList)) !== null || soundsLike(text, wordList) !== null;
+}
+
+/** The send words and how each may come out of the speech model, but for those only their sound tells (soundsLike). */
 function sendCandidates(wordList) {
   return wordList.flatMap((w) => [w, ...(HEARD_AS[normalize(w)] || [])]);
 }
@@ -98,7 +145,8 @@ function onlySendWords(text, wordList) {
   let exact = false;
   for (let t = String(text); normalize(t); ) {
     exact = endsWith(t, wordList) !== null;
-    t = endsWith(t, all);
+    const sound = soundsLike(t, wordList);
+    t = endsWith(t, sound ? [...all, sound] : all);
     if (t === null) return false;
   }
   return exact;
@@ -113,7 +161,7 @@ function onlySendWords(text, wordList) {
  */
 function misheard(text, wordList) {
   if (endsWith(text, wordList) !== null) return null;
-  const word = sendCandidates(wordList).map(normalize).find((w) => endsWith(text, [w]) !== null);
+  const word = sendCandidates(wordList).map(normalize).find((w) => endsWith(text, [w]) !== null) || soundsLike(text, wordList);
   if (!word) return null;
   const t = String(text).trim();
   let before = endsWith(t, [word]);
@@ -126,10 +174,10 @@ const SENTENCE_END = /[.?!…]$/;
 
 /** The text without its last n words, and without the punctuation left before them. */
 function cut(text, n) {
-  let t = text.replace(/[^\p{L}\p{N}]+$/u, '');
+  let t = text.replace(/[^\p{L}\p{M}\p{N}]+$/u, '');
   for (let i = 0; i < n; i++) {
-    t = t.replace(/[\p{L}\p{N}'’`]+$/u, '');
-    if (i < n - 1) t = t.replace(/[^\p{L}\p{N}]+$/u, '');
+    t = t.replace(/[\p{L}\p{M}\p{N}'’`]+$/u, '');
+    if (i < n - 1) t = t.replace(/[^\p{L}\p{M}\p{N}]+$/u, '');
   }
   return t.replace(/[\s,;:–—-]+$/, '').trim();
 }
@@ -148,6 +196,8 @@ module.exports = {
   endsWith,
   endings,
   sendCandidates,
+  soundsLike,
+  isCandidate,
   onlySendWords,
   misheard,
 };

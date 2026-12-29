@@ -245,6 +245,22 @@ test('aMisheardSendWordSendsWhenJevSaysSoAndIsntPartOfTheMessage', () => {
   assert.equal(w.handed.length, 2);
 });
 
+test('aSendWordInOtherLettersSendsWhenJevSaysSoAndIsntPartOfTheMessage', () => {
+  s.choose(0);
+  for (const word of ['Ова.', 'オーバー。', 'ओवर', 'ഓവർ.', 'Ovar.']) {
+    say('Das passt so. ' + word);
+    w.pass(3000);
+    assert.equal(w.handed.at(-1).text, 'Das passt so.', word);
+  }
+  assert.equal(w.handed.length, 5);
+  assert.equal(w.judged.length, 5, 'each is asked about');
+  // A hum in other letters isn't even asked about, and stays.
+  say('Und noch etwas. ممم');
+  w.pass(5000);
+  assert.equal(w.handed.length, 5);
+  assert.equal(w.judged.length, 5);
+});
+
 test('noWordOfYoursIsLostWithAMisheardSendWord', () => {
   s.choose(0);
   const sent = (...texts) => {

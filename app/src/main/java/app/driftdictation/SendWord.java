@@ -89,7 +89,59 @@ final class SendWord {
   static final java.util.Map<String, List<String>> HEARD_AS = 
       java.util.Map.of("over", List.of("or", "hold on", "ova", "ober", "offer", "oliver"));
 
-  /** The send words and how each may come out of the speech model. */
+  /**
+   * What "over" sounds like in other spellings, also in other alphabets: a live service that guesses the
+   * language of a single word writes it in that language's letters ("Ова", "オーバー", "ओवर"). An o or a,
+   * then v, b or f, then a vowel or r. Hums and a yes come out in other letters as well ("ممم", "はい"):
+   * they sound different, so they aren't candidates. Without accents and vowel signs (soundsLike).
+   */
+  private static final java.util.Map<String, java.util.regex.Pattern> SOUNDS =
+      java.util.Map.of("over", java.util.regex.Pattern.compile(String.join("|",
+          "h?(?:o|ou|oh|au)[vb]+[aeou][hr]?", // ova, ovar, ouver, oba
+          "[оа]у?[вбф]+[аеэо]р?", // Cyrillic
+          "[οω]υ?(?:β|φ|μπ)+[αε]ρ?", // Greek
+          "[אעה]ו+[בפו][אה]?ר?", // Hebrew
+          "[اأآع]و+[فڤبپو][اهة]?ر?", // Arabic, Persian, Urdu
+          "[अआऒओऔ][वबभफ][रॼ]?", // Devanagari, and the other scripts of India (toDevanagari)
+          "โอเ?[วบฟ][อา]*ร?", // Thai
+          "[オお][ーウう]*(?:ヴ[ァア]?|ファ|[バばワわ])[ーァアあ]*", // Japanese
+          "[오어]우?[버바벌]", // Korean
+          "ო[ვბფ][ეა]რ?", // Georgian
+          "[օո]ւ?[վբֆ][եէա]ր?"))); // Armenian
+
+  private static final java.util.regex.Pattern LAST = java.util.regex.Pattern.compile("([\\p{L}\\p{M}\\p{N}]+)[^\\p{L}\\p{M}\\p{N}]*$");
+
+  /** The scripts of India have their letters in the same order, 128 apart. */
+  private static String toDevanagari(String s) {
+    StringBuilder b = new StringBuilder();
+    for (char c : s.toCharArray()) b.append(c >= 0x980 && c <= 0xd7f ? (char) (0x900 + (c & 0x7f)) : c);
+    return b.toString();
+  }
+
+  /** Without accents and vowel signs. */
+  private static String withoutMarks(String s) {
+    return Normalizer.normalize(Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", ""), Normalizer.Form.NFC);
+  }
+
+  /** The text's last word when it sounds like one of the send words, as it stands there in lower case; otherwise null. */
+  static String soundsLike(String text, List<String> words) {
+    java.util.regex.Matcher m = LAST.matcher(Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFC));
+    if (!m.find()) return null;
+    String word = m.group(1).toLowerCase(Locale.ROOT);
+    String bare = toDevanagari(word.matches(".*[ぁ-ヿ가-힣].*") ? word : withoutMarks(word));
+    for (String w : words) {
+      java.util.regex.Pattern sound = SOUNDS.get(normalize(w));
+      if (sound != null && sound.matcher(bare).matches()) return word;
+    }
+    return null;
+  }
+
+  /** Whether the text ends with a send word or with what may be a misheard one. */
+  static boolean isCandidate(String text, List<String> words) {
+    return endsWith(text, sendCandidates(words)) != null || soundsLike(text, words) != null;
+  }
+
+  /** The send words and how each may come out of the speech model, but for those only their sound tells (soundsLike). */
   static List<String> sendCandidates(List<String> words) {
     List<String> out = new java.util.ArrayList<>();
     for (String w : words) {
@@ -110,7 +162,8 @@ final class SendWord {
     boolean exact = false;
     for (String t = text; !normalize(t).isEmpty(); ) {
       exact = endsWith(t, words) != null;
-      t = endsWith(t, all);
+      String sound = soundsLike(t, words), rest = endsWith(t, all);
+      t = rest == null && sound != null ? endsWith(t, List.of(sound)) : rest;
       if (t == null) return false;
     }
     return exact;
@@ -130,8 +183,12 @@ final class SendWord {
    */
   static Misheard misheard(String text, List<String> words) {
     if (endsWith(text, words) != null) return null;
-    for (String c : sendCandidates(words)) {
-      List<String> word = List.of(normalize(c));
+    List<String> all = new java.util.ArrayList<>();
+    for (String c : sendCandidates(words)) all.add(normalize(c));
+    String sound = soundsLike(text, words);
+    if (sound != null) all.add(sound);
+    for (String c : all) {
+      List<String> word = List.of(c);
       if (endsWith(text, word) == null) continue;
       String t = text.trim(), before = endsWith(t, word);
       boolean apart = sentenceEnd(before) || t.substring(before.length()).matches("(?s)\\s*[,;:–—-].*");
@@ -147,10 +204,10 @@ final class SendWord {
 
   /** The text without its last n words, and without the punctuation left before them. */
   private static String cut(String text, int n) {
-    String t = text.replaceAll("[^\\p{L}\\p{N}]+$", "");
+    String t = text.replaceAll("[^\\p{L}\\p{M}\\p{N}]+$", "");
     for (int i = 0; i < n; i++) {
-      t = t.replaceAll("[\\p{L}\\p{N}'’`]+$", "");
-      if (i < n - 1) t = t.replaceAll("[^\\p{L}\\p{N}]+$", "");
+      t = t.replaceAll("[\\p{L}\\p{M}\\p{N}'’`]+$", "");
+      if (i < n - 1) t = t.replaceAll("[^\\p{L}\\p{M}\\p{N}]+$", "");
     }
     return t.replaceAll("[\\s,;:–—-]+$", "").trim();
   }

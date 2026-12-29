@@ -117,4 +117,21 @@ public class SendWordTest {
     assertNull(SendWord.misheard("It is over.", over));
     assertNull(SendWord.misheard("Hold on.", List.of("send it")));
   }
+
+  @Test
+  public void overIsFoundByItsSoundInOtherAlphabetsAndSpellings() {
+    List<String> over = List.of("over");
+    for (String w : List.of("Ова", "Овер.", "обер", "Οβερ", "Όβερ", "אובר", "أوفر", "اوور", "ओवर", "ওভার", "ஓவர்", "ఓవర్", "ઓવર", "ਓਵਰ", "ಓವರ್", "ഓവർ", "โอเวอร์", "オーバー", "オーヴァー", "おーばー", "오버", "ოვერ", "օվեր", "Ovar", "Ouver", "Oba")) {
+      SendWord.Misheard end = SendWord.misheard("That is all. " + w, over);
+      assertNotNull(w, end);
+      assertEquals(w, "That is all.", end.before());
+      assertTrue(w, end.apart() && SendWord.isCandidate("That is all. " + w, over));
+    }
+    // Hums, a yes and other words in the same letters end nobody's turn.
+    for (String w : List.of("ممم", "हम", "म", "はい", "네", "예", "오케이", "Да", "ок", "ага", "うん", "そう", "ne", "Off", "aber", "how", "Eva", "about")) assertFalse(w, SendWord.isCandidate("That is all. " + w, over));
+    assertFalse(SendWord.isCandidate("That is all. Ова.", List.of("send it")));
+    assertEquals(new SendWord.Misheard("ова", "What else was open?", true), SendWord.misheard("What else was open? Ова. Ова.", over));
+    assertTrue(SendWord.onlySendWords("Over. Ова.", over));
+    assertFalse(SendWord.onlySendWords("Ова.", over));
+  }
 }

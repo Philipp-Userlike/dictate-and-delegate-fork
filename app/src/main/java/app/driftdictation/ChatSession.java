@@ -717,7 +717,7 @@ final class ChatSession implements SpeechLine.Events {
   private void check() {
     if (assistant == Chat.NOBODY || phase != Phase.RECORDING || sendWords.isEmpty()) return;
     String text = unsentText();
-    if (SendWord.endsWith(text, SendWord.sendCandidates(sendWords)) == null) return;
+    if (!SendWord.isCandidate(text, sendWords)) return;
     SendWord.Misheard heard = SendWord.misheard(text, sendWords);
     if (heard != null && heard.before().isEmpty() && !heard.word().equals("or")) {
       parts.log("chat: only what may be a misheard send word, nothing before it to send");
