@@ -76,6 +76,8 @@ final class SpeechLine implements Hearing {
   static volatile long QUIET_MS = 150_000;
   /** The service is to be asked for something else (renew): what it was asked for last, and is to be. */
   private int wanted, asked;
+  /** After this much sound a ping, also when kept sound goes out at once: else a slow connection looks dead until all of it is through. */
+  private static final int PING_SOUND_MS = 1000;
   /** Sent along from before that voice. */
   static final int LEAD_MS = 2000;
   static volatile long[] RETRY_MS = {1000, 2000, 4000, 8000};
@@ -88,7 +90,7 @@ final class SpeechLine implements Hearing {
   private boolean creditHeld;
   /** How often an open connection's cost so far is told. */
   static volatile long COUNT_MS = 10_000;
-  static volatile long PING_MS = 3000, DEAD_MS = 10_000, LAST_WORDS_MS = 3000, IDLE_MS = 5000;
+  static volatile long PING_MS = 250, DEAD_MS = 5000, LAST_WORDS_MS = 3000, IDLE_MS = 5000;
 
   private final class Connection {
     final int number;
@@ -96,8 +98,8 @@ final class SpeechLine implements Hearing {
     WebSocket socket;
     /** The sound it was sent begins here. */
     long from;
-    /** Sent so far. */
-    long at;
+    /** Sent so far, and at the last ping. */
+    long at, pinged;
     boolean ending;
     /** It ends so that the service finishes its words; a new connection goes on right behind it. */
     boolean turning, turn;
@@ -135,6 +137,11 @@ final class SpeechLine implements Hearing {
         } catch (RuntimeException ex) { // Counting never stops the line.
           android.util.Log.w("SpeechLine", "a cost couldn't be counted", ex);
         }
+    }
+
+    /** The service is told how much of its sound surely got there. */
+    void arrived() {
+      speech.arrived(socket.ponged - from);
     }
 
     /** Closed by the app. */
@@ -427,7 +434,7 @@ final class SpeechLine implements Hearing {
       if (brokenAt >= 0) from = Math.max(from, Math.min(brokenAt, end) - BEFORE_MS);
       again = !open || Math.max(from, keptFrom) <= done + CHUNK_MS;
       from = Math.min(end, Math.max(from, keptFrom)) / CHUNK_MS * CHUNK_MS;
-      c.from = c.at = Math.max(keptFrom, from);
+      c.from = c.at = c.pinged = Math.max(keptFrom, from);
       if (c.from > done) {
         // It isn't sent again: what was said in it is written down another way. Whether it was words nobody can tell yet, only that someone spoke.
         int voice = spoke.nextSetBit((int) (done / CHUNK_MS));
@@ -549,7 +556,7 @@ final class SpeechLine implements Hearing {
     try {
       while (true) {
         Object what = null;
-        boolean ping = false;
+        long ping = -1;
         long droppedFrom = 0, droppedTo = 0;
         synchronized (this) {
           if (c != now) return;
@@ -563,7 +570,12 @@ final class SpeechLine implements Hearing {
             i = 0;
           }
           long t = System.currentTimeMillis();
-          if (i < kept.size() && !c.turning) {
+          c.arrived();
+          if (t - c.lastPing > PING_MS || c.at - c.pinged >= PING_SOUND_MS) {
+            c.lastPing = t;
+            c.pinged = c.at;
+            ping = c.at;
+          } else if (i < kept.size() && !c.turning) {
             what = c.speech.audio(at(i));
             c.at += CHUNK_MS;
             c.sound += CHUNK_MS;
@@ -584,15 +596,13 @@ final class SpeechLine implements Hearing {
             c.lastSent = t;
             what = c.speech.keepAlive();
             if (what instanceof byte[] quiet) c.sound += quiet.length / LiveSpeech.BYTES_PER_MS;
-          } else if (t - c.lastPing > PING_MS) ping = true;
-          else {
+          } else {
             wait(200);
             continue;
           }
-          if (ping) c.lastPing = t;
         }
         if (droppedTo > droppedFrom) events.lost(droppedFrom, droppedTo);
-        if (ping) c.socket.ping();
+        if (ping >= 0) c.socket.ping(ping); // Its answer says that the sound up to here arrived.
         else if (what instanceof byte[] b) c.socket.send(b, 0, b.length);
         else c.socket.send((String) what);
       }
@@ -661,6 +671,7 @@ final class SpeechLine implements Hearing {
 
   private void heard(Connection c, String text) {
     if (!current(c)) return;
+    if (c.socket != null) c.arrived();
     c.speech.message(
         text,
         new LiveSpeech.Out() {
@@ -692,8 +703,7 @@ final class SpeechLine implements Hearing {
 
           public void done(long ms) {
             synchronized (SpeechLine.this) {
-              // Without times: the line came about a second after its last word.
-              done = Math.max(done, ms >= 0 ? c.from + ms : c.at - 1000);
+              done = Math.max(done, c.from + ms);
             }
           }
 

@@ -303,12 +303,7 @@ final class WebSocket implements AutoCloseable {
   /** The number of the last numbered ping that was answered. */
   volatile long ponged;
 
-  /** Asks the server for a pong (the live transcript's check that the connection still works). */
-  void ping() throws IOException {
-    frame(0x9, new byte[0]);
-  }
-
-  /** The same with a number (1, 2, …), so its answer isn't taken for that of an earlier one (ponged). */
+  /** Asks the server for a pong; number: which one it is, so its answer isn't taken for that of an earlier one (ponged). */
   void ping(long number) throws IOException {
     frame(0x9, java.nio.ByteBuffer.allocate(8).putLong(number).array());
   }

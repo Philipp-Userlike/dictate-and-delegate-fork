@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const http = require('http');
 const { WebSocketServer } = require('ws');
 const { SpeechLine, refusal, CHUNK } = require('../src/core/speech-line');
-const { Soniox, Mai, MAI } = require('../src/core/live-speech');
+const { Soniox, Scribe, Mai, MAI } = require('../src/core/live-speech');
 const { sleep, waitFor } = require('../src/core/util');
 
 /** refuse: the HTTP answer instead of a connection; silent: nothing it gets is answered or counted. */
@@ -18,9 +18,9 @@ async function lineServer() {
     socket.on('error', () => {});
     if (s.refuse !== null) return socket.end(s.refuse);
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const got = { pieces: [], texts: [], socket: ws, say: (text) => ws.send(text) };
+      const got = { pieces: [], pings: [], texts: [], socket: ws, say: (text) => ws.send(text) };
       ws.on('error', () => {});
-      ws.on('ping', () => !s.silent && !got.dead && ws.readyState === 1 && ws.pong());
+      ws.on('ping', (data) => !s.silent && !got.dead && ws.readyState === 1 && (got.pings.push(Number(data.toString())), ws.pong(data)));
       ws.on('message', (d, binary) => !s.silent && !got.dead && (binary ? got.pieces.push(d.readUInt16LE(0)) : got.texts.push(d.toString())));
       s.connections.push(got);
     });
@@ -36,18 +36,18 @@ async function lineServer() {
 }
 
 const NORMAL = { ...SpeechLine };
-let server, line, mai, events, used;
+let server, line, mai, scribe, events, used;
 const until = (what, ok) => waitFor(ok, 5000, what);
 const cost = (service) => used.get(service) || 0;
 
 test.beforeEach(async () => {
   Object.assign(SpeechLine, NORMAL, { RETRY_MS: [50, 100] });
   server = await lineServer();
-  [mai, events, used] = [false, [], new Map()];
+  [mai, scribe, events, used] = [false, false, [], new Map()];
   const tell = (e) => events.push(e);
   line = new SpeechLine(
     {
-      speech: () => (mai ? new Mai() : new Soniox('de', 'es', 2000)),
+      speech: () => (scribe ? new Scribe('de') : mai ? new Mai() : new Soniox('de', 'es', 2000)),
       url: () => server.url,
       headers: () => ({ Authorization: 'Bearer x' }),
       used: (service, dollars) => (assert.ok(dollars > 0), used.set(service, cost(service) + dollars)),
@@ -408,6 +408,45 @@ test('aSecondBreakBeforeAnyWordLosesNothing', async () => {
   await until('something', () => c.pieces.length > 5);
   assert.ok(c.pieces[0] <= 19, 'begins at ' + c.pieces[0]);
 });
+
+test('keptSoundIsPingedInBetweenSoASlowConnectionDoesntLookDead', async () => {
+  sound(0, 300);
+  line.start();
+  const a = await connection(1);
+  await until('all of it', () => a.pieces.length === 300);
+  await until('pinged each second of it', () => range(1, 30).every((s) => a.pings.includes(s * 1000)));
+});
+
+// A line without times says nothing about sound that is still on its way to the service.
+for (const [name, say] of [
+  ['scribe', (a) => a.say('{"message_type":"committed_transcript_with_timestamps","text":"Guten Tag."}')],
+  ['mai', (a) => (a.say('{"type":"transcript-delta","delta":"Guten Tag."}'), a.say('{"type":"transcript-partial","text":""}'), a.say('{"type":"transcript-partial","text":""}'))],
+])
+  test('aLateLineOnAStalledConnectionLosesNothing ' + name, async () => {
+    [mai, scribe] = [name === 'mai', name === 'scribe'];
+    SpeechLine.PING_MS = 100;
+    line.start();
+    await until('connected', () => events.includes('state OPEN'));
+    const a = server.connections[0];
+    for (let i = 0; i < 20; i++) {
+      sound(i, 1);
+      await sleep(20);
+    }
+    await sleep(300);
+    server.silent = true;
+    sound(20, 40);
+    await sleep(400);
+    say(a);
+    await until('the late line', () => events.some((e) => e.startsWith('line Guten Tag.')));
+    assert.ok(line.written() <= 1300, 'not written: what never got there, nor what came last, but ' + line.written());
+    server.silent = false;
+    a.socket.terminate();
+    await until('a new one', () => server.connections.length === 2 && line.state() === 'OPEN');
+    const b = server.connections[1];
+    const got = () => (scribe ? b.texts.filter((t) => t.includes('audio_base_64')).map((t) => Buffer.from(JSON.parse(t).audio_base_64, 'base64').readUInt16LE(0)) : b.pieces);
+    await until('all of it', () => got().at(-1) === 59);
+    assert.ok(got()[0] <= 13, 'begins with ' + got()[0]);
+  });
 
 test('whatWasSpokenIntoADeadConnectionIsHeardAgain', async () => {
   SpeechLine.PING_MS = 100;

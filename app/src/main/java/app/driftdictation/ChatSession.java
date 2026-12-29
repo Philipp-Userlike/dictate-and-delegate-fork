@@ -154,6 +154,8 @@ final class ChatSession implements SpeechLine.Events {
 
   private final java.util.ArrayDeque<Piece> toSpeak = new java.util.ArrayDeque<>();
   private volatile Piece speaking;
+  /** What is read, or was last, stopped because you went on talking. */
+  private boolean talkedOver;
   private String justRead = "";
   private long readUntil;
   /** When a part was last read to its end: only from then on the next one waits. */
@@ -952,7 +954,7 @@ final class ChatSession implements SpeechLine.Events {
       boolean saidMore = every == 0 && wordsSince() >= 2;
       if (older || saidMore || now - Math.max(p.since(), readAt) > WAIT_FOR_QUIET_MS) {
         toSpeak.poll();
-        unheard(p, "");
+        unheard(p, "", older || saidMore);
         changed(true);
         continue;
       }
@@ -962,6 +964,7 @@ final class ChatSession implements SpeechLine.Events {
       if (live != null || sound || now < sentSoundUntil || now - lastWordAt < QUIET_MS) return;
       toSpeak.poll();
       speaking = p;
+      talkedOver = false;
       justRead = (justRead.length() > 600 ? justRead.substring(justRead.length() - 600) : justRead) + " " + p.text();
       changed(false);
       parts.speak(p, chars -> parts.run(() -> spoke(p, chars)));
@@ -995,21 +998,26 @@ final class ChatSession implements SpeechLine.Events {
     if (chars < 0 || chars >= p.text().length()) {
       if (i != null && i.heard.isEmpty()) i.heard = Chat.HEARD;
       if (p.number() > 0) parts.heard(p.from(), p.number());
-    } else unheard(p, p.text().substring(0, Math.max(0, chars)));
+    } else unheard(p, p.text().substring(0, Math.max(0, chars)), talkedOver);
     changed(true);
     speakNext();
     tick();
   }
 
-  private void unheard(Piece p, String upTo) {
+  /** talkedOver: because you went on talking; else it is still offered to read. */
+  private void unheard(Piece p, String upTo, boolean talkedOver) {
     Chat.Item i = chat.get(p.item());
-    if (i != null) i.heard = upTo.isBlank() && !Chat.HEARD.equals(i.heard) && !Chat.PART.equals(i.heard) ? Chat.MISSED : Chat.PART;
+    if (i != null) {
+      i.heard = upTo.isBlank() && !Chat.HEARD.equals(i.heard) && !Chat.PART.equals(i.heard) ? Chat.MISSED : Chat.PART;
+      if (talkedOver && p.number() > 0) i.fresh = false; // The assistant is told it wasn't heard and says it again if it still matters. The built-in one (number 0) isn't told: its answers stay offered.
+    }
     if (p.number() > 0) missed.add(new Missed(p.from(), p.number(), upTo));
   }
 
   /** Stops reading. why "": you switched it off, so nothing counts as missed. */
   private void quiet(String why) {
-    if (!why.isEmpty()) for (Piece p : toSpeak) unheard(p, "");
+    talkedOver = why.equals(Chat.PART);
+    if (!why.isEmpty()) for (Piece p : toSpeak) unheard(p, "", talkedOver);
     toSpeak.clear();
     if (speaking != null) parts.stopSpeaking(); // It tells how far it got (spoke).
   }

@@ -187,6 +187,7 @@ public class LiveSpeechTest {
       for (; sent < e.getLong("at"); sent += 100) {
         clock[0] = sent;
         s.audio(new byte[3200]);
+        s.arrived(sent + 100);
       }
       clock[0] = e.getLong("at");
       all.append(m.optString("delta"));
@@ -235,10 +236,16 @@ public class LiveSpeechTest {
     Heard h = new Heard();
     // 20 s from before a break, sent at once: it hasn't heard them yet.
     for (int i = 0; i < 200; i++) s.audio(new byte[3200]);
+    s.arrived(20_000);
     clock[0] = 1000;
     s.message(part("transcript-partial", "text", ""), h);
-    assertEquals(3000, h.done);
+    assertEquals(2000, h.done);
     clock[0] = 9000;
+    s.message(part("transcript-partial", "text", ""), h);
+    assertEquals(19_000, h.done);
+    // 5 s that are still on their way, however long that takes.
+    for (int i = 0; i < 50; i++) s.audio(new byte[3200]);
+    clock[0] = 60_000;
     s.message(part("transcript-partial", "text", ""), h);
     assertEquals(19_000, h.done);
   }

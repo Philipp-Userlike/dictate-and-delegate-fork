@@ -33,6 +33,8 @@ const CHUNK_MS = 100,
 /** Sound kept: a minute without a connection, and what was unfinished before. */
 const KEEP_CHUNKS = 900;
 const BEFORE_MS = 30_000;
+/** After this much sound a ping, also when kept sound goes out at once: else a slow connection looks dead until all of it is through. */
+const PING_SOUND_MS = 1000;
 /** Sent along from before the voice that opens a resting connection again. */
 const LEAD_MS = 2000;
 /**
@@ -52,8 +54,8 @@ class Connection {
   constructor(line, number, speech) {
     Object.assign(this, { line, number, speech });
     this.socket = null;
-    /** The sound it was sent begins here; sent so far. */
-    this.from = this.at = 0;
+    /** The sound it was sent begins here; sent so far; and at the last ping. */
+    this.from = this.at = this.pinged = 0;
     this.ending = false;
     /** It ends so that the service finishes its words; a new connection goes on right behind it. */
     this.turning = this.turn = false;
@@ -86,6 +88,11 @@ class Connection {
     } catch (ex) {
       this.line.events.log("speech: a cost couldn't be counted: " + words(ex)); // Counting never stops the line.
     }
+  }
+
+  /** The service is told how much of its sound surely got there. */
+  arrived() {
+    this.speech.arrived(this.socket.ponged() - this.from);
   }
 
   /** Closed by the app. */
@@ -317,7 +324,7 @@ class SpeechLine {
     if (this.brokenAt >= 0) from = Math.max(from, Math.min(this.brokenAt, end) - BEFORE_MS);
     const heardAgain = !this.unfinished || Math.max(from, this.keptFrom) <= this.done + CHUNK_MS;
     from = Math.trunc(Math.min(end, Math.max(from, this.keptFrom)) / CHUNK_MS) * CHUNK_MS;
-    c.from = c.at = Math.max(this.keptFrom, from);
+    c.from = c.at = c.pinged = Math.max(this.keptFrom, from);
     this.spoke = this.spoke.filter((n) => n >= Math.trunc(this.done / CHUNK_MS));
     if (c.from > this.done) {
       // It isn't sent again: what was said in it is written down from the recording. Whether it was words nobody can tell yet, only that someone spoke.
@@ -424,6 +431,13 @@ class SpeechLine {
     }
     const t = Date.now();
     let what;
+    if (t - c.lastPing > SpeechLine.PING_MS || c.at - c.pinged >= PING_SOUND_MS) {
+      c.lastPing = t;
+      c.pinged = c.at;
+      c.socket.ping(c.at); // Its answer says that the sound up to here arrived.
+      return true;
+    }
+    c.arrived();
     if (i < this.kept.length && !c.turning) {
       what = c.speech.audio(this.kept[i]);
       c.at += CHUNK_MS;
@@ -440,10 +454,6 @@ class SpeechLine {
     } else if (t - c.lastSent > SpeechLine.IDLE_MS && !c.ending && (what = c.speech.keepAlive()) !== null) {
       c.lastSent = t;
       if (Buffer.isBuffer(what)) c.sound += Math.trunc(what.length / BYTES_PER_MS);
-    } else if (t - c.lastPing > SpeechLine.PING_MS) {
-      c.lastPing = t;
-      c.socket.ping();
-      return true;
     } else return false;
     c.socket.send(what);
     return true;
@@ -487,6 +497,7 @@ class SpeechLine {
     if (!this.current(c)) return;
     const { events } = this;
     const voice = (v) => (v ? c.number + '.' + v : '');
+    if (c.socket) c.arrived();
     c.speech.message(text, {
       partial: (t, lang, v, tr) => {
         this.unfinished = t !== '';
@@ -500,8 +511,7 @@ class SpeechLine {
       },
       moreTranslation: (t, v) => events.moreTranslation(t, voice(v)),
       nothing: () => events.nothing(),
-      // Without times: the line came about a second after its last word.
-      done: (ms) => (this.done = Math.max(this.done, ms >= 0 ? c.from + ms : c.at - 1000)),
+      done: (ms) => (this.done = Math.max(this.done, c.from + ms)),
       problem: (code, detail, more) => {
         if (code === 'not_understood') events.log('speech: a message not understood, ' + detail.length + ' characters'); // Not what it says: it can be what someone said.
         else if (more) this.lost(c, detail, code);
@@ -600,8 +610,8 @@ Object.assign(SpeechLine, {
   RETRY_MS: [1000, 2000, 4000, 8000],
   HELD_MS: [5000, 15_000, 30_000, 60_000],
   COUNT_MS: 10_000,
-  PING_MS: 3000,
-  DEAD_MS: 10_000,
+  PING_MS: 250,
+  DEAD_MS: 5000,
   LAST_WORDS_MS: 3000,
   IDLE_MS: 5000,
   refusal,

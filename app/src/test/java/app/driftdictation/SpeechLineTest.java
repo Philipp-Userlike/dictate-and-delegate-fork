@@ -22,6 +22,7 @@ public class SpeechLineTest {
   /** What one connection got: its sound as the numbers of the 100 ms pieces, and its texts. */
   static final class Got {
     final List<Integer> pieces = new CopyOnWriteArrayList<>();
+    final List<Long> pings = new CopyOnWriteArrayList<>();
     final List<String> texts = new CopyOnWriteArrayList<>();
     volatile OutputStream out;
     volatile Socket socket;
@@ -122,7 +123,9 @@ public class SpeechLineTest {
           else if (op == 1) g.texts.add(new String(b, StandardCharsets.UTF_8));
           else if (op == 9)
             synchronized (g) {
-              g.out.write(new byte[] {(byte) 0x8a, 0});
+              g.pings.add(java.nio.ByteBuffer.wrap(b).getLong());
+              g.out.write(new byte[] {(byte) 0x8a, (byte) b.length});
+              g.out.write(b);
               g.out.flush();
             }
         }
@@ -135,7 +138,7 @@ public class SpeechLineTest {
   private Server server;
   private final long[] retry = SpeechLine.RETRY_MS;
   private SpeechLine line;
-  private volatile boolean mai;
+  private volatile boolean mai, scribe;
 
   private final List<String> events = new CopyOnWriteArrayList<>();
   private final SpeechLine.Events heard =
@@ -193,7 +196,7 @@ public class SpeechLineTest {
         new SpeechLine(
             new SpeechLine.Service() {
               public LiveSpeech speech() {
-                return mai ? new LiveSpeech.Mai() : new LiveSpeech.Soniox("de", "es", 2000);
+                return scribe ? new LiveSpeech.Scribe("de") : mai ? new LiveSpeech.Mai() : new LiveSpeech.Soniox("de", "es", 2000);
               }
 
               public String url() {
@@ -222,8 +225,8 @@ public class SpeechLineTest {
     SpeechLine.RETRY_MS = retry;
     SpeechLine.QUIET_MS = 150_000;
     SpeechLine.COUNT_MS = 10_000;
-    SpeechLine.PING_MS = 3000;
-    SpeechLine.DEAD_MS = 10_000;
+    SpeechLine.PING_MS = 250;
+    SpeechLine.DEAD_MS = 5000;
     SpeechLine.LAST_WORDS_MS = 3000;
     server.close();
   }
@@ -284,6 +287,65 @@ public class SpeechLineTest {
     b.say("{\"tokens\":[" + token("Ich komme.", true, 300, 900) + ",{\"text\":\"<end>\",\"is_final\":true}]}");
     until("times go on, the voice is a new one", () -> events.contains("line Ich komme. 2.1 2200-2800"));
     assertTrue(events.contains("line Guten Tag. 1.1 100-1900"));
+  }
+
+  @Test
+  public void keptSoundIsPingedInBetweenSoASlowConnectionDoesntLookDead() throws Exception {
+    sound(0, 300);
+    line.start();
+    Got a = connection(1);
+    until("all of it", () -> a.pieces.size() == 300);
+    for (long s = 1; s < 30; s++) {
+      long at = s * 1000;
+      until("pinged at " + at, () -> a.pings.contains(at));
+    }
+  }
+
+  @Test
+  public void aLateLineOnAStalledConnectionLosesNothingWithScribe() throws Exception {
+    scribe = true;
+    aLateLineOnAStalledConnection("{\"message_type\":\"committed_transcript_with_timestamps\",\"text\":\"Guten Tag.\"}");
+  }
+
+  @Test
+  public void aLateLineOnAStalledConnectionLosesNothingWithMai() throws Exception {
+    mai = true;
+    aLateLineOnAStalledConnection("{\"type\":\"transcript-delta\",\"delta\":\"Guten Tag.\"}", "{\"type\":\"transcript-partial\",\"text\":\"\"}", "{\"type\":\"transcript-partial\",\"text\":\"\"}");
+  }
+
+  /** A line without times says nothing about sound that is still on its way to the service. */
+  private void aLateLineOnAStalledConnection(String... says) throws Exception {
+    SpeechLine.PING_MS = 100;
+    line.start();
+    until("connected", () -> events.contains("state OPEN"));
+    Got a = server.connection(1, false);
+    for (int i = 0; i < 20; i++) {
+      sound(i, 1);
+      Thread.sleep(20);
+    }
+    Thread.sleep(300);
+    server.silent = true;
+    sound(20, 40);
+    Thread.sleep(400);
+    for (String s : says) a.say(s);
+    until("the late line", () -> events.stream().anyMatch(e -> e.startsWith("line Guten Tag.")));
+    assertTrue("not written: what never got there, nor what came last, but " + line.written(), line.written() <= 1300);
+    server.silent = false;
+    a.socket.close();
+    Got b = server.connection(2, false);
+    until("all of it", () -> !pieces(b).isEmpty() && pieces(b).get(pieces(b).size() - 1) == 59);
+    assertTrue("begins with " + pieces(b).get(0), pieces(b).get(0) <= 13);
+  }
+
+  /** Its sound, also when the service gets it as text. */
+  private List<Integer> pieces(Got g) {
+    if (!scribe) return g.pieces;
+    List<Integer> l = new ArrayList<>();
+    for (String t : g.texts) {
+      byte[] b = java.util.Base64.getDecoder().decode(t.replaceAll(".*\"audio_base_64\":\"([^\"]+)\".*", "$1"));
+      l.add((b[0] & 0xff) | (b[1] & 0xff) << 8);
+    }
+    return l;
   }
 
   @Test

@@ -368,6 +368,41 @@ test('twoWordsStopItAndTheAssistantIsToldWhatWasHeard', () => {
   assert.deepEqual(told('Danke.'), [], 'told once');
 });
 
+test('anAnswerYouTalkedOverIsntOfferedAnyMore', () => {
+  s.choose(0);
+  s.aloud(true);
+  const offered = () => items().filter((i) => i.who === 'ASSISTANT' && i.fresh).map((i) => i.text);
+  ask('Erzähl.');
+  answer('rec-1', 7, 'Also, das ist eine lange Geschichte.');
+  w.pass(3000);
+  w.cutAt = 5;
+  assert.deepEqual(offered(), ['Also, das ist eine lange Geschichte.']);
+  s.partial('warte mal kurz', 'de', '1.1', null);
+  assert.deepEqual(offered(), [], 'talked over');
+  ask('Warte mal kurz.');
+  s.partial('und noch etwas', 'de', '1.1', null);
+  answer('rec-2', 8, 'Gut.');
+  w.pass(3000);
+  assert.deepEqual(offered(), [], 'came while you were talking');
+  assert.deepEqual(told('Und noch etwas.').map((m) => m.number), [8], 'the assistant knows');
+  s.aloud(false);
+  answer('rec-3', 9, 'Bitte.');
+  assert.deepEqual(offered(), ['Bitte.'], 'without reading aloud it is');
+});
+
+test('anAnswerThatStoppedForAnotherReasonIsStillOffered', () => {
+  s.choose(0);
+  s.aloud(true);
+  const fresh = () => items().find((i) => i.who === 'ASSISTANT').fresh;
+  ask('Erzähl.');
+  answer('rec-1', 7, 'Also, das ist eine lange Geschichte.');
+  w.pass(3000);
+  w.cutAt = 5;
+  s.aloud(false);
+  assert.equal(items().find((i) => i.who === 'ASSISTANT').heard, Chat.PART);
+  assert.ok(fresh(), 'reading aloud was switched off');
+});
+
 test('whatNeverFoundSilenceIsNotReadLater', () => {
   s.choose(0);
   s.aloud(true);

@@ -98,6 +98,8 @@ class ChatSession {
     this.heardMs = 0;
     this.toSpeak = [];
     this.speaking = null;
+    /** What is read, or was last, stopped because you went on talking. */
+    this.talkedOver = false;
     this.justRead = '';
     this.readUntil = 0;
     /** When a part was last read to its end: only from then on the next one waits. */
@@ -772,7 +774,7 @@ class ChatSession {
       const saidMore = this.seconds === 0 && this.wordsSince() >= 2;
       if (older || saidMore || now - Math.max(p.since, this.readAt) > ChatSession.WAIT_FOR_QUIET_MS) {
         this.toSpeak.shift();
-        this.unheard(p, '');
+        this.unheard(p, '', older || saidMore);
         this.changed(true);
         continue;
       }
@@ -782,6 +784,7 @@ class ChatSession {
       if (this.live || sound || now < this.sentSoundUntil || now - this.lastWordAt < ChatSession.QUIET_MS) return;
       this.toSpeak.shift();
       this.speaking = p;
+      this.talkedOver = false;
       this.justRead = this.justRead.slice(-600) + ' ' + p.text;
       this.changed(false);
       this.parts.speak(p, (chars) => this.parts.run(() => this.spoke(p, chars)));
@@ -816,21 +819,26 @@ class ChatSession {
     if (chars < 0 || chars >= p.text.length) {
       if (i && !i.heard) i.heard = HEARD;
       if (p.number > 0) this.parts.heard(p.from, p.number);
-    } else this.unheard(p, p.text.substring(0, chars));
+    } else this.unheard(p, p.text.substring(0, chars), this.talkedOver);
     this.changed(true);
     this.speakNext();
     this.tick();
   }
 
-  unheard(p, upTo) {
+  /** talkedOver: because you went on talking; else it is still offered to read. */
+  unheard(p, upTo, talkedOver) {
     const i = this.chat.get(p.item);
-    if (i) i.heard = !upTo.trim() && i.heard !== HEARD && i.heard !== PART ? MISSED : PART;
+    if (i) {
+      i.heard = !upTo.trim() && i.heard !== HEARD && i.heard !== PART ? MISSED : PART;
+      if (talkedOver && p.number > 0) i.fresh = false; // The assistant is told it wasn't heard and says it again if it still matters. The built-in one (number 0) isn't told: its answers stay offered.
+    }
     if (p.number > 0) this.notHeard.push({ from: p.from, number: p.number, upTo });
   }
 
   /** Stops reading. why "": you switched it off, so nothing counts as missed. */
   quiet(why) {
-    if (why) for (const p of this.toSpeak) this.unheard(p, '');
+    this.talkedOver = why === PART;
+    if (why) for (const p of this.toSpeak) this.unheard(p, '', this.talkedOver);
     this.toSpeak = [];
     if (this.speaking) this.parts.stopSpeaking(); // It tells how far it got (spoke).
   }

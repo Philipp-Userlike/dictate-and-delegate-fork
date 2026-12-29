@@ -132,6 +132,7 @@ test('maiRealAnswer', () => {
     for (; sent < at; sent += 100) {
       clock = sent;
       s.audio(Buffer.alloc(3200));
+      s.arrived(sent + 100);
     }
     clock = at;
     all += m.delta || '';
@@ -178,10 +179,16 @@ test('maiKnowsAboutHowFarItHasHeard', () => {
   const h = heard();
   // 20 s from before a break, sent at once: it hasn't heard them yet.
   for (let i = 0; i < 200; i++) s.audio(Buffer.alloc(3200));
+  s.arrived(20_000);
   clock = 1000;
   s.message(part('transcript-partial', 'text', ''), h);
-  assert.equal(h.doneTo, 3000);
+  assert.equal(h.doneTo, 2000);
   clock = 9000;
+  s.message(part('transcript-partial', 'text', ''), h);
+  assert.equal(h.doneTo, 19_000);
+  // 5 s that are still on their way, however long that takes.
+  for (let i = 0; i < 50; i++) s.audio(Buffer.alloc(3200));
+  clock = 60_000;
   s.message(part('transcript-partial', 'text', ''), h);
   assert.equal(h.doneTo, 19_000);
 });
