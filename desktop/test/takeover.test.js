@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Takeover } = require('../src/core/takeover');
 
-const KEYS = { soniox: 'a', inworld: 'b', scribe: 'b' };
+const KEYS = { soniox: 'a', inworld: 'b', scribe: 'b', mai: 'c' };
 const who = (...both) => new Takeover(() => both, () => false, (s) => KEYS[s]);
 
 test('aRefusedServiceIsReplacedAtOnceAndForGood', () => {
@@ -111,4 +111,39 @@ test('translatingSwitchedOnWhileItFailsBlamesNobodyElse', () => {
   translating = true;
   assert.ok(t.instead('offline', 'x', false, 3));
   assert.equal(t.next(), 'soniox');
+});
+
+test('allAreTriedInTheirOrder', () => {
+  const t = who('soniox', 'inworld', 'scribe', 'mai');
+  t.next();
+  assert.ok(t.instead('service_no_credit', 'x', true, 0));
+  assert.equal(t.next(), 'inworld');
+  assert.ok(t.instead('provider_refused', 'x', true, 0));
+  assert.equal(t.next(), 'scribe');
+  assert.deepEqual(t.standIn(), { chosen: 'soniox', now: 'scribe', code: 'service_no_credit', detail: 'x' });
+  assert.ok(t.instead('key_refused', 'y', true, 0));
+  assert.equal(t.next(), 'mai');
+  assert.ok(!t.instead('service_no_credit', 'z', true, 0), 'none is left');
+  assert.deepEqual(t.refusals().map((r) => r.service), ['soniox', 'inworld', 'scribe', 'mai']);
+});
+
+test('aKeyWithoutCreditSkipsAllThatRunWithIt', () => {
+  const t = who('inworld', 'scribe', 'mai', 'soniox');
+  t.next();
+  assert.ok(t.instead('service_no_credit', 'x', true, 0));
+  assert.equal(t.next(), 'mai');
+  const held = who('inworld', 'scribe', 'mai');
+  held.next();
+  assert.ok(held.instead('credit_held', 'x', false, 1));
+  assert.equal(held.next(), 'mai');
+});
+
+test('whenNoneCanBeReachedTheyTakeTurnsAndComeRound', () => {
+  const t = who('soniox', 'inworld', 'scribe');
+  const asked = [t.next()];
+  for (let i = 3; i < 7; i++) {
+    assert.ok(t.instead('offline', 'x', false, i));
+    asked.push(t.next());
+  }
+  assert.deepEqual(asked, ['soniox', 'inworld', 'scribe', 'soniox', 'inworld']);
 });

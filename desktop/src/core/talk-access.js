@@ -19,20 +19,21 @@ const VERCEL_KEY = 'vercelKey';
 /** Setting: which live service; "" chooses by itself. */
 const SERVICE = 'talkService',
   AUTO = '';
-/** Setting: which one takes over when that one doesn't work; "" chooses by itself. */
-const BACKUP = 'talkBackup',
-  NONE = 'none';
+/**
+ * Setting: which ones take over when that one doesn't work, in which order: "scribe,-inworld". A "-" is
+ * switched off. What isn't named comes after them, in the order below, switched on.
+ */
+const BACKUP = 'talkBackup';
 
 /**
- * The live services, in the order they are offered. Without a choice, the first other one with a key
- * takes over, but never MAI. key: the vault entry it runs with; tells: it tells languages apart, which translating needs; cloud: the cloud has it too;
+ * The live services, in the order they are offered and take over; MAI last, as it costs the most. key: the vault entry it runs with; tells: it tells languages apart, which translating needs; cloud: the cloud has it too;
  * hour: about what an hour costs, in dollars, at the list prices of December 2026.
  */
 const SERVICES = {
   [SONIOX]: { title: 'Soniox', key: SONIOX_KEY, tells: true, cloud: true, hour: '0.15' },
   [INWORLD]: { title: 'Inworld', key: openrouter.KEY, tells: false, cloud: false, hour: '0.10' },
-  [MAI]: { title: 'MAI', key: VERCEL_KEY, tells: false, cloud: false, hour: '0.54' },
   [SCRIBE]: { title: 'ElevenLabs Scribe', key: openrouter.KEY, tells: true, cloud: true, hour: '0.22' },
+  [MAI]: { title: 'MAI', key: VERCEL_KEY, tells: false, cloud: false, hour: '0.54' },
 };
 const ALL = Object.keys(SERVICES);
 
@@ -67,14 +68,42 @@ function which(ctx, translating) {
   return cloudOn(ctx) || sonioxKey(ctx) ? SONIOX : SCRIBE;
 }
 
-/** The one that takes over when the chosen one doesn't work, "" for none. By itself the first other one with a key. Not in the cloud: it's all one account. */
-function backup(ctx, translating) {
-  const chosen = ctx.prefs.get(BACKUP, AUTO),
-    main = which(ctx, translating);
-  if (chosen === NONE || cloudOn(ctx)) return '';
-  const can = ALL.filter((s) => s !== main && hasKey(ctx, s) && (SERVICES[s].tells || !translating));
-  // MAI is billed by Vercel, through an account of its own, and costs by far the most: only when chosen.
-  return can.includes(chosen) ? chosen : can.find((s) => s !== MAI) || '';
+/** The setting, complete: [{ id, on }]. */
+function order(prefs) {
+  const out = [];
+  for (const t of String(prefs.get(BACKUP, AUTO) || '').split(',')) {
+    const id = t.replace(/^-/, '');
+    if (ALL.includes(id) && !out.some((x) => x.id === id)) out.push({ id, on: t === id });
+  }
+  for (const id of ALL) if (!out.some((x) => x.id === id)) out.push({ id, on: true });
+  return out;
+}
+
+const save = (prefs, all) => prefs.set(BACKUP, all.map((x) => (x.on ? '' : '-') + x.id).join(','));
+
+/** Takes over from now on, or not. */
+function turn(prefs, id, on) {
+  save(prefs, order(prefs).map((x) => (x.id === id ? { id, on } : x)));
+}
+
+/** Tried before the one that is above it on the page: the chosen one and those without a key aren't in that list. */
+function up(ctx, id) {
+  const all = order(ctx.prefs),
+    shown = all.filter((x) => x.id !== which(ctx, false) && hasKey(ctx, x.id)),
+    at = shown.findIndex((x) => x.id === id);
+  if (at < 1) return;
+  all.splice(all.indexOf(shown[at]), 1);
+  all.splice(all.indexOf(shown[at - 1]), 0, shown[at]);
+  save(ctx.prefs, all);
+}
+
+/** The ones that take over when the chosen one doesn't work, in their order: all with a key that aren't switched off. Not in the cloud: it's all one account. */
+function backups(ctx, translating) {
+  if (cloudOn(ctx)) return [];
+  const main = which(ctx, translating);
+  return order(ctx.prefs)
+    .filter((x) => x.on && x.id !== main && hasKey(ctx, x.id) && (SERVICES[x.id].tells || !translating))
+    .map((x) => x.id);
 }
 
 const title = (service) => SERVICES[service].title;
@@ -86,9 +115,9 @@ function name(ctx, s) {
 
 /** The same, and the one that takes over. */
 function names(ctx) {
-  const b = backup(ctx, false);
+  const b = backups(ctx, false).map(title).join(', ');
   const s = which(ctx, false);
-  return (cloudOn(ctx) || hasKey(ctx, s) ? name(ctx, s) : title(s) + ' · ' + tr('needs a key for %1$s', { [SONIOX_KEY]: 'Soniox', [VERCEL_KEY]: 'Vercel', [openrouter.KEY]: 'OpenRouter' }[SERVICES[s].key])) + (b ? ' · ' + tr('otherwise %1$s', title(b)) : '');
+  return (cloudOn(ctx) || hasKey(ctx, s) ? name(ctx, s) : title(s) + ' · ' + tr('needs a key for %1$s', { [SONIOX_KEY]: 'Soniox', [VERCEL_KEY]: 'Vercel', [openrouter.KEY]: 'OpenRouter' }[SERVICES[s].key])) + (b ? ' · ' + tr('otherwise %1$s', b) : '');
 }
 
 /** Why nothing can listen, "" when something can. */
@@ -108,12 +137,12 @@ const text = (ctx) => openrouter.ready(ctx);
  * SpeechLine's service. kind: what it's for in the cloud's usage list; translating(): whether this recording is being
  * translated;
  * speech(service): made anew for each connection; used(service, dollars): what it costs, told as it
- * goes. When the chosen one doesn't work, the backup takes over (Takeover).
+ * goes. When the chosen one doesn't work, the next one takes over (Takeover).
  */
 function service(ctx, kind, translating, speech, used) {
   let now = null,
     cloud = cloudOn(ctx);
-  const who = new Takeover((t) => [which(ctx, t), backup(ctx, t)].filter(Boolean), translating, (s) => SERVICES[s].key);
+  const who = new Takeover((t) => [which(ctx, t), ...backups(ctx, t)], translating, (s) => SERVICES[s].key);
   return {
     speech() {
       if (cloud !== cloudOn(ctx)) {
@@ -198,7 +227,6 @@ module.exports = {
   SERVICE,
   AUTO,
   BACKUP,
-  NONE,
   SERVICES,
   ALL,
   SONIOX,
@@ -209,7 +237,10 @@ module.exports = {
   sonioxKey,
   vercelKey,
   which,
-  backup,
+  order,
+  backups,
+  turn,
+  up,
   title,
   name,
   names,

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,20 +32,23 @@ final class TalkAccess {
   static final String VERCEL_KEY = "vercelKey";
   /** Setting: which live service; "" chooses by itself. */
   static final String SERVICE = "talkService", AUTO = "", SONIOX = "soniox", SCRIBE = "scribe", MAI = "mai", INWORLD = "inworld";
-  /** Setting: which one takes over when that one doesn't work; "" chooses by itself. */
-  static final String BACKUP = "talkBackup", NONE = "none";
+  /**
+   * Setting: which ones take over when that one doesn't work, in which order: "scribe,-inworld". A "-" is
+   * switched off. What isn't named comes after them, in the order below, switched on.
+   */
+  static final String BACKUP = "talkBackup";
 
   /** key: the Vault entry it runs with; tells: it tells languages apart, which translating needs; cloud: the cloud has it too; hour: about what an hour costs, in dollars, at the list prices of December 2026. */
   record Live(String title, String key, boolean tells, boolean cloud, String hour) {}
 
-  /** The live services, in the order they are offered. Without a choice, the first other one with a key takes over, but never MAI. */
+  /** The live services, in the order they are offered and take over; MAI last, as it costs the most. */
   static final Map<String, Live> SERVICES = new LinkedHashMap<>();
 
   static {
     SERVICES.put(SONIOX, new Live("Soniox", SONIOX_KEY, true, true, "0.15"));
     SERVICES.put(INWORLD, new Live("Inworld", OpenRouter.KEY, false, false, "0.10"));
-    SERVICES.put(MAI, new Live("MAI", VERCEL_KEY, false, false, "0.54"));
     SERVICES.put(SCRIBE, new Live("ElevenLabs Scribe", OpenRouter.KEY, true, true, "0.22"));
+    SERVICES.put(MAI, new Live("MAI", VERCEL_KEY, false, false, "0.54"));
   }
 
   static String sonioxKey(Context c) {
@@ -76,13 +80,61 @@ final class TalkAccess {
     return Cloud.on() || !sonioxKey(c).isEmpty() ? SONIOX : SCRIBE;
   }
 
-  /** The one that takes over when the chosen one doesn't work, "" for none. By itself the first other one with a key. Not in the cloud: it's all one account. */
-  static String backup(Context c, boolean translating) {
-    String chosen = prefs(c).getString(BACKUP, AUTO), main = which(c, translating);
-    if (chosen.equals(NONE) || Cloud.on()) return "";
-    List<String> can = SERVICES.keySet().stream().filter(s -> !s.equals(main) && hasKey(c, s) && (SERVICES.get(s).tells || !translating)).toList();
-    // MAI is billed by Vercel, through an account of its own, and costs by far the most: only when chosen.
-    return can.contains(chosen) ? chosen : can.stream().filter(s -> !s.equals(MAI)).findFirst().orElse("");
+  /** One in the order, and whether it takes over. */
+  record Step(String service, boolean on) {}
+
+  /** The setting, complete. */
+  static List<Step> order(String setting) {
+    Map<String, Boolean> on = new LinkedHashMap<>();
+    for (String t : setting.split(",")) {
+      String id = t.startsWith("-") ? t.substring(1) : t;
+      if (SERVICES.containsKey(id)) on.putIfAbsent(id, t.equals(id));
+    }
+    for (String id : SERVICES.keySet()) on.putIfAbsent(id, true);
+    return new ArrayList<>(on.entrySet().stream().map(e -> new Step(e.getKey(), e.getValue())).toList());
+  }
+
+  static List<Step> order(Context c) {
+    return order(prefs(c).getString(BACKUP, AUTO));
+  }
+
+  static String setting(List<Step> order) {
+    return String.join(",", order.stream().map(s -> (s.on ? "" : "-") + s.service).toList());
+  }
+
+  private static void save(Context c, List<Step> order) {
+    prefs(c).edit().putString(BACKUP, setting(order)).apply();
+  }
+
+  /** Takes over from now on, or not. */
+  static void turn(Context c, String service, boolean on) {
+    List<Step> all = order(c);
+    all.replaceAll(s -> s.service.equals(service) ? new Step(service, on) : s);
+    save(c, all);
+  }
+
+  /** The ones that can take over, as the page shows them: not the chosen one, and only with a key. */
+  static List<Step> shown(Context c) {
+    String main = which(c, false);
+    return order(c).stream().filter(s -> !s.service.equals(main) && hasKey(c, s.service)).toList();
+  }
+
+  /** Tried before the one that is above it on the page. */
+  static void up(Context c, String service) {
+    List<Step> all = order(c), shown = shown(c);
+    for (int i = 1; i < shown.size(); i++)
+      if (shown.get(i).service.equals(service)) {
+        all.remove(shown.get(i));
+        all.add(all.indexOf(shown.get(i - 1)), shown.get(i));
+        save(c, all);
+      }
+  }
+
+  /** The ones that take over when the chosen one doesn't work, in their order: all with a key that aren't switched off. Not in the cloud: it's all one account. */
+  static List<String> backups(Context c, boolean translating) {
+    if (Cloud.on()) return List.of();
+    String main = which(c, translating);
+    return order(c).stream().filter(s -> s.on && !s.service.equals(main) && hasKey(c, s.service) && (SERVICES.get(s.service).tells || !translating)).map(Step::service).toList();
   }
 
   static boolean hasKey(Context c, String service) {
@@ -106,9 +158,9 @@ final class TalkAccess {
 
   /** The same, and the one that takes over. */
   static String names(Context c) {
-    String b = backup(c, false);
+    String b = String.join(", ", backups(c, false).stream().map(TalkAccess::title).toList());
     String s = which(c, false);
-    return (Cloud.on() || hasKey(c, s) ? name(c, s) : title(s) + " · " + tr("needs a key for %1$s", whose(s))) + (b.isEmpty() ? "" : " · " + tr("otherwise %1$s", title(b)));
+    return (Cloud.on() || hasKey(c, s) ? name(c, s) : title(s) + " · " + tr("needs a key for %1$s", whose(s))) + (b.isEmpty() ? "" : " · " + tr("otherwise %1$s", b));
   }
 
   /** Why nothing can listen, "" when something can. */
@@ -126,13 +178,14 @@ final class TalkAccess {
     return OpenRouter.ready(c);
   }
 
-  /** The chosen service and the one that takes over, for a recording. */
+  /** The chosen service and those that take over, for a recording. */
   static Takeover takeover(Context context, BooleanSupplier translating) {
     Context c = context.getApplicationContext();
     return new Takeover(
         t -> {
-          String b = backup(c, t);
-          return b.isEmpty() ? List.of(which(c, t)) : List.of(which(c, t), b);
+          List<String> all = new ArrayList<>(List.of(which(c, t)));
+          all.addAll(backups(c, t));
+          return all;
         },
         translating,
         s -> SERVICES.get(s).key);

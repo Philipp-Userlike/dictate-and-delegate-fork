@@ -8,7 +8,7 @@ import org.junit.Test;
 
 /** Which live service writes when one doesn't work. */
 public class TakeoverTest {
-  private static final Map<String, String> KEYS = Map.of("soniox", "a", "inworld", "b", "scribe", "b");
+  private static final Map<String, String> KEYS = Map.of("soniox", "a", "inworld", "b", "scribe", "b", "mai", "c");
 
   private static Takeover who(String... both) {
     return new Takeover(t -> List.of(both), () -> false, KEYS::get);
@@ -124,5 +124,50 @@ public class TakeoverTest {
     translating[0] = true;
     assertTrue(t.instead("offline", "x", false, 3));
     assertEquals("soniox", t.next());
+  }
+
+  @Test
+  public void allAreTriedInTheirOrder() {
+    Takeover t = who("soniox", "inworld", "scribe", "mai");
+    t.next();
+    assertTrue(t.instead("service_no_credit", "x", true, 0));
+    assertEquals("inworld", t.next());
+    assertTrue(t.instead("provider_refused", "x", true, 0));
+    assertEquals("scribe", t.next());
+    assertEquals(new Takeover.StandIn("soniox", "scribe", "service_no_credit", "x"), t.standIn());
+    assertTrue(t.instead("key_refused", "y", true, 0));
+    assertEquals("mai", t.next());
+    assertFalse("none is left", t.instead("service_no_credit", "z", true, 0));
+    assertEquals(List.of("soniox", "inworld", "scribe", "mai"), t.refusals().stream().map(Takeover.Refusal::service).toList());
+  }
+
+  @Test
+  public void aKeyWithoutCreditSkipsAllThatRunWithIt() {
+    Takeover t = who("inworld", "scribe", "mai", "soniox");
+    t.next();
+    assertTrue(t.instead("service_no_credit", "x", true, 0));
+    assertEquals("mai", t.next());
+    t = who("inworld", "scribe", "mai");
+    t.next();
+    assertTrue(t.instead(SpeechLine.HELD, "x", false, 1));
+    assertEquals("mai", t.next());
+  }
+
+  @Test
+  public void whenNoneCanBeReachedTheyTakeTurnsAndComeRound() {
+    Takeover t = who("soniox", "inworld", "scribe");
+    List<String> asked = new java.util.ArrayList<>(List.of(t.next()));
+    for (int i = 3; i < 7; i++) {
+      assertTrue(t.instead("offline", "x", false, i));
+      asked.add(t.next());
+    }
+    assertEquals(List.of("soniox", "inworld", "scribe", "soniox", "inworld"), asked);
+  }
+
+  @Test
+  public void theOrderThatWasSet() {
+    assertEquals("soniox,inworld,scribe,mai", TalkAccess.setting(TalkAccess.order("")));
+    assertEquals("scribe,-inworld,soniox,mai", TalkAccess.setting(TalkAccess.order("scribe,-inworld")));
+    assertEquals("nonsense changes nothing", "scribe,soniox,inworld,mai", TalkAccess.setting(TalkAccess.order("gone,,scribe,-scribe")));
   }
 }

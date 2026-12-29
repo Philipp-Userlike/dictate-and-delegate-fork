@@ -402,14 +402,22 @@ function pageService(root) {
   const pick = (chosen, method, line) => (s) => row({ title: (chosen(s) ? '✓  ' : '') + s.title, sub: s[line], onclick: () => (s.needs ? open(s.needs, { picked: { method, id: s.id } }) : act(() => api(method, s.id))) });
   add(root, [label('While you talk'), card('list', S.services.map(pick((s) => s.on, 'setLiveService', 'line')))]);
   if (!S.cloud.on) add(root, p('Inworld and MAI don’t tell languages apart: while you translate, Soniox or ElevenLabs writes instead.', 'muted small gap-8'));
-  if (!S.cloud.on)
+  if (!S.cloud.on) {
+    const others = S.services.filter((s) => !s.on).sort((a, b) => a.place - b.place), can = others.filter((s) => !s.needs);
     add(root, [
-      label('If that one doesn’t work'),
+      label('If that one doesn’t work, in this order'),
       card('list',
-        S.services.filter((s) => !s.on).map(pick((s) => s.backup, 'setLiveBackup', 'short')),
-        row({ title: (S.services.some((s) => s.backup) ? '' : '✓  ') + 'None', sub: 'It’s written down after you stop', onclick: () => act(() => api('setLiveBackup', 'none')) })),
-      p('It takes over by itself, and the recording says so. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works.', 'muted small gap-8'),
+        can.map((s, i) => row({
+          title: i + 1 + '. ' + s.title,
+          sub: s.short,
+          control: h('div', { class: 'chain' },
+            i ? h('button', { class: 'up', title: 'Earlier', 'aria-label': 'Move ' + s.title + ' up', onclick: () => act(() => api('liveBackupUp', s.id)) }, '↑') : null,
+            switchEl(s.backup, (on) => act(() => api('setLiveBackup', s.id, on)), s.title)),
+        })),
+        others.filter((s) => s.needs).map((s) => row({ title: s.title, sub: s.short, onclick: () => open(s.needs, { picked: { method: 'setLiveBackup', id: s.id } }) }))),
+      p('The next one takes over by itself, and the recording says so. If all are off, what was missed is written down after you stop. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works.', 'muted small gap-8'),
     ]);
+  }
   add(root, [label('Afterwards, from the recording'), card('list', row({ title: S.labels.speech, sub: 'Writes down what was missed live, for example after a lost connection', onclick: () => open('models') }))]);
 }
 

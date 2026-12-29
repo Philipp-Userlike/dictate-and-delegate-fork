@@ -162,6 +162,7 @@
     <string name="t_2727ebfc" formatted="false">Die Cloud ist ausgelastet. Versuche es gleich noch einmal.</string>
     <string name="t_272abb25" formatted="false">unter 0,1 Credits</string>
     <string name="t_2770866d" formatted="false">Guthaben wird bei Vercel abgefragt…</string>
+    <string name="t_2788bf07" formatted="false">%1$s nach oben</string>
     <string name="t_278a4a86" formatted="false">Credits pro Million Tokens In / Out.</string>
     <string name="t_27c5b8ea" formatted="false">Schlüssel entfernen</string>
     <string name="t_284c7994" formatted="false">%1$s abmelden?</string>
@@ -208,7 +209,6 @@
     <string name="t_34087440" formatted="false">Textmodell</string>
     <string name="t_34c685f5" formatted="false">Freiwillig: ein eigener Assistent auf deinem Computer oder einem Server.</string>
     <string name="t_34f63f9b" formatted="false">Bericht gesendet</string>
-    <string name="t_35d4d5ff" formatted="false">Wenn dieser Dienst ausfällt</string>
     <string name="t_367266d7" formatted="false">Auf anderem Gerät anmelden</string>
     <string name="t_369e528d" formatted="false">etwa $%1$s pro Stunde</string>
     <string name="t_36a1e64d" formatted="false">Jetzt versuchen</string>
@@ -271,7 +271,6 @@
     <string name="t_44a50df7" formatted="false">aus der Aufnahme, zum Beispiel nach einem Verbindungsabbruch</string>
     <string name="t_44ec6f03" formatted="false">optional: schreibt mit, während du sprichst, unterscheidet Stimmen, übersetzt sofort</string>
     <string name="t_44ecafff" formatted="false">ein Text konnte auf diesem Telefon nicht gespeichert werden</string>
-    <string name="t_457dab85" formatted="false">Es springt von selbst ein, und das steht dann in der Aufnahme. Inworld und ElevenLabs laufen beide über deinen OpenRouter-Schlüssel: Ist dessen Guthaben aufgebraucht, funktioniert keins von beiden.</string>
     <string name="t_45d08313" formatted="false">OpenRouter konnte diese Anfrage nicht ausführen (HTTP %1$d).</string>
     <string name="t_46ad7659" formatted="false">Namen und besondere Wörter</string>
     <string name="t_46e4fba1" formatted="false">%1$d s</string>
@@ -550,7 +549,6 @@
     <string name="t_8d9d215f" formatted="false">Nur https:// funktioniert, außer für eine Adresse auf diesem Gerät.</string>
     <string name="t_8dd3b328" formatted="false">Nicht aufgeschrieben, nicht an %1$s gesendet</string>
     <string name="t_8ea3a953" formatted="false">das Netz hat gewechselt</string>
-    <string name="t_8eb03bbc" formatted="false">Aufgeschrieben wird nach dem Stoppen</string>
     <string name="t_8ed3beae" formatted="false">sie kann nicht gelesen werden</string>
     <string name="t_8f258278" formatted="false">Der Server leitet weiter, was du sprichst und schreibst, und speichert nichts davon. Er speichert deinen Namen, deine Geräte und wann wie viele Credits wofür verbraucht wurden.</string>
     <string name="t_8fe78547" formatted="false">keine Sprache</string>
@@ -643,6 +641,7 @@
     <string name="t_a6a5d215" formatted="false">Öffne Android-Einstellungen → Bedienungshilfen → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Sag etwas. Es wird hier mitgeschrieben.</string>
     <string name="t_a6dd9b86" formatted="false">dein Schlüssel</string>
+    <string name="t_a72cceff" formatted="false">Der nächste übernimmt von selbst, und die Aufnahme sagt es. Sind alle aus, wird das Fehlende nach dem Stoppen aufgeschrieben. Inworld und ElevenLabs laufen beide über deinen OpenRouter-Schlüssel: Ist dessen Guthaben aufgebraucht, geht keiner von beiden.</string>
     <string name="t_a765eb3f" formatted="false">Der Dienst hat deinen Schlüssel abgelehnt. Prüfe ihn unter Einstellungen → Dienste und Schlüssel.</string>
     <string name="t_a8172604" formatted="false">Die Kachel oben am Bildschirm antippen</string>
     <string name="t_a83678c3" formatted="false">Samt den restlichen Credits</string>
@@ -969,5 +968,6 @@
     <string name="t_fe5fde56" formatted="false">Darüber hören, ins Telefon sprechen</string>
     <string name="t_fe626dae" formatted="false">der eine Schlüssel, der für alles reicht</string>
     <string name="t_fec26ec0" formatted="false">Der behaltene Ton ist gelöscht</string>
+    <string name="t_fedf8085" formatted="false">Wenn das nicht geht, in dieser Reihenfolge</string>
     <string name="t_ffaa5e79" formatted="false">Verbunden mit %1$s</string>
 </resources>

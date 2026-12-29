@@ -162,6 +162,7 @@
     <string name="t_2727ebfc" formatted="false">Chmura jest zajęta. Spróbuj ponownie za chwilę.</string>
     <string name="t_272abb25" formatted="false">poniżej 0,1 kredytu</string>
     <string name="t_2770866d" formatted="false">Sprawdzanie środków w Vercel…</string>
+    <string name="t_2788bf07" formatted="false">Przesuń %1$s w górę</string>
     <string name="t_278a4a86" formatted="false">Kredyty za milion tokenów wejściowych / wyjściowych.</string>
     <string name="t_27c5b8ea" formatted="false">Usuń klucz</string>
     <string name="t_284c7994" formatted="false">Wylogować urządzenie: %1$s?</string>
@@ -210,7 +211,6 @@
     <string name="t_34087440" formatted="false">Model tekstowy</string>
     <string name="t_34c685f5" formatted="false">Opcjonalnie: twój własny asystent, na komputerze lub serwerze.</string>
     <string name="t_34f63f9b" formatted="false">Raport wysłany</string>
-    <string name="t_35d4d5ff" formatted="false">Gdy ten nie działa</string>
     <string name="t_367266d7" formatted="false">Zaloguj się na innym urządzeniu</string>
     <string name="t_369e528d" formatted="false">około %1$s $ za godzinę</string>
     <string name="t_36a1e64d" formatted="false">Spróbuj teraz</string>
@@ -273,7 +273,6 @@
     <string name="t_44a50df7" formatted="false">z nagrania, na przykład po utracie połączenia</string>
     <string name="t_44ec6f03" formatted="false">opcjonalnie: zapisuje, gdy mówisz, rozróżnia głosy, od razu tłumaczy</string>
     <string name="t_44ecafff" formatted="false">nie udało się zapisać tekstu na tym telefonie</string>
-    <string name="t_457dab85" formatted="false">Przejmuje samoczynnie, a nagranie o tym informuje. Inworld i ElevenLabs korzystają z twojego klucza OpenRouter: gdy skończą się na nim środki, nie działa żadna z tych usług.</string>
     <string name="t_45d08313" formatted="false">OpenRouter nie mógł przetworzyć tego żądania (HTTP %1$d).</string>
     <string name="t_46ad7659" formatted="false">Nazwy i nietypowe słowa</string>
     <string name="t_46e4fba1" formatted="false">%1$d s</string>
@@ -556,7 +555,6 @@
     <string name="t_8d9d215f" formatted="false">Działa tylko https://, z wyjątkiem adresu na tym urządzeniu.</string>
     <string name="t_8dd3b328" formatted="false">Nie przetranskrybowano, nie wysłano do: %1$s</string>
     <string name="t_8ea3a953" formatted="false">zmieniła się sieć</string>
-    <string name="t_8eb03bbc" formatted="false">Zapis powstaje po zatrzymaniu</string>
     <string name="t_8ed3beae" formatted="false">nie można jej odczytać</string>
     <string name="t_8f258278" formatted="false">Serwer przekazuje to, co mówisz i piszesz, i niczego nie zapisuje. Zachowuje Twoją nazwę, Twoje urządzenia oraz informacje o tym, ile kredytów zużyto, kiedy i na co.</string>
     <string name="t_8fe78547" formatted="false">brak mowy</string>
@@ -649,6 +647,7 @@
     <string name="t_a6a5d215" formatted="false">Otwórz Ustawienia Androida → Ułatwienia dostępu → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Powiedz coś. Zapisze się tutaj.</string>
     <string name="t_a6dd9b86" formatted="false">twój klucz</string>
+    <string name="t_a72cceff" formatted="false">Następna przejmuje sama, a nagranie o tym informuje. Jeśli wszystkie są wyłączone, brakujący tekst zostanie zapisany po zatrzymaniu. Inworld i ElevenLabs działają na twoim kluczu OpenRouter: gdy skończą się na nim środki, nie działa żadna z nich.</string>
     <string name="t_a765eb3f" formatted="false">Usługa nie zaakceptowała Twojego klucza. Sprawdź go w Ustawienia → Usługi i klucze.</string>
     <string name="t_a8172604" formatted="false">Dotknij kafelka u góry ekranu</string>
     <string name="t_a83678c3" formatted="false">Wraz z pozostałymi kredytami</string>
@@ -979,5 +978,6 @@
     <string name="t_fe5fde56" formatted="false">Słuchaj przez nie, mów do telefonu</string>
     <string name="t_fe626dae" formatted="false">jeden klucz, który wystarcza do wszystkiego</string>
     <string name="t_fec26ec0" formatted="false">Zachowany dźwięk został usunięty</string>
+    <string name="t_fedf8085" formatted="false">Jeśli ta nie działa, w tej kolejności</string>
     <string name="t_ffaa5e79" formatted="false">Połączono z: %1$s</string>
 </resources>

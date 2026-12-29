@@ -20,7 +20,7 @@ const CHANGED = {
   model: 'openai/whisper-1', fallbackModel: 'none', refineClaude: 'claude-opus-5-6', refineModel: 'some/model', refineModelName: 'Some model',
   processingPrompt: 'Shorter.', profileTopics: '["Emails"]', profileWords: '["Kubernetes","Ümläut 🌻"]', profileAbout: 'I live in Tromsø.',
   templates: JSON.stringify([T('t1', 'Application', 'Dear …\nBest')]),
-  hfVoice: 'android', hfSendWords: 'over, send', hfVoiceWaitMs: 5000, talkMine: 'de', talkService: 'mai', talkBackup: 'inworld', retainAudio: false, telemetryOn: false,
+  hfVoice: 'android', hfSendWords: 'over, send', hfVoiceWaitMs: 5000, talkMine: 'de', talkService: 'mai', talkBackup: 'scribe,-inworld,mai,soniox', retainAudio: false, telemetryOn: false,
   hotkey: 'Control+Alt+D', callHotkey: 'Control+Alt+C', insertHotkey: 'Control+Alt+I', insertMethod: 'direct', autoInsert: true, windowLog: true, macVoice: 'Anna',
 };
 
@@ -59,7 +59,7 @@ test('whatOnlyAndroidHasOrOnlyCallsHadIsPassedOverWithoutAWord', () => {
 });
 
 test('valuesOfAnotherKindOrOutOfRangeAreNamedAndTheRestIsTaken', () => {
-  const bad = { model: { evil: 1 }, hfVoice: 'no-such-voice', talkMine: 'xx', autoInsert: 'yes', profileWords: 7, talkService: 'other', talkBackup: 'other', hfVoiceWaitMs: null, templates: 'no', profileTopics: '{}', refineModel: ' ', retainAudio: 1 };
+  const bad = { model: { evil: 1 }, hfVoice: 'no-such-voice', talkMine: 'xx', autoInsert: 'yes', profileWords: 7, talkService: 'other', talkBackup: 'scribe,other', hfVoiceWaitMs: null, templates: 'no', profileTopics: '{}', refineModel: ' ', retainAudio: 1 };
   const r = read({ ...bad, windowLog: true });
   assert.deepEqual(r.prefs, { windowLog: true });
   assert.equal(r.count, 1);

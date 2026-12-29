@@ -81,7 +81,10 @@ function validators() {
       return v;
     },
     [talkAccess.SERVICE]: oneOf([talkAccess.AUTO, ...talkAccess.ALL]),
-    [talkAccess.BACKUP]: oneOf([talkAccess.AUTO, talkAccess.NONE, ...talkAccess.ALL]),
+    [talkAccess.BACKUP]: (v) => {
+      if (typeof v !== 'string' || (v && !v.split(',').every((s) => talkAccess.ALL.includes(s.replace(/^-/, ''))))) throw new Error('not one of the choices');
+      return v;
+    },
     insertMethod: oneOf(['paste', 'direct']),
     autoInsert: bool,
     micDevice: text(300),
@@ -113,7 +116,7 @@ function inEffect(prefs) {
     [sendWord.VOICE_WAIT_MS]: sendWord.voiceWaitMs(prefs),
     [MINE]: languages.known(text(MINE)) ? text(MINE) : '',
     [talkAccess.SERVICE]: talkAccess.ALL.includes(service) ? service : talkAccess.AUTO,
-    [talkAccess.BACKUP]: backup === talkAccess.NONE || talkAccess.ALL.includes(backup) ? backup : talkAccess.AUTO,
+    [talkAccess.BACKUP]: backup && talkAccess.order(prefs).map((x) => (x.on ? '' : '-') + x.id).join(','),
     retainAudio: prefs.get('retainAudio', true) !== false,
     [telemetry.ON]: prefs.get(telemetry.ON, true) !== false,
     // Only a computer has these.

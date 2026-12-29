@@ -162,6 +162,7 @@
     <string name="t_2727ebfc" formatted="false">De cloud is bezet. Probeer het zo meteen opnieuw.</string>
     <string name="t_272abb25" formatted="false">minder dan 0,1 credits</string>
     <string name="t_2770866d" formatted="false">Je tegoed wordt bij Vercel opgevraagd…</string>
+    <string name="t_2788bf07" formatted="false">%1$s omhoog</string>
     <string name="t_278a4a86" formatted="false">Credits per miljoen tokens in / uit.</string>
     <string name="t_27c5b8ea" formatted="false">Sleutel verwijderen</string>
     <string name="t_284c7994" formatted="false">%1$s uitloggen?</string>
@@ -208,7 +209,6 @@
     <string name="t_34087440" formatted="false">Tekstmodel</string>
     <string name="t_34c685f5" formatted="false">Optioneel: een eigen assistent, op je computer of een server.</string>
     <string name="t_34f63f9b" formatted="false">Rapport verstuurd</string>
-    <string name="t_35d4d5ff" formatted="false">Als dat niet werkt</string>
     <string name="t_367266d7" formatted="false">Inloggen op een ander apparaat</string>
     <string name="t_369e528d" formatted="false">ongeveer $%1$s per uur</string>
     <string name="t_36a1e64d" formatted="false">Nu proberen</string>
@@ -271,7 +271,6 @@
     <string name="t_44a50df7" formatted="false">uit de opname, bijvoorbeeld na een verbroken verbinding</string>
     <string name="t_44ec6f03" formatted="false">optioneel: schrijft mee terwijl je praat, onderscheidt stemmen, vertaalt meteen</string>
     <string name="t_44ecafff" formatted="false">een tekst kon niet op deze telefoon worden opgeslagen</string>
-    <string name="t_457dab85" formatted="false">Het neemt het vanzelf over, en dat staat dan in de opname. Inworld en ElevenLabs gebruiken allebei je OpenRouter-sleutel: als het tegoed daarvan op is, werkt geen van beide.</string>
     <string name="t_45d08313" formatted="false">OpenRouter kon dit verzoek niet uitvoeren (HTTP %1$d).</string>
     <string name="t_46ad7659" formatted="false">Namen en bijzondere woorden</string>
     <string name="t_46e4fba1" formatted="false">%1$d s</string>
@@ -550,7 +549,6 @@
     <string name="t_8d9d215f" formatted="false">Alleen https:// werkt, behalve voor een adres op dit apparaat.</string>
     <string name="t_8dd3b328" formatted="false">Niet uitgeschreven, niet verzonden naar %1$s</string>
     <string name="t_8ea3a953" formatted="false">het netwerk is gewisseld</string>
-    <string name="t_8eb03bbc" formatted="false">Het wordt opgeschreven nadat je stopt</string>
     <string name="t_8ed3beae" formatted="false">ze kan niet worden gelezen</string>
     <string name="t_8f258278" formatted="false">De server geeft door wat je zegt en schrijft en slaat niets op. Hij bewaart alleen je naam, je apparaten en hoeveel credits er wanneer en waarvoor zijn gebruikt.</string>
     <string name="t_8fe78547" formatted="false">geen spraak</string>
@@ -643,6 +641,7 @@
     <string name="t_a6a5d215" formatted="false">Open Android-instellingen → Toegankelijkheid → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Zeg iets. Het wordt hier opgeschreven.</string>
     <string name="t_a6dd9b86" formatted="false">jouw sleutel</string>
+    <string name="t_a72cceff" formatted="false">De volgende neemt het vanzelf over, en de opname zegt dat. Staan ze allemaal uit, dan wordt wat ontbreekt na het stoppen uitgeschreven. Inworld en ElevenLabs gebruiken allebei je OpenRouter-sleutel: als het tegoed daarvan op is, werkt geen van beide.</string>
     <string name="t_a765eb3f" formatted="false">De dienst accepteerde je sleutel niet. Controleer deze in Instellingen → Diensten en sleutels.</string>
     <string name="t_a8172604" formatted="false">Tik op de tegel boven aan het scherm</string>
     <string name="t_a83678c3" formatted="false">Samen met het resterende tegoed</string>
@@ -969,5 +968,6 @@
     <string name="t_fe5fde56" formatted="false">Erdoor luisteren, in de telefoon praten</string>
     <string name="t_fe626dae" formatted="false">de ene sleutel die voor alles genoeg is</string>
     <string name="t_fec26ec0" formatted="false">Het bewaarde geluid is verwijderd</string>
+    <string name="t_fedf8085" formatted="false">Als die het niet doet, in deze volgorde</string>
     <string name="t_ffaa5e79" formatted="false">Verbonden met %1$s</string>
 </resources>

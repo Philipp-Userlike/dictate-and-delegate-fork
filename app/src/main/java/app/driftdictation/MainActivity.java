@@ -2937,36 +2937,62 @@ public final class MainActivity extends Activity {
   /** What turns speech into text: while you talk, when that one doesn't work, and afterwards. */
   private void servicePage() {
     heading(tr("Back"), tr("Speech models"), tr("What turns your speech into text. A change counts from the next recording on."));
-    String chosen = TalkAccess.which(this, false), backup = TalkAccess.backup(this, false);
+    String chosen = TalkAccess.which(this, false);
     LinearLayout box = group(tr("While you talk"));
-    for (String s : TalkAccess.SERVICES.keySet()) if (!Cloud.on() || TalkAccess.SERVICES.get(s).cloud()) live(box, s, s.equals(chosen), TalkAccess.SERVICE);
+    for (String s : TalkAccess.SERVICES.keySet()) if (!Cloud.on() || TalkAccess.SERVICES.get(s).cloud()) live(box, s, s.equals(chosen));
     if (!Cloud.on()) {
       ui.add(content, ui.text(tr("Inworld and MAI don't tell languages apart: while you translate, Soniox or ElevenLabs writes instead."), 13, Ui.MUTED), 8);
-      LinearLayout other = group(tr("If that one doesn't work"));
-      for (String s : TalkAccess.SERVICES.keySet()) if (!s.equals(chosen)) live(other, s, s.equals(backup), TalkAccess.BACKUP);
-      entry(other, (backup.isEmpty() ? "✓  " : "") + tr("None"), tr("It's written down after you stop"), () -> choose(TalkAccess.BACKUP, TalkAccess.NONE));
-      ui.add(content, ui.text(tr("It takes over by itself, and the recording says so. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works."), 13, Ui.MUTED), 8);
+      LinearLayout other = group(tr("If that one doesn't work, in this order"));
+      List<TalkAccess.Step> can = TalkAccess.shown(this);
+      for (int i = 0; i < can.size(); i++) step(other, can.get(i), i);
+      for (String s : TalkAccess.SERVICES.keySet()) if (!s.equals(chosen) && !TalkAccess.hasKey(this, s)) entry(other, TalkAccess.title(s), tr("needs a key for %1$s", TalkAccess.whose(s)), () -> keyFor(TalkAccess.BACKUP, s));
+      ui.add(content, ui.text(tr("The next one takes over by itself, and the recording says so. If all are off, what was missed is written down after you stop. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works."), 13, Ui.MUTED), 8);
     }
     LinearLayout after = group(tr("Afterwards, from the recording"));
     entry(after, modelName(profile.fixedModel()), tr("Writes down what was missed live, for example after a lost connection"), () -> open("models"));
   }
 
-  /** A live service to choose for that setting; without its key, the page for that. */
-  private void live(LinearLayout box, String service, boolean on, String setting) {
+  /** One that takes over: its place, a tap to be tried earlier, and whether it is on. */
+  private void step(LinearLayout box, TalkAccess.Step s, int at) {
+    LinearLayout controls = ui.horizontal();
+    if (at > 0) {
+      TextView up = ui.text("↑", 22, Ui.TEAL);
+      up.setGravity(Gravity.CENTER);
+      up.setContentDescription(tr("Move %1$s up", TalkAccess.title(s.service())));
+      up.setOnClickListener(v -> {
+        TalkAccess.up(this, s.service());
+        show(page);
+      });
+      controls.addView(up, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+    }
+    Switch on = ui.toggle(s.on());
+    on.setContentDescription(TalkAccess.title(s.service()));
+    on.setOnCheckedChangeListener((v, yes) -> TalkAccess.turn(this, s.service(), yes));
+    controls.addView(on);
+    if (box.getChildCount() > 0) box.addView(ui.divider());
+    box.addView(ui.row((at + 1) + ". " + TalkAccess.title(s.service()), tr("about $%1$s an hour", TalkAccess.SERVICES.get(s.service()).hour()), controls, null));
+  }
+
+  /** A live service to choose; without its key, the page for that. */
+  private void live(LinearLayout box, String service, boolean on) {
     TalkAccess.Live s = TalkAccess.SERVICES.get(service);
     boolean key = Cloud.on() || TalkAccess.hasKey(this, service);
     String can = service.equals(TalkAccess.SONIOX) ? tr("tells voices and languages apart, translates") : s.tells() ? tr("tells languages apart, translates") : tr("only words");
     String cost = tr("about $%1$s an hour", s.hour()), missing = tr("needs a key for %1$s", TalkAccess.whose(service));
-    String line = Cloud.on() ? can : setting.equals(TalkAccess.BACKUP) ? key ? cost : missing : (key ? "" : missing + " · ") + cost + " · " + can;
+    String line = Cloud.on() ? can : (key ? "" : missing + " · ") + cost + " · " + can;
     entry(box, (on ? "✓  " : "") + s.title(), line, () -> {
       if (key) {
-        choose(setting, service);
-        return;
-      }
-      String main = TalkAccess.which(this, false);
-      open(s.key().equals(TalkAccess.SONIOX_KEY) ? "soniox" : s.key().equals(TalkAccess.VERCEL_KEY) ? "vercel" : "key");
-      picked = new String[] {setting, service, main};
+        prefs.edit().putString(TalkAccess.SERVICE, service).apply();
+        show(page);
+      } else keyFor(TalkAccess.SERVICE, service);
     });
+  }
+
+  /** The page for its key; saving one chooses it for that setting. */
+  private void keyFor(String setting, String service) {
+    String main = TalkAccess.which(this, false), key = TalkAccess.SERVICES.get(service).key();
+    open(key.equals(TalkAccess.SONIOX_KEY) ? "soniox" : key.equals(TalkAccess.VERCEL_KEY) ? "vercel" : "key");
+    picked = new String[] {setting, service, main};
   }
 
   /** The setting and the service that were tapped, while the page for its key is open, and the main service until then. */
@@ -2977,15 +3003,10 @@ public final class MainActivity extends Activity {
     if (picked == null) return "";
     String setting = picked[0];
     // Without a choice the main service follows the keys: the one that writes now stays it.
-    if (setting.equals(TalkAccess.BACKUP)) prefs.edit().putString(TalkAccess.SERVICE, picked[2]).apply();
-    prefs.edit().putString(setting, picked[1]).apply();
+    prefs.edit().putString(TalkAccess.SERVICE, setting.equals(TalkAccess.BACKUP) ? picked[2] : picked[1]).apply();
+    if (setting.equals(TalkAccess.BACKUP)) TalkAccess.turn(this, picked[1], true);
     picked = null;
     return setting;
-  }
-
-  private void choose(String setting, String value) {
-    prefs.edit().putString(setting, value).apply();
-    show(page);
   }
 
   private void sendWordPage() {

@@ -119,7 +119,11 @@ test('aKeyForTheOneThatTakesOverDoesntMakeItTheMainOne', async (t) => {
     server.close();
   });
   assert.equal(await api.saveKey('vercel', 'v', { method: 'setLiveBackup', id: 'mai' }), 'Key saved');
-  assert.deepEqual([ctx.prefs.get('talkService', ''), ctx.prefs.get('talkBackup', '')], ['scribe', 'mai']);
+  assert.deepEqual([ctx.prefs.get('talkService', ''), ctx.prefs.get('talkBackup', '')], ['scribe', 'soniox,inworld,scribe,mai']);
+  api.liveBackupUp('mai');
+  api.setLiveBackup('mai', false);
+  assert.throws(() => api.setLiveBackup('other', true), /not allowed/);
+  assert.equal(ctx.prefs.get('talkBackup', ''), 'soniox,-mai,inworld,scribe', 'before the one shown above it');
   assert.match(await api.saveKey('vercel', 'v'), /MAI writes down/);
   assert.equal(ctx.prefs.get('talkService', ''), 'mai');
 });

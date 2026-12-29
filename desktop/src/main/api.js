@@ -239,9 +239,9 @@ function createMethods(ctx, shell) {
   /** By the vault entry a live service runs with: the page for that key, and whose it is. */
   const KEYS = { [talkAccess.SONIOX_KEY]: ['soniox', 'Soniox'], [talkAccess.VERCEL_KEY]: ['vercel', 'Vercel'], [openrouter.KEY]: ['key', 'OpenRouter'] };
 
-  /** The live services to choose from: which one is used (on), and which takes over (backup). */
+  /** The live services to choose from: which one is used (on), and whether it may take over (backup). */
   function services() {
-    const cloud = ctx.cloud.on(), chosen = talkAccess.which(ctx, false), backup = talkAccess.backup(ctx, false);
+    const cloud = ctx.cloud.on(), chosen = talkAccess.which(ctx, false), order = talkAccess.order(prefs);
     return talkAccess.ALL.filter((s) => !cloud || talkAccess.SERVICES[s].cloud).map((s) => {
       const { key, hour, tells } = talkAccess.SERVICES[s], [page, whose] = KEYS[key], has = cloud || talkAccess.hasKey(ctx, s);
       const can = s === talkAccess.SONIOX ? tr('tells voices and languages apart, translates') : tells ? tr('tells languages apart, translates') : tr('only words');
@@ -250,7 +250,8 @@ function createMethods(ctx, shell) {
         id: s,
         title: talkAccess.title(s),
         on: chosen === s,
-        backup: backup === s,
+        backup: order.find((x) => x.id === s).on,
+        place: order.findIndex((x) => x.id === s),
         line: [missing, cost, can].filter(Boolean).join(' · '),
         short: missing || cost,
         needs: has ? '' : page,
@@ -297,8 +298,8 @@ function createMethods(ctx, shell) {
   function facts() {
     const live = talkAccess.which(ctx, false), on = ctx.cloud.on(), out = [];
     out.push(tr('Nothing is recorded or sent until you start. While you record, your voice goes to %1$s, which writes it down.', on ? tr('the cloud you signed in to (%1$s) and on to %2$s', ctx.cloud.host(), talkAccess.title(live)) : live === talkAccess.MAI ? tr("Microsoft's MAI, through your account at Vercel") : live === talkAccess.SONIOX ? tr('Soniox, with your key') : tr('%1$s, through your account at OpenRouter', live === talkAccess.INWORLD ? 'Inworld' : 'ElevenLabs')));
-    const backup = talkAccess.backup(ctx, false);
-    if (backup) out.push(tr("When that doesn't work, it goes to %1$s instead, with your %2$s key.", talkAccess.title(backup), KEYS[talkAccess.SERVICES[backup].key][1]));
+    const then = talkAccess.backups(ctx, false).map((s) => tr('%1$s with your %2$s key', talkAccess.title(s), KEYS[talkAccess.SERVICES[s].key][1]));
+    if (then.length) out.push(tr("When that doesn't work, it goes to the next one instead, in this order: %1$s.", then.join(', ')));
     out.push(tr('With the sound of the computer switched on, what it plays goes the same way.'));
     out.push(tr("Translating, the built-in assistant, reading aloud and what's written down afterwards go to the models you chose, %1$s.", on ? tr('through the cloud') : hasKey(anthropic.KEY) ? tr('through OpenRouter, the built-in assistant to Anthropic') : tr('through OpenRouter')));
     for (const a of assistants.ready(ctx)) out.push(tr('What you give %1$s goes to %2$s, over one encrypted connection.', assistants.name(ctx, a), link().host(ctx, a)));
@@ -544,7 +545,7 @@ function createMethods(ctx, shell) {
       await flush();
       if (picked && picked.method === 'setLiveBackup') {
         this.setLiveService(main); // Without a choice it follows the keys: the one that writes now stays it.
-        this.setLiveBackup(picked.id);
+        this.setLiveBackup(picked.id, true);
       } else if (picked) this.setLiveService(picked.id);
       if (service === 'vercel' && !(picked && picked.method === 'setLiveBackup')) {
         prefs.set(talkAccess.SERVICE, talkAccess.MAI);
@@ -575,10 +576,16 @@ function createMethods(ctx, shell) {
       prefs.set(talkAccess.SERVICE, id);
       return true;
     },
-    /** Which one takes over; "none": none does. */
-    setLiveBackup(id) {
-      if (id !== talkAccess.NONE && !talkAccess.ALL.includes(id)) throw new Error('not allowed');
-      prefs.set(talkAccess.BACKUP, id);
+    /** Whether it takes over when the ones before it don't work. */
+    setLiveBackup(id, on) {
+      if (!talkAccess.ALL.includes(id)) throw new Error('not allowed');
+      talkAccess.turn(prefs, id, on === true);
+      return true;
+    },
+    /** It is tried one place earlier. */
+    liveBackupUp(id) {
+      if (!talkAccess.ALL.includes(id)) throw new Error('not allowed');
+      talkAccess.up(ctx, id);
       return true;
     },
 

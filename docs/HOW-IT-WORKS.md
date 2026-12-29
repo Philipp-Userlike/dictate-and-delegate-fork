@@ -35,7 +35,7 @@ Nothing goes to an assistant because of what you said: you tap it. The send word
 
 While you talk, the live service writes. The sound is written to the phone at the same time, so nothing depends on the connection.
 
-When the live service refuses or can't be reached several times in a row, a second one takes over where the first left off, if there is a key it can use, and the recording says so.
+When the live service refuses or can't be reached several times in a row, the next one you have a key for takes over where it left off, in the order set under Speech models, and the recording says so.
 
 What was written is the text: nothing is changed after Stop. The sound is written down by a second model (MAI-Transcribe 2.5 by default) only where the live service got nothing, or when you ask for it on the recording's page.
 

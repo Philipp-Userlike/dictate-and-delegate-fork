@@ -53,8 +53,8 @@ final class SettingsFile {
     put(SendWord.VOICE_WAIT_MS, SendWord.DEFAULT_VOICE_WAIT_MS, whole(0, 600_000));
     put("retainAudio", true, SettingsFile::bool);
     put(ChatHub.MINE, "", v -> Languages.known(String.valueOf(v)) || "".equals(v) ? v : bool(v));
-    put(TalkAccess.SERVICE, TalkAccess.AUTO, oneOf(services(TalkAccess.AUTO)));
-    put(TalkAccess.BACKUP, TalkAccess.AUTO, oneOf(services(TalkAccess.AUTO, TalkAccess.NONE)));
+    put(TalkAccess.SERVICE, TalkAccess.AUTO, oneOf(services()));
+    put(TalkAccess.BACKUP, TalkAccess.AUTO, SettingsFile::order);
     put(TalkAccessibility.KEY_CHOOSES, false, SettingsFile::bool);
     put(Telemetry.ON, true, SettingsFile::bool);
     // Only on Android.
@@ -63,9 +63,16 @@ final class SettingsFile {
     put(CallAudio.BLUETOOTH, CallAudio.BOTH, oneOf(List.of(CallAudio.BOTH, CallAudio.SOUND, CallAudio.NONE)));
   }
 
-  /** The live services, and what else can stand in their setting. */
-  private static List<String> services(String... others) {
-    List<String> all = new ArrayList<>(List.of(others));
+  /** Which live services take over, in their order (TalkAccess.BACKUP). */
+  private static Object order(Object v) {
+    if (!(v instanceof String s)) throw wrong();
+    if (!s.isEmpty()) for (String t : s.split(",", -1)) if (!TalkAccess.SERVICES.containsKey(t.startsWith("-") ? t.substring(1) : t)) throw wrong();
+    return s;
+  }
+
+  /** The live services, and none chosen. */
+  private static List<String> services() {
+    List<String> all = new ArrayList<>(List.of(TalkAccess.AUTO));
     all.addAll(TalkAccess.SERVICES.keySet());
     return all;
   }

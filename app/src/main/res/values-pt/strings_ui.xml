@@ -162,6 +162,7 @@
     <string name="t_2727ebfc" formatted="false">A nuvem está ocupada. Tenta novamente dentro de momentos.</string>
     <string name="t_272abb25" formatted="false">menos de 0,1 créditos</string>
     <string name="t_2770866d" formatted="false">A consultar o teu crédito na Vercel…</string>
+    <string name="t_2788bf07" formatted="false">Mover %1$s para cima</string>
     <string name="t_278a4a86" formatted="false">Créditos por milhão de tokens de entrada / saída.</string>
     <string name="t_27c5b8ea" formatted="false">Remover chave</string>
     <string name="t_284c7994" formatted="false">Terminar sessão em %1$s?</string>
@@ -209,7 +210,6 @@
     <string name="t_34087440" formatted="false">Modelo de texto</string>
     <string name="t_34c685f5" formatted="false">Opcional: um assistente teu, no teu computador ou num servidor.</string>
     <string name="t_34f63f9b" formatted="false">Relatório enviado</string>
-    <string name="t_35d4d5ff" formatted="false">Se esse não funcionar</string>
     <string name="t_367266d7" formatted="false">Iniciar sessão noutro dispositivo</string>
     <string name="t_369e528d" formatted="false">cerca de %1$s $ por hora</string>
     <string name="t_36a1e64d" formatted="false">Tentar agora</string>
@@ -272,7 +272,6 @@
     <string name="t_44a50df7" formatted="false">a partir da gravação, por exemplo depois de perder a ligação</string>
     <string name="t_44ec6f03" formatted="false">opcional: escreve enquanto falas, distingue vozes, traduz logo</string>
     <string name="t_44ecafff" formatted="false">um texto não pôde ser guardado neste telemóvel</string>
-    <string name="t_457dab85" formatted="false">Substitui-o sozinho, e a gravação indica-o. O Inworld e o ElevenLabs usam ambos a tua chave da OpenRouter: quando o crédito dela acaba, nenhum dos dois funciona.</string>
     <string name="t_45d08313" formatted="false">O OpenRouter não conseguiu processar o pedido (HTTP %1$d).</string>
     <string name="t_46ad7659" formatted="false">Nomes e palavras especiais</string>
     <string name="t_46e4fba1" formatted="false">%1$d s</string>
@@ -553,7 +552,6 @@
     <string name="t_8d9d215f" formatted="false">Só funciona https://, exceto para um endereço neste dispositivo.</string>
     <string name="t_8dd3b328" formatted="false">Não transcrita, não enviada para %1$s</string>
     <string name="t_8ea3a953" formatted="false">a rede mudou</string>
-    <string name="t_8eb03bbc" formatted="false">É escrito depois de parares</string>
     <string name="t_8ed3beae" formatted="false">não pode ser lida</string>
     <string name="t_8f258278" formatted="false">O servidor reencaminha o que dizes e escreves sem guardar nada. Mantém apenas o teu nome, os teus dispositivos e o registo de créditos usados.</string>
     <string name="t_8fe78547" formatted="false">sem voz</string>
@@ -646,6 +644,7 @@
     <string name="t_a6a5d215" formatted="false">Abre Definições do Android → Acessibilidade → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Diz algo. É escrito aqui.</string>
     <string name="t_a6dd9b86" formatted="false">a tua chave</string>
+    <string name="t_a72cceff" formatted="false">O seguinte assume sozinho, e a gravação indica-o. Se todos estiverem desligados, o que faltar é escrito depois de parares. A Inworld e a ElevenLabs usam ambas a tua chave da OpenRouter: quando o crédito se esgota, nenhuma funciona.</string>
     <string name="t_a765eb3f" formatted="false">O serviço não aceitou a tua chave. Verifica-a em Definições → Serviços e chaves.</string>
     <string name="t_a8172604" formatted="false">Toca no mosaico no topo do ecrã</string>
     <string name="t_a83678c3" formatted="false">Juntamente com os créditos restantes</string>
@@ -974,5 +973,6 @@
     <string name="t_fe5fde56" formatted="false">Ouvir por ele, falar para o telemóvel</string>
     <string name="t_fe626dae" formatted="false">a única chave que chega para tudo</string>
     <string name="t_fec26ec0" formatted="false">O som guardado foi apagado</string>
+    <string name="t_fedf8085" formatted="false">Se esse não funcionar, por esta ordem</string>
     <string name="t_ffaa5e79" formatted="false">Ligado a %1$s</string>
 </resources>

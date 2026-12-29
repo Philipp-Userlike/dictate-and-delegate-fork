@@ -79,7 +79,7 @@ There are no modes. You talk, and get a text to insert. Tap an assistant's robot
 - **A conversation in two languages:** tap the globe. Your language is set once, the other is recognised, and both stand below each other while you speak.
 - **Subtitles:** add the sound of the phone or computer.
 
-Live text comes from [Soniox](https://soniox.com) or from Microsoft's MAI through [Vercel's AI Gateway](https://vercel.com/ai-gateway), each with your own key, or from Inworld or ElevenLabs through your OpenRouter key. If the one you chose stops working, another one you have a key for takes over, and the recording says so.
+Live text comes from [Soniox](https://soniox.com) or from Microsoft's MAI through [Vercel's AI Gateway](https://vercel.com/ai-gateway), each with your own key, or from Inworld or ElevenLabs through your OpenRouter key. If the one you chose stops working, the others you have a key for are tried one after the other, and the recording says so.
 
 ## How it works
 

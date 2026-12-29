@@ -129,6 +129,13 @@ public class ScreensTest {
     whole(a, "access", "12-de-mai-access");
     whole(a, "vercel", "12-de-vercel");
     whole(a, "service", "12-de-service");
+    // With keys: the ones that take over, in an order of one's own, one of them off.
+    java.security.Security.insertProviderAt(new UpgradeTest.Keystore(), 1);
+    new Vault(app).put(OpenRouter.KEY, "sk-or-v1-made-up");
+    new Vault(app).put(TalkAccess.SONIOX_KEY, "made-up");
+    prefs.edit().putString(TalkAccess.SERVICE, TalkAccess.SONIOX).putString(TalkAccess.BACKUP, "scribe,-inworld").commit();
+    whole(a, "service", "12-de-service-order");
+    whole(a, "settings", "12-de-settings-order");
     for (String p : new String[] {"sound", "voices", "send", "words", "start", "setup", "netlog"}) {
       a.show(p);
       shoot(a.getWindow().getDecorView(), "12-de-" + p);
