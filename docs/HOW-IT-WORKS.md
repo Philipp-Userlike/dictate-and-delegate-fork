@@ -73,7 +73,7 @@ With an invite you can sign in to a cloud in the app (Settings → **Services an
 
 ## Reading aloud
 
-An answer starts only into silence, and only if you've said nothing more since your message. Two words of anyone stop it; noise doesn't. What finds no silence for 30 seconds, or was talked over, isn't played later (the time an answer takes to read doesn't count): the assistant gets told with your next message how far you heard.
+An answer starts only into silence, and only if you've said nothing more since your message. A voice pauses it after about a second, before its words are written down, and two words of anyone stop it. If no words come, it goes on after 3 seconds of quiet, or after 20 seconds of noise (without a connection only after quiet). Noise can pause an answer like that once, but doesn't stop it. The system's own voice on Android, Windows and Linux can't pause and reads on. What finds no silence for 30 seconds, or was talked over, isn't played later (the time an answer takes to read doesn't count): the assistant gets told with your next message how far you heard.
 
 ## When something fails
 

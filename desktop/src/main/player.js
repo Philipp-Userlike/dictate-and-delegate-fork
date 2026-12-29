@@ -68,6 +68,8 @@ function makePlayer(audio, prefs, systemVoice = () => prefs.get('macVoice', ''))
       });
     },
 
+    hold: (on) => audio.hold(on),
+    speechPauses: process.platform === 'darwin', // sayThrough plays it like the other voices.
     open: () => audio.openCall(),
     close: () => audio.closeCall(),
   };

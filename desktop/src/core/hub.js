@@ -1442,6 +1442,14 @@ class Recording {
     if (this.speaks) this.speaks.stop();
   }
 
+  pauseSpeaking() {
+    return this.speaker().pause();
+  }
+
+  resumeSpeaking() {
+    this.speaker().resume();
+  }
+
   closeSpeaker() {
     const s = this.speaks;
     this.speaks = null;

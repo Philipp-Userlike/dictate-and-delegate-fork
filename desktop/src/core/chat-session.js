@@ -2,7 +2,7 @@
 // Port of ChatSession.java. A recording while it goes on, as a chat: what the live service hears
 // becomes bubbles, what you switch on (translation, an assistant, reading aloud, sending by itself)
 // works on them. The rules: only you end your turn or the recording; reading aloud never interrupts
-// anyone, and two words of anyone stop it; what wasn't heard is told to the assistant and never
+// anyone, a voice pauses it and two words of anyone stop it; what wasn't heard is told to the assistant and never
 // played later; sound that got to no live service is marked and written down afterwards. No Electron,
 // no network and no clock in here (parts). Everything runs in order through parts.run.
 //
@@ -18,6 +18,8 @@
 //   soon(pieces)                          optional: these come next, their sound can be fetched already
 //   speak(piece, ended)                   ended(chars): how many of its characters were heard, -1 all of them
 //   stopSpeaking()
+//   pauseSpeaking()                       silent, but it can go on from there; false: this voice can't, and reads on
+//   resumeSpeaking()
 //   heard(from, number)                   its answer was read aloud to the end
 //   changed(content)                      content: the chat itself changed, it's to be saved
 //   over()                                everything that could be written down live is
@@ -53,6 +55,10 @@ class View {
 
 /** The microphone may hear the sound for a sent message (sentSound): for so long nothing counts as somebody speaking. */
 const SENT_SOUND_MS = 300;
+/** A sound over what is read pauses it once it goes on for this long. Half of that must be voice, and a third of all of it: between syllables there is none, and scattered clicks aren't speech. */
+const PAUSE_MS = 1000;
+/** A sound that brings no words holds it no longer than this, while there's a connection. Words can take 12 s to come when the live service is slow. */
+const PAUSED_MS = 20_000;
 /** A bubble goes on while the same person speaks: until this pause, or this many characters. */
 const SAME_BUBBLE_MS = 8000,
   BUBBLE_CHARS = 600,
@@ -84,6 +90,8 @@ class ChatSession {
     this.soundSince = 0;
     /** The last sound while something was read: only words count then. */
     this.soundOver = 0;
+    /** The sound going on over it: since when (0: it began before the reading did, or has paused it already, so it doesn't pause it), and how much of it was voice. */
+    this.overSince = this.overVoiceMs = 0;
     /** Counts what is said, so a check knows whether it's still about the end. */
     this.version = 0;
     this.sendAsked = this.sendAuto = this.sendWord = false;
@@ -100,6 +108,9 @@ class ChatSession {
     this.speaking = null;
     /** What is read, or was last, stopped because you went on talking. */
     this.talkedOver = false;
+    /** What is read waits: somebody seems to speak, and words may come of it. pausedItem: an answer is paused only once, so noise can't chop it up. */
+    this.paused = false;
+    this.pausedAt = this.pausedItem = 0;
     this.justRead = '';
     this.readUntil = 0;
     /** When a part was last read to its end: only from then on the next one waits. */
@@ -159,8 +170,17 @@ class ChatSession {
     if (phone) this.phoneSound.add(Math.trunc(this.heardMs / 100));
     const now = this.parts.now();
     if (!voice || now < this.sentSoundUntil) return;
+    if (now - Math.max(this.lastVoiceAt, this.soundOver) > 700) {
+      this.overSince = this.speaking ? now : 0;
+      this.overVoiceMs = 0;
+    }
     if (this.speaking) {
       this.soundOver = now;
+      this.overVoiceMs += Math.trunc(length / BYTES_PER_MS);
+      if (this.overSince > 0 && now - this.overSince >= PAUSE_MS && this.overVoiceMs >= PAUSE_MS / 2 && this.overVoiceMs * 3 >= now - this.overSince) {
+        this.overSince = 0;
+        this.parts.run(() => this.pause());
+      }
       return;
     }
     if (now - this.lastVoiceAt > 700) this.soundSince = now;
@@ -323,7 +343,7 @@ class ChatSession {
   wasSaid(text) {
     this.lastWordAt = this.parts.now();
     this.version++;
-    if (this.speaking && words.real(text) >= 2 && !words.isReaction(text)) this.quiet(PART);
+    if ((this.speaking || this.paused) && words.real(text) >= 2 && !words.isReaction(text)) this.quiet(PART);
     this.check();
   }
 
@@ -754,6 +774,7 @@ class ChatSession {
   ticked() {
     this.ticking = false;
     if (this.phase !== 'RECORDING') return;
+    if (this.paused && this.noWords()) this.goOn();
     this.speakNext();
     const every = this.seconds * 1000;
     if (every > 0 && this.assistant !== NOBODY && !this.sendAsked && this.parts.now() - this.lastHandAt >= every) {
@@ -761,11 +782,12 @@ class ChatSession {
       if (!this.chat.unsent().length && !this.live) this.lastHandAt = this.parts.now();
       else if (!this.live || this.parts.now() - this.lastHandAt >= every + Math.min(10_000, every / 2)) this.ask(true, false);
     }
-    if (this.seconds > 0 || this.toSpeak.length || this.speaking) this.tick();
+    if (this.seconds > 0 || this.toSpeak.length || this.speaking || this.paused) this.tick();
   }
 
   /** Only into silence, only for your newest message, never later. */
   speakNext() {
+    if (this.paused) return;
     const now = this.parts.now();
     while (!this.speaking && this.toSpeak.length) {
       const p = this.toSpeak[0];
@@ -790,6 +812,27 @@ class ChatSession {
       this.parts.speak(p, (chars) => this.parts.run(() => this.spoke(p, chars)));
       this.soon();
     }
+  }
+
+  /** Somebody seems to speak over it: words show it for sure, but seconds later. */
+  pause() {
+    if (!this.speaking || this.speaking.item === this.pausedItem) return;
+    this.pausedItem = this.speaking.item;
+    this.paused = this.parts.pauseSpeaking();
+    this.pausedAt = this.parts.now();
+    this.parts.log('chat: a voice over the answer: ' + (this.paused ? 'it pauses' : "the system's own voice can't pause and reads on"));
+  }
+
+  /** Nothing came of the sound that paused it. Without a connection no words can come, so then only quiet says so. */
+  noWords() {
+    const now = this.parts.now();
+    return now - Math.max(this.lastVoiceAt, this.soundOver) >= ChatSession.NOISE_MS || (now - this.pausedAt >= PAUSED_MS && this.hearing.state() === 'OPEN');
+  }
+
+  goOn() {
+    this.paused = false;
+    this.parts.log('chat: no words came: the answer goes on');
+    this.parts.resumeSpeaking();
   }
 
   soon() {
@@ -841,6 +884,8 @@ class ChatSession {
     if (why) for (const p of this.toSpeak) this.unheard(p, '', this.talkedOver);
     this.toSpeak = [];
     if (this.speaking) this.parts.stopSpeaking(); // It tells how far it got (spoke).
+    if (this.paused) this.parts.resumeSpeaking(); // Silent now, but the next answer is to be heard.
+    this.paused = false;
   }
 
   /** What wasn't heard by the end. After over(). */

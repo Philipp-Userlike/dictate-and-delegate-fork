@@ -12,8 +12,8 @@ import java.util.function.Consumer;
 /**
  * A recording while it goes on, as a chat: what the live service hears becomes bubbles, what you
  * switch on (translation, an assistant, reading aloud, sending by itself) works on them. The rules:
- * only you end your turn or the recording; reading aloud never interrupts anyone, and two words of
- * anyone stop it; what wasn't heard is told to the assistant and never played later; sound that got
+ * only you end your turn or the recording; reading aloud never interrupts anyone, a voice pauses it
+ * and two words of anyone stop it; what wasn't heard is told to the assistant and never played later; sound that got
  * to no live service is marked and written down afterwards. No Android, no network and no clock in
  * here (Parts). Everything runs on one thread (Parts.run); view() is safe from anywhere.
  */
@@ -58,6 +58,11 @@ final class ChatSession implements SpeechLine.Events {
     void speak(Piece p, Consumer<Integer> ended);
 
     void stopSpeaking();
+
+    /** Silent, but it can go on from there. False: this voice can't, and reads on. */
+    boolean pauseSpeaking();
+
+    void resumeSpeaking();
 
     /** Its answer was read aloud to the end. */
     void heard(int from, long number);
@@ -106,6 +111,10 @@ final class ChatSession implements SpeechLine.Events {
 
   // Lowered by tests.
   static long SEND_QUIET_MS = 1500, REPEATED_QUIET_MS = 700, FINISH_MS = 1500, QUIET_MS = 1100, NOISE_MS = 3000, WAIT_FOR_QUIET_MS = 30_000, END_MS = 6000;
+  /** A sound over what is read pauses it once it goes on for this long. Half of that must be voice, and a third of all of it: between syllables there is none, and scattered clicks aren't speech. */
+  static final long PAUSE_MS = 1000;
+  /** A sound that brings no words holds it no longer than this, while there's a connection. Words can take 12 s to come when the live service is slow. */
+  static final long PAUSED_MS = 20_000;
   /** The microphone may hear the sound for a sent message (sentSound): for so long nothing counts as somebody speaking. */
   static final long SENT_SOUND_MS = 300;
   /** A bubble goes on while the same person speaks: until this pause, or this many characters. */
@@ -139,6 +148,8 @@ final class ChatSession implements SpeechLine.Events {
   private volatile long soundSince, lastVoiceAt;
   /** The last sound while something was read: only words count then. */
   private volatile long soundOver;
+  /** The sound going on over it: since when (0: it began before the reading did, or has paused it already, so it doesn't pause it), and how much of it was voice. On the microphone's thread. */
+  private long overSince, overVoiceMs;
   /** Counts what is said, so a check knows whether it's still about the end. */
   private int version;
   private int turns;
@@ -156,6 +167,10 @@ final class ChatSession implements SpeechLine.Events {
   private volatile Piece speaking;
   /** What is read, or was last, stopped because you went on talking. */
   private boolean talkedOver;
+  /** What is read waits: somebody seems to speak, and words may come of it. pausedItem: an answer is paused only once, so noise can't chop it up. */
+  private boolean paused;
+  private long pausedAt;
+  private int pausedItem;
   private String justRead = "";
   private long readUntil;
   /** When a part was last read to its end: only from then on the next one waits. */
@@ -211,8 +226,17 @@ final class ChatSession implements SpeechLine.Events {
       }
     long now = parts.now();
     if (voice && now >= sentSoundUntil) {
+      if (now - Math.max(lastVoiceAt, soundOver) > 700) {
+        overSince = speaking == null ? 0 : now;
+        overVoiceMs = 0;
+      }
       if (speaking != null) {
         soundOver = now;
+        overVoiceMs += length / LiveSpeech.BYTES_PER_MS;
+        if (overSince > 0 && now - overSince >= PAUSE_MS && overVoiceMs >= PAUSE_MS / 2 && overVoiceMs * 3 >= now - overSince) {
+          overSince = 0;
+          parts.run(this::pause);
+        }
         return;
       }
       if (now - lastVoiceAt > 700) soundSince = now;
@@ -381,7 +405,7 @@ final class ChatSession implements SpeechLine.Events {
   private void said(String text) {
     lastWordAt = parts.now();
     version++;
-    if (speaking != null && Words.real(text) >= 2 && !Words.isReaction(text)) quiet(Chat.PART);
+    if ((speaking != null || paused) && Words.real(text) >= 2 && !Words.isReaction(text)) quiet(Chat.PART);
     check();
   }
 
@@ -935,17 +959,19 @@ final class ChatSession implements SpeechLine.Events {
   private void ticked() {
     ticking = false;
     if (phase != Phase.RECORDING) return;
+    if (paused && noWords()) goOn();
     speakNext();
     if (every > 0 && assistant != Chat.NOBODY && !sendAsked && parts.now() - lastHandAt >= every * 1000L) {
       // In the middle of a sentence it waits a little for its end.
       if (chat.unsent().isEmpty() && live == null) lastHandAt = parts.now();
       else if (live == null || parts.now() - lastHandAt >= every * 1000L + Math.min(10_000, every * 500L)) ask(true, false);
     }
-    if (every > 0 || !toSpeak.isEmpty() || speaking != null) tick();
+    if (every > 0 || !toSpeak.isEmpty() || speaking != null || paused) tick();
   }
 
   /** Only into silence, only for your newest message, never later. */
   private void speakNext() {
+    if (paused) return;
     long now = parts.now();
     while (speaking == null && !toSpeak.isEmpty()) {
       Piece p = toSpeak.peek();
@@ -970,6 +996,27 @@ final class ChatSession implements SpeechLine.Events {
       parts.speak(p, chars -> parts.run(() -> spoke(p, chars)));
       soon();
     }
+  }
+
+  /** Somebody seems to speak over it: words show it for sure, but seconds later. */
+  private void pause() {
+    if (speaking == null || speaking.item() == pausedItem) return;
+    pausedItem = speaking.item();
+    paused = parts.pauseSpeaking();
+    pausedAt = parts.now();
+    parts.log("chat: a voice over the answer: " + (paused ? "it pauses" : "the system's own voice can't pause and reads on"));
+  }
+
+  /** Nothing came of the sound that paused it. Without a connection no words can come, so then only quiet says so. */
+  private boolean noWords() {
+    long now = parts.now();
+    return now - Math.max(lastVoiceAt, soundOver) >= NOISE_MS || now - pausedAt >= PAUSED_MS && hearing.state() == SpeechLine.State.OPEN;
+  }
+
+  private void goOn() {
+    paused = false;
+    parts.log("chat: no words came: the answer goes on");
+    parts.resumeSpeaking();
   }
 
   private void soon() {
@@ -1020,6 +1067,8 @@ final class ChatSession implements SpeechLine.Events {
     if (!why.isEmpty()) for (Piece p : toSpeak) unheard(p, "", talkedOver);
     toSpeak.clear();
     if (speaking != null) parts.stopSpeaking(); // It tells how far it got (spoke).
+    if (paused) parts.resumeSpeaking(); // Silent now, but the next answer is to be heard.
+    paused = false;
   }
 
   /** What wasn't heard by the end. After over(). */
