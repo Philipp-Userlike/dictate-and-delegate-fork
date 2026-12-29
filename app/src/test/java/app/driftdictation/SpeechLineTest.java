@@ -333,7 +333,10 @@ public class SpeechLineTest {
     server.silent = false;
     a.socket.close();
     Got b = server.connection(2, false);
-    until("all of it", () -> !pieces(b).isEmpty() && pieces(b).get(pieces(b).size() - 1) == 59);
+    until("all of it", () -> {
+      List<Integer> l = List.copyOf(pieces(b)); // Read once: it grows meanwhile.
+      return !l.isEmpty() && l.get(l.size() - 1) == 59;
+    });
     assertTrue("begins with " + pieces(b).get(0), pieces(b).get(0) <= 13);
   }
 
