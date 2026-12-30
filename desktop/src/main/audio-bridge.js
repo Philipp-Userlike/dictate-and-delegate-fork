@@ -332,6 +332,10 @@ class AudioBridge {
   }
 
   /** What play() plays waits where it is (on), or goes on; speak() reads on. */
+  softer(on) {
+    if (!this.win.isDestroyed()) this.win.webContents.send('play:softer', on);
+  }
+
   hold(on) {
     if (!this.win.isDestroyed()) this.win.webContents.send('play:hold', on);
   }

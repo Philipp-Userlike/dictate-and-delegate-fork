@@ -224,6 +224,9 @@ final class Voice {
   private Playback current;
   /** Silent for now: what plays, or is about to, waits where it is. */
   private volatile boolean paused;
+  /** How loud the replies are: SOFT while somebody seems to speak over one. Android's voice stays as it is. */
+  private static final float SOFT = 0.25f;
+  private volatile float volume = 1;
   /** The reply being read; for Android's voice, how far it got. */
   private volatile String text = "";
   private volatile int ttsAt;
@@ -724,6 +727,7 @@ final class Voice {
         s.cancel.run();
         return;
       }
+      t.setVolume(volume);
       track = t;
       streamed = s;
     }
@@ -871,6 +875,7 @@ final class Voice {
               .setTransferMode(AudioTrack.MODE_STREAM)
               .setBufferSizeInBytes(Math.max(AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), RATE * 2 * 60 / 1000))
               .build();
+      t.setVolume(volume);
       t.play();
       new Thread(this::run, "voice-call-track").start();
     }
@@ -1367,6 +1372,7 @@ final class Voice {
         });
     p.prepare();
     synchronized (this) {
+      p.setVolume(volume, volume);
       player = p;
     }
     if (!paused) p.start();
@@ -1414,6 +1420,14 @@ final class Voice {
     paused = true;
     if (player != null && player.isPlaying()) player.pause();
     return true;
+  }
+
+  synchronized void softer(boolean on) {
+    volume = on ? SOFT : 1;
+    if (player != null) player.setVolume(volume, volume);
+    if (track != null) track.setVolume(volume);
+    CallTrack call = callTrack;
+    if (call != null) call.t.setVolume(volume);
   }
 
   synchronized void resume() {

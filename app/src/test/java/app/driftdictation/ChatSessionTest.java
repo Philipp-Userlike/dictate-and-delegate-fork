@@ -18,12 +18,13 @@ public class ChatSessionTest {
   private static final class Ear implements Hearing {
     SpeechLine.State state = SpeechLine.State.OPEN;
     long length, written;
-    int renewed, finished, drained;
+    int renewed, finished, drained, hurried, apart;
+    long quiet = -1, takes, to = -1;
     boolean closed;
 
     public void start() {}
 
-    public void audio(byte[] pcm, int n) {
+    public void audio(byte[] pcm, int n, boolean voice) {
       length += n / LiveSpeech.BYTES_PER_MS;
     }
 
@@ -37,6 +38,26 @@ public class ChatSessionTest {
 
     public void drain() {
       drained++;
+    }
+
+    public void hurry() {
+      hurried++;
+    }
+
+    public void apart() {
+      apart++;
+    }
+
+    public long quietBehind() {
+      return quiet;
+    }
+
+    public long wordsTakeMs() {
+      return takes;
+    }
+
+    public long heardTo() {
+      return to;
     }
 
     public void resume() {}
@@ -82,6 +103,7 @@ public class ChatSessionTest {
     final List<long[]> listened = new ArrayList<>();
     String translation = "translated";
     boolean over, silent, canPause = true;
+    boolean soft;
     int sounds;
     final List<Tone> tones = new ArrayList<>();
     ChatSession session;
@@ -96,6 +118,12 @@ public class ChatSessionTest {
 
     public void later(long ms, Runnable r) {
       due.add(new Due(now + ms, order++, r));
+    }
+
+    boolean elsewhere;
+
+    public boolean voicesElsewhere() {
+      return elsewhere;
     }
 
     public Hearing hearing(SpeechLine.Events events, java.util.function.Supplier<ChatSession.Want> w) {
@@ -151,6 +179,10 @@ public class ChatSessionTest {
       silent = false;
     }
 
+    public void softer(boolean on) {
+      soft = on;
+    }
+
     public void tone(Tone which) {
       if (which == Tone.SENT) sounds++;
       else tones.add(which);
@@ -190,7 +222,7 @@ public class ChatSessionTest {
 
   private void say(String text, String voice, String lang, String tr) {
     long from = w.ear.length;
-    s.audio(new byte[1000 * LiveSpeech.BYTES_PER_MS], 1000 * LiveSpeech.BYTES_PER_MS, true, false);
+    s.audio(new byte[1000 * LiveSpeech.BYTES_PER_MS], 1000 * LiveSpeech.BYTES_PER_MS, true, true, true, false);
     w.pass(1000);
     w.ear.written = w.ear.length;
     s.line(new LiveSpeech.Line(text, lang, voice, tr, from, w.ear.length));
@@ -390,7 +422,7 @@ public class ChatSessionTest {
   }
 
   private void sound(int ms, boolean voice) {
-    s.audio(new byte[ms * LiveSpeech.BYTES_PER_MS], ms * LiveSpeech.BYTES_PER_MS, voice, false);
+    s.audio(new byte[ms * LiveSpeech.BYTES_PER_MS], ms * LiveSpeech.BYTES_PER_MS, voice, voice, voice, false);
     w.pass(ms);
   }
 
@@ -739,7 +771,7 @@ public class ChatSessionTest {
 
   private void noise(int ms) {
     for (int i = 0; i < ms; i += 100) {
-      s.audio(new byte[100 * LiveSpeech.BYTES_PER_MS], 100 * LiveSpeech.BYTES_PER_MS, true, false);
+      s.audio(new byte[100 * LiveSpeech.BYTES_PER_MS], 100 * LiveSpeech.BYTES_PER_MS, true, true, true, false);
       w.pass(100);
     }
   }
@@ -776,12 +808,12 @@ public class ChatSessionTest {
   @Test
   public void aVoicePausesAnAnswerAndWordsThatComeLateStopIt() {
     answerIsRead();
-    for (int i = 0; i < 3; i++) { // Speech has gaps between its syllables.
-      noise(200);
-      w.pass(100);
-    }
-    assertFalse("not within its first second", w.silent);
     noise(300);
+    assertTrue("quieter as soon as a voice begins", w.soft);
+    w.pass(100); // Speech has gaps between its syllables.
+    noise(100);
+    assertFalse("not yet", w.silent);
+    noise(200);
     assertTrue(w.silent);
     assertEquals("it may go on yet", "", items().get(items().size() - 1).heard);
     for (int i = 0; i < 9; i++) {
@@ -797,6 +829,23 @@ public class ChatSessionTest {
   }
 
   @Test
+  public void aShortVoiceOnlyMakesAnAnswerQuieterForAMoment() {
+    answerIsRead();
+    noise(300);
+    assertTrue(w.soft);
+    for (int i = 0; i < 8; i++) {
+      s.audio(new byte[3200], 3200, false, false, false, false);
+      w.pass(100);
+    }
+    assertFalse(w.soft);
+    assertFalse(w.silent);
+    noise(300);
+    assertTrue("again the next time", w.soft);
+    w.speaking.accept(-1);
+    assertFalse("the next answer is as loud as usual", w.soft);
+  }
+
+  @Test
   public void withoutWordsAPausedAnswerGoesOnAndIsntPausedAgain() {
     answerIsRead();
     noise(1200);
@@ -806,7 +855,8 @@ public class ChatSessionTest {
     w.pass(700);
     assertFalse(w.silent);
     noise(3000);
-    assertFalse("noise can't chop it up", w.silent);
+    assertFalse("a television can't chop it up", w.silent);
+    assertFalse("nor keep it quiet to its end", w.soft);
     assertTrue(s.view().speaking());
     w.speaking.accept(-1);
     assertEquals(List.of(1L), w.heard);
@@ -1030,7 +1080,7 @@ public class ChatSessionTest {
     s.choose(0);
     say("Hallo.");
     w.ear.state = SpeechLine.State.RETRYING;
-    s.audio(new byte[9000 * LiveSpeech.BYTES_PER_MS], 9000 * LiveSpeech.BYTES_PER_MS, true, false);
+    s.audio(new byte[9000 * LiveSpeech.BYTES_PER_MS], 9000 * LiveSpeech.BYTES_PER_MS, true, true, true, false);
     s.send();
     w.pass(20_000);
     assertEquals("it waits for the connection", 0, w.handed.size());
@@ -1048,7 +1098,7 @@ public class ChatSessionTest {
     s.choose(0);
     say("Hallo.");
     w.ear.state = SpeechLine.State.RETRYING;
-    s.audio(new byte[3000 * LiveSpeech.BYTES_PER_MS], 3000 * LiveSpeech.BYTES_PER_MS, true, false);
+    s.audio(new byte[3000 * LiveSpeech.BYTES_PER_MS], 3000 * LiveSpeech.BYTES_PER_MS, true, true, true, false);
     s.send();
     w.pass(20_000);
     w.ear.state = SpeechLine.State.OPEN;
@@ -1082,7 +1132,7 @@ public class ChatSessionTest {
   @Test
   public void shortWordsAtTheEndAreLeftForTheRecordingToo() {
     say("Eins.");
-    s.audio(new byte[300 * LiveSpeech.BYTES_PER_MS], 300 * LiveSpeech.BYTES_PER_MS, true, false);
+    s.audio(new byte[300 * LiveSpeech.BYTES_PER_MS], 300 * LiveSpeech.BYTES_PER_MS, true, true, true, false);
     s.partial("ja", "de", "1.1", null);
     s.stop();
     s.drained(false);
@@ -1285,7 +1335,7 @@ public class ChatSessionTest {
     w.ear.state = SpeechLine.State.RETRYING; s.state(SpeechLine.State.RETRYING, "offline", "");
     byte[] b = new byte[640]; long end = w.now + 15000; boolean told = false; long t0 = w.now;
     while (w.now < end) {
-      s.audio(b, 640, true, false); w.now += 20;
+      s.audio(b, 640, true, true, true, false); w.now += 20;
       while (!w.due.isEmpty() && w.due.peek().at() <= w.now) w.due.poll().run().run();
       if (!told && w.now - t0 > 5000) { told = true; s.answer(w.handed.get(0).request(), 0, 1, "The plan is this.", false, false); }
     }
@@ -1307,5 +1357,233 @@ public class ChatSessionTest {
     assertEquals("Second", c.last().text);
     me.trWaits = true;
     assertTrue("a translation on its way is still awaited after the app was closed", Chat.from(c.json()).items.get(0).trWaits);
+  }
+
+  // ------------------------------------------------------------------ speech written down in pieces: its words come at a pause, all at once
+
+  @Test
+  public void theSendWordCountsFromTheWordItselfWhenTheServiceSaysHowFarItHeard() {
+    s.choose(0);
+    w.ear.quiet = 700;
+    s.partial("Schick das ab, over.", "", "", null);
+    w.pass(700);
+    w.ear.quiet = 1500;
+    assertEquals(List.of(), w.judged);
+    w.pass(150);
+    assertEquals("0.8 s after its text came, 1.5 s after it was said", 1, w.judged.size());
+  }
+
+  @Test
+  public void whoGoesOnBehindTheSendWordIsntSentThoughTheWordsAreNotThereYet() {
+    s.choose(0);
+    w.ear.quiet = 700;
+    s.partial("Bis die Show over", "", "", null);
+    w.pass(3000);
+    assertEquals(List.of(), w.judged);
+    assertTrue("it asks for them", w.ear.hurried > 0);
+    s.partial("Bis die Show over ist und dann", "", "", null);
+    w.ear.quiet = 2000;
+    w.pass(3000);
+    assertEquals(List.of(), w.judged);
+    assertEquals(List.of(), w.handed);
+  }
+
+  @Test
+  public void sendWaitsForWordsThatTakeLonger() {
+    s.choose(0);
+    w.ear.takes = 23_000;
+    noise(1000);
+    s.partial("Der Anfang", "", "", null);
+    s.send();
+    w.pass(5000);
+    assertEquals(List.of(), w.handed);
+    s.line(new LiveSpeech.Line("Der Anfang", "", "", null, 0, 200));
+    w.pass(30_000);
+    assertEquals("the rest is on its way", List.of(), w.handed);
+    w.ear.written = 1000;
+    s.line(new LiveSpeech.Line("und das Ende.", "", "", null, 200, 1000));
+    w.pass(10);
+    assertEquals("Der Anfang und das Ende.", w.handed.get(0).text());
+  }
+
+  /** Each press has its own words to wait for: the time of an earlier one says nothing about them. */
+  @Test
+  public void anEarlierSendDoesntEndTheWaitOfALaterOne() {
+    s.choose(0);
+    noise(1000);
+    s.partial("Erstens", "", "", null);
+    s.send();
+    w.pass(1000);
+    s.line(new LiveSpeech.Line("Erstens.", "", "", null, 0, 1000));
+    assertEquals(1, w.handed.size());
+    noise(1000);
+    s.send();
+    w.pass(600); // The first one's time is up; no word of the second is there yet.
+    s.partial("Zweitens", "", "", null);
+    w.pass(1000);
+    assertEquals("Zweitens", w.handed.get(1).text());
+  }
+
+  @Test
+  public void stoppedWhileWordsAreFetchedWhatIsThereStays() {
+    w.ear.takes = 23_000;
+    noise(3000);
+    w.ear.to = 2000;
+    s.partial("Das steht schon da", "", "", null);
+    s.late("offline", "no answer");
+    s.stop();
+    w.pass(7000);
+    List<Chat.Item> items = s.view().chat().items;
+    assertEquals("Das steht schon da", items.get(0).text);
+    assertEquals(Chat.Who.GAP, items.get(1).who);
+    assertEquals(2000, items.get(1).from);
+    assertEquals(3000, items.get(1).to);
+  }
+
+  /** The words of the last answer's end come seconds after it was read. */
+  @Test
+  public void anAnswerHeardAgainIsLeftOutHoweverLateItsWordsCome() {
+    s.choose(0);
+    s.aloud(true);
+    ask("Frage?");
+    w.pass(2000);
+    s.answer("rec-1", 0, 1, "Der lange Bericht ist over", false, false);
+    w.pass(1500);
+    assertEquals(1, w.spoken.size());
+    noise(1000);
+    w.ear.takes = 23_000;
+    w.ear.to = w.ear.length;
+    w.ear.quiet = 0;
+    w.speaking.accept(-1);
+    for (int i = 0; i < 50; i++) {
+      s.audio(new byte[3200], 3200, false, false, false, false);
+      w.pass(100);
+    }
+    s.partial("Der lange Bericht ist over", "", "", null);
+    w.pass(5000);
+    assertEquals(1, w.handed.size());
+    assertNull(s.view().live());
+  }
+
+  @Test
+  public void whileTheConnectionIsBrokenNobodyKnowsWhetherTheSendWordCameLast() {
+    s.choose(0);
+    noise(1000);
+    w.ear.quiet = 700;
+    s.line(new LiveSpeech.Line("Schick das over", "", "", null, 0, 1000));
+    w.ear.quiet = 0;
+    w.ear.state = SpeechLine.State.RETRYING;
+    s.state(SpeechLine.State.RETRYING, "offline", "");
+    w.pass(5000);
+    assertEquals(List.of(), w.judged);
+    w.ear.quiet = -1; // Another service takes over, which doesn't say.
+    w.ear.state = SpeechLine.State.OPEN;
+    s.state(SpeechLine.State.OPEN, "", "");
+    w.pass(500);
+    assertEquals(List.of(), w.judged);
+    s.line(new LiveSpeech.Line("da drüben hin.", "", "", null, 1000, 2000));
+    w.pass(5000);
+    assertEquals(List.of(), w.handed);
+  }
+
+  @Test
+  public void aVoiceOverAnAnswerAsksForItsWords() {
+    s.choose(0);
+    s.aloud(true);
+    ask("Frage?");
+    w.pass(2000);
+    s.answer("rec-1", 0, 1, "Eine lange Antwort.", false, false);
+    w.pass(1500);
+    assertEquals(1, w.spoken.size());
+    int before = w.ear.hurried;
+    noise(1300);
+    assertTrue(w.ear.hurried > before);
+    w.pass(3500);
+    assertFalse("no words came", w.silent);
+    int again = w.ear.hurried;
+    noise(1300);
+    assertFalse("paused only once", w.silent);
+    assertTrue("but asked for the words each time", w.ear.hurried > again);
+  }
+
+  private void softVoice() {
+    s.audio(new byte[3200], 3200, true, false, true, false);
+    w.pass(100);
+  }
+
+  @Test
+  public void aSoftVoiceAsksForItsWordsButOnlyOneCloseByPausesAnAnswer() {
+    answerIsRead();
+    int before = w.ear.hurried;
+    for (int i = 0; i < 20; i++) softVoice();
+    assertFalse(w.soft || w.silent);
+    assertEquals(before + 1, w.ear.hurried);
+    noise(600);
+    assertTrue("somebody close by, over it", w.silent);
+  }
+
+  @Test
+  public void aSoftVoiceHoldsBackAnAnswerThatWaits() {
+    s.choose(0);
+    s.aloud(true);
+    ask("Frage?");
+    w.pass(2000);
+    for (int i = 0; i < 20; i++) {
+      softVoice();
+      if (i == 3) s.answer("rec-1", 0, 1, "Eine Antwort.", false, false);
+    }
+    assertEquals(0, w.spoken.size());
+    w.pass(3000);
+    assertEquals(1, w.spoken.size());
+  }
+
+  @Test
+  public void aPausedAnswerWaitsForWordsThatAreOnTheirWay() {
+    answerIsRead();
+    w.ear.takes = 23_000;
+    w.ear.to = w.ear.length;
+    noise(600);
+    assertTrue(w.silent);
+    for (int i = 0; i < 80; i++) {
+      s.audio(new byte[3200], 3200, false, false, false, false);
+      w.pass(100);
+    }
+    assertTrue("what was heard is not known yet", w.silent);
+    w.ear.to = w.ear.length;
+    w.pass(300);
+    assertFalse("no words", w.silent);
+  }
+
+  @Test
+  public void aWordStillOpenLongAfterItWasSaidDoesntHoldAnAnswer() {
+    s.choose(0);
+    s.aloud(true);
+    ask("Frage?");
+    w.pass(2000);
+    w.ear.takes = 23_000;
+    w.ear.quiet = 300;
+    w.ear.to = w.ear.length;
+    s.partial("Hm", "", "", null);
+    s.answer("rec-1", 0, 1, "Eine Antwort.", false, false);
+    w.pass(300);
+    assertEquals("it may go on", 0, w.ear.apart);
+    w.ear.quiet = 1500;
+    w.pass(300);
+    assertTrue(w.ear.apart > 0);
+  }
+
+  @Test
+  public void withThePhonesSoundAnotherServiceTakesOverWhenTheChosenOneLeavesVoicesToIt() {
+    s.phone(true);
+    assertEquals(0, w.ear.renewed);
+    s.phone(false);
+    w.elsewhere = true;
+    s.phone(true);
+    assertTrue(w.want.get().voices());
+    assertEquals(1, w.ear.renewed);
+    s.phone(true);
+    assertEquals("nothing changed", 1, w.ear.renewed);
+    s.phone(false);
+    assertEquals(2, w.ear.renewed);
   }
 }

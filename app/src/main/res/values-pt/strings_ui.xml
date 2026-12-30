@@ -33,6 +33,7 @@
     <string name="t_07937360" formatted="false">O código ou a ligação que recebeste</string>
     <string name="t_07f59b6d" formatted="false">e</string>
     <string name="t_08294947" formatted="false">O microfone parou (erro do Android %1$d).</string>
+    <string name="t_083f77f9" formatted="false">Depois de transcrita, espera pelo teu «Enviar».</string>
     <string name="t_086f21f8" formatted="false">A palavra-passe tem de ter pelo menos 8 carateres.</string>
     <string name="t_0880ea32" formatted="false">Com ela, o MAI da Microsoft escreve enquanto falas, através da tua conta na Vercel. Em dezembro de 2026, isso custava 0,54 $ por hora. O MAI não distingue vozes nem línguas: para traduzir, entram a Soniox ou a ElevenLabs.</string>
     <string name="t_08db7524" formatted="false">Desde $%1$s / min</string>
@@ -181,6 +182,7 @@
     <string name="t_2c467e9e" formatted="false">Toca para parar</string>
     <string name="t_2cb4885b" formatted="false">%1$s escreve em vez de %2$s: %3$s</string>
     <string name="t_2ce33943" formatted="false">Predefinidas</string>
+    <string name="t_2d8d64a8" formatted="false">• Com as tuas próprias chaves nada passa por um servidor desta app. Para escrever o que disseste, a gravação vai diretamente para o OpenRouter com a tua chave e daí para o fornecedor do modelo de voz. Se tiveres modelos de texto, o texto vai pelo mesmo caminho para o Jev, um modelo rápido que escolhe o que nomeaste, com os nomes dos teus modelos. Quando o dás ao assistente integrado, vai para o modelo de texto, com o que contaste de ti ao Dictate &amp; Delegate, as tuas palavras, o modelo que nomeaste e o que anexaste.\n• Com um assistente escolhido, o texto também vai para o Jev quando termina com a tua palavra de envio, para saber se era essa a intenção.\n• Enquanto gravas, o som vai para o serviço em direto: Soniox com a tua chave, MAI pela Vercel com a tua chave ou Inworld, ElevenLabs ou MAI nas pausas pelo OpenRouter. Se o que escolheste não funcionar, vai para o que o substitui (Modelos de transcrição). Enquanto traduzes, o Soniox ou o ElevenLabs pode escrever em vez do Inworld ou do MAI e, enquanto o som do telemóvel está ligado, em vez do MAI nas pausas. O que é traduzido ou lido em voz alta vai pelo OpenRouter para os modelos que o fazem.\n• Com a tua própria chave Anthropic, o assistente integrado vai diretamente para a Anthropic.</string>
     <string name="t_2d8e320f" formatted="false">A enviar o relatório…</string>
     <string name="t_2dc29d4d" formatted="false">Mais tarde</string>
     <string name="t_2dd159ed" formatted="false">Nenhum navegador disponível</string>
@@ -246,6 +248,7 @@
     <string name="t_3dc0bb4c" formatted="false">A tua conta no serviço não tem saldo. Adiciona saldo lá e retoma.</string>
     <string name="t_3de28b99" formatted="false">Toca aí em Dictate &amp; Delegate e ativa-o. Se o Android disser que a definição está restrita, abre Informações da app → ⋮ → Permitir definições restritas e tenta novamente.</string>
     <string name="t_3de81731" formatted="false">Palavra-passe atual</string>
+    <string name="t_3debcef5" formatted="false">O MAI nas pausas não precisa de uma ligação permanente, o que ajuda se a tua cai muitas vezes. Mostra as tuas palavras sempre que fazes uma pausa, não palavra a palavra. O Inworld e o MAI não distinguem línguas: enquanto traduzes, escreve o Soniox ou o ElevenLabs em vez deles. Enquanto o som do telemóvel está ligado, também escrevem em vez do MAI nas pausas, porque este não distingue vozes.</string>
     <string name="t_3e15b1f4" formatted="false">$%1$s entrada / $%2$s saída por 1M tokens</string>
     <string name="t_3e5678cd" formatted="false">Mais rápido</string>
     <string name="t_3f96e9c6" formatted="false">Continuar</string>
@@ -378,6 +381,7 @@
     <string name="t_5f0c4367" formatted="false">Ocorreu um problema na nuvem (%1$s).</string>
     <string name="t_5f15264b" formatted="false">O teu histórico não pôde ser lido por completo: %1$s</string>
     <string name="t_5f1cb221" formatted="false">O que costumas ditar</string>
+    <string name="t_5f7326e7" formatted="false">O seguinte assume sozinho, e a gravação indica-o. Se todos estiverem desligados, o que faltar é escrito depois de parares. A Inworld, a ElevenLabs e o MAI nas pausas usam todos a tua chave da OpenRouter: quando o crédito se esgota, nenhum funciona.</string>
     <string name="t_5f891f05" formatted="false">Com um assistente escolhido, diz esta palavra no fim do que queres enviar. Um pequeno modelo verifica se era essa a intenção. Só envia: a gravação continua. Separa várias com vírgulas.</string>
     <string name="t_5fb826c9" formatted="false">O modelo que nomeias é usado quando dás o texto ao assistente integrado.</string>
     <string name="t_5fc11a64" formatted="false">Os fornecedores tratam os dados segundo as suas próprias políticas.</string>
@@ -403,6 +407,7 @@
     <string name="t_63db1307" formatted="false">Nenhum assistente está ligado.</string>
     <string name="t_63f7db46" formatted="false">Alterar palavra-passe</string>
     <string name="t_644f10ce" formatted="false">%1$s créditos restantes</string>
+    <string name="t_6454319c" formatted="false">MAI nas pausas</string>
     <string name="t_649cbcd2_many" formatted="false">Sem o texto ao vivo de %1$d de gravações anteriores à versão 5.5</string>
     <string name="t_649cbcd2_one" formatted="false">Sem o texto ao vivo de %1$d gravação anterior à versão 5.5</string>
     <string name="t_649cbcd2_other" formatted="false">Sem o texto ao vivo de %1$d gravações anteriores à versão 5.5</string>
@@ -645,7 +650,6 @@
     <string name="t_a6a5d215" formatted="false">Abre Definições do Android → Acessibilidade → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Diz algo. É escrito aqui.</string>
     <string name="t_a6dd9b86" formatted="false">a tua chave</string>
-    <string name="t_a72cceff" formatted="false">O seguinte assume sozinho, e a gravação indica-o. Se todos estiverem desligados, o que faltar é escrito depois de parares. A Inworld e a ElevenLabs usam ambas a tua chave da OpenRouter: quando o crédito se esgota, nenhuma funciona.</string>
     <string name="t_a765eb3f" formatted="false">O serviço não aceitou a tua chave. Verifica-a em Definições → Serviços e chaves.</string>
     <string name="t_a8172604" formatted="false">Toca no mosaico no topo do ecrã</string>
     <string name="t_a83678c3" formatted="false">Juntamente com os créditos restantes</string>
@@ -664,6 +668,7 @@
     <string name="t_ad395bc2" formatted="false">Cola uma nova chave para substituir</string>
     <string name="t_ad62d28d" formatted="false">Ligado através de %1$s a %2$s</string>
     <string name="t_ad6a7ed6" formatted="false">✓ Guardado</string>
+    <string name="t_ad968a86" formatted="false">só palavras, em cada pausa</string>
     <string name="t_ae0fa6f3" formatted="false">Parado. A gravação está guardada; tenta de novo lá.</string>
     <string name="t_ae292a04" formatted="false">Aumentar volume</string>
     <string name="t_ae754c67" formatted="false">Sobre ti</string>
@@ -816,10 +821,8 @@
     <string name="t_d69287e4" formatted="false">Mantém premido baixar o volume, ou toca no mosaico no topo do ecrã</string>
     <string name="t_d6d7613f" formatted="false">O teu modelo</string>
     <string name="t_d736d92d" formatted="false">OK</string>
-    <string name="t_d7915f9f" formatted="false">• Com as tuas próprias chaves nada passa por um servidor desta app. Para escrever o que disseste, a gravação vai diretamente para o OpenRouter com a tua chave e daí para o fornecedor do modelo de voz. Se tiveres modelos de texto, o texto vai pelo mesmo caminho para o Jev, um modelo rápido que escolhe o que nomeaste, com os nomes dos teus modelos. Quando o dás ao assistente integrado, vai para o modelo de texto, com o que contaste de ti ao Dictate &amp; Delegate, as tuas palavras, o modelo que nomeaste e o que anexaste.\n• Com um assistente escolhido, o texto também vai para o Jev quando termina com a tua palavra de envio, para saber se era essa a intenção.\n• Enquanto gravas, o som vai para o serviço em direto: Soniox com a tua chave, MAI pela Vercel com a tua chave ou Inworld ou ElevenLabs pelo OpenRouter. Se o que escolheste não funcionar, vai para o que o substitui (Modelos de transcrição). O que é traduzido ou lido em voz alta vai pelo OpenRouter para os modelos que o fazem.\n• Com a tua própria chave Anthropic, o assistente integrado vai diretamente para a Anthropic.</string>
     <string name="t_d839c2bd" formatted="false">O Android fechou a app por volta das %1$s. O que foi dito até então está guardado.</string>
     <string name="t_d84148b6" formatted="false">Vai para %1$s assim que estiver transcrita.</string>
-    <string name="t_083f77f9" formatted="false">Depois de transcrita, espera pelo teu «Enviar».</string>
     <string name="t_d8427f19" formatted="false">A tua chave do OpenRouter</string>
     <string name="t_d84993bf" formatted="false">Gera um link de utilização única</string>
     <string name="t_d8be3272" formatted="false">Guardado por 7 dias.</string>
@@ -951,7 +954,6 @@
     <string name="t_f73016bd" formatted="false">Com a tua chave Anthropic, o assistente integrado usa o modelo Claude que escolheres aqui. Se a Anthropic falhar, vai pelo OpenRouter, para o modelo OpenRouter.</string>
     <string name="t_f747e8fc" formatted="false">Transcrita.</string>
     <string name="t_f7e960db" formatted="false">Não enviado para %1$s</string>
-    <string name="t_f85de12b" formatted="false">O Inworld e o MAI não distinguem línguas: enquanto traduzes, escreve o Soniox ou o ElevenLabs em vez deles.</string>
     <string name="t_f8a28f83" formatted="false">Mosaico das Definições Rápidas</string>
     <string name="t_f9250f25" formatted="false">Gravações eliminadas</string>
     <string name="t_f927dded" formatted="false">%1$s gravados</string>

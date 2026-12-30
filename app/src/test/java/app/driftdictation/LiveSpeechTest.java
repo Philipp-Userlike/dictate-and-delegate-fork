@@ -33,6 +33,8 @@ public class LiveSpeechTest {
       nothing++;
     }
 
+    public void late(String detail) {}
+
     public void done(long ms) {
       done = ms;
     }

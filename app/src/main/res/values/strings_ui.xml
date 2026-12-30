@@ -33,6 +33,7 @@
     <string name="t_07937360" formatted="false">The code, or the link you were sent</string>
     <string name="t_07f59b6d" formatted="false">and</string>
     <string name="t_08294947" formatted="false">The microphone stopped (Android error %1$d).</string>
+    <string name="t_083f77f9" formatted="false">Once it\'s written down it waits for your Send.</string>
     <string name="t_086f21f8" formatted="false">The password needs at least 8 characters.</string>
     <string name="t_0880ea32" formatted="false">With it, Microsoft\'s MAI writes down while you talk, through your account at Vercel. In December 2026 that cost $0.54 an hour. MAI doesn\'t tell voices or languages apart: for translating, Soniox or ElevenLabs take over.</string>
     <string name="t_08db7524" formatted="false">From $%1$s / min</string>
@@ -181,6 +182,7 @@
     <string name="t_2c467e9e" formatted="false">Tap to stop</string>
     <string name="t_2cb4885b" formatted="false">%1$s writes this down instead of %2$s: %3$s</string>
     <string name="t_2ce33943" formatted="false">Default</string>
+    <string name="t_2d8d64a8" formatted="false">• With your own keys nothing goes through a server of this app. To write down what you said, your recording goes straight to OpenRouter with your key, and on to the speech model\'s provider. If you have templates, the text goes the same way to Jev, a fast model that picks the template you named, with your template names. When you give it to the built-in assistant, it goes to the text model, with what you told Dictate &amp; Delegate about you, your words, the template you named and what you attached.\n• With an assistant chosen, the text also goes to Jev when it ends with your send word, to tell whether you meant it.\n• While you record, the sound goes to the live service: Soniox with your key, MAI through Vercel with your key, or Inworld, ElevenLabs or MAI at pauses through OpenRouter. If the one you chose doesn\'t work, it goes to the one that takes over (Settings → Speech models). While you translate, Soniox or ElevenLabs can write in place of Inworld or MAI, and while the phone\'s sound is on, in place of MAI at pauses. What is translated or read aloud goes through OpenRouter to the models that do it.\n• With your own Anthropic key, the built-in assistant goes straight to Anthropic instead.</string>
     <string name="t_2d8e320f" formatted="false">Sending the report…</string>
     <string name="t_2dc29d4d" formatted="false">Later</string>
     <string name="t_2dd159ed" formatted="false">No browser available</string>
@@ -247,6 +249,7 @@
     <string name="t_3dc0bb4c" formatted="false">Your account at the service has no credit left. Add some there, then resume.</string>
     <string name="t_3de28b99" formatted="false">Tap Dictate &amp; Delegate there and switch it on. If Android says the setting is restricted, open App info → ⋮ → Allow restricted settings, then try again.</string>
     <string name="t_3de81731" formatted="false">Password now</string>
+    <string name="t_3debcef5" formatted="false">MAI at pauses needs no lasting connection, which helps where yours often drops. It shows your words whenever you pause, not word by word. Inworld and MAI don\'t tell languages apart: while you translate, Soniox or ElevenLabs writes instead. While the phone\'s sound is on, they write in place of MAI at pauses too, as it can\'t tell voices apart.</string>
     <string name="t_3e15b1f4" formatted="false">$%1$s in / $%2$s out per 1M tokens</string>
     <string name="t_3e5678cd" formatted="false">Fastest</string>
     <string name="t_3f96e9c6" formatted="false">Go on</string>
@@ -379,6 +382,7 @@
     <string name="t_5f0c4367" formatted="false">The cloud had a problem (%1$s).</string>
     <string name="t_5f15264b" formatted="false">Your history couldn\'t be read completely: %1$s</string>
     <string name="t_5f1cb221" formatted="false">What you usually dictate</string>
+    <string name="t_5f7326e7" formatted="false">The next one takes over by itself, and the recording says so. If all are off, what was missed is written down after you stop. Inworld, ElevenLabs and MAI at pauses all run on your OpenRouter key: when its credit is used up, none of them works.</string>
     <string name="t_5f891f05" formatted="false">With an assistant chosen, say this word at the end of what you want to send. A small model checks that you meant it. It only sends: the recording goes on. Separate several with commas.</string>
     <string name="t_5fb826c9" formatted="false">The template you name is used when you give the text to the built-in assistant.</string>
     <string name="t_5fc11a64" formatted="false">The providers handle the data under their own policies.</string>
@@ -404,6 +408,7 @@
     <string name="t_63db1307" formatted="false">No assistant is connected.</string>
     <string name="t_63f7db46" formatted="false">Change the password</string>
     <string name="t_644f10ce" formatted="false">%1$s credits left</string>
+    <string name="t_6454319c" formatted="false">MAI at pauses</string>
     <string name="t_649cbcd2_few" formatted="false">Without the live text of %1$d recordings from before version 5.5</string>
     <string name="t_649cbcd2_many" formatted="false">Without the live text of %1$d recordings from before version 5.5</string>
     <string name="t_649cbcd2_one" formatted="false">Without the live text of %1$d recording from before version 5.5</string>
@@ -648,7 +653,6 @@
     <string name="t_a6a5d215" formatted="false">Open Android settings → Accessibility → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Say something. It\'s written down here.</string>
     <string name="t_a6dd9b86" formatted="false">your key</string>
-    <string name="t_a72cceff" formatted="false">The next one takes over by itself, and the recording says so. If all are off, what was missed is written down after you stop. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works.</string>
     <string name="t_a765eb3f" formatted="false">The service didn\'t accept your key. Check it in Settings → Services and keys.</string>
     <string name="t_a8172604" formatted="false">Tap the tile at the top of the screen</string>
     <string name="t_a83678c3" formatted="false">With what\'s left of its credits</string>
@@ -667,6 +671,7 @@
     <string name="t_ad395bc2" formatted="false">Paste a new key to replace it</string>
     <string name="t_ad62d28d" formatted="false">Connected through %1$s to %2$s</string>
     <string name="t_ad6a7ed6" formatted="false">✓ Saved</string>
+    <string name="t_ad968a86" formatted="false">only words, at each pause</string>
     <string name="t_ae0fa6f3" formatted="false">Stopped. The recording is kept; try it again there.</string>
     <string name="t_ae292a04" formatted="false">Volume up</string>
     <string name="t_ae754c67" formatted="false">About you</string>
@@ -821,10 +826,8 @@
     <string name="t_d69287e4" formatted="false">Hold volume down, or tap the tile at the top of the screen</string>
     <string name="t_d6d7613f" formatted="false">Your template</string>
     <string name="t_d736d92d" formatted="false">OK</string>
-    <string name="t_d7915f9f" formatted="false">• With your own keys nothing goes through a server of this app. To write down what you said, your recording goes straight to OpenRouter with your key, and on to the speech model\'s provider. If you have templates, the text goes the same way to Jev, a fast model that picks the template you named, with your template names. When you give it to the built-in assistant, it goes to the text model, with what you told Dictate &amp; Delegate about you, your words, the template you named and what you attached.\n• With an assistant chosen, the text also goes to Jev when it ends with your send word, to tell whether you meant it.\n• While you record, the sound goes to the live service: Soniox with your key, MAI through Vercel with your key, or Inworld or ElevenLabs through OpenRouter. If the one you chose doesn\'t work, it goes to the one that takes over (Settings → Speech models). What is translated or read aloud goes through OpenRouter to the models that do it.\n• With your own Anthropic key, the built-in assistant goes straight to Anthropic instead.</string>
     <string name="t_d839c2bd" formatted="false">Android closed the app around %1$s. What was said until then is kept.</string>
     <string name="t_d84148b6" formatted="false">It goes to %1$s once it\'s written down.</string>
-    <string name="t_083f77f9" formatted="false">Once it\'s written down it waits for your Send.</string>
     <string name="t_d8427f19" formatted="false">Your OpenRouter key</string>
     <string name="t_d84993bf" formatted="false">Makes a link that works once</string>
     <string name="t_d8be3272" formatted="false">Kept for 7 days.</string>
@@ -956,7 +959,6 @@
     <string name="t_f73016bd" formatted="false">With your Anthropic key, the built-in assistant uses the Claude model you pick here. If Anthropic fails, it goes through OpenRouter, to the OpenRouter model.</string>
     <string name="t_f747e8fc" formatted="false">Written down.</string>
     <string name="t_f7e960db" formatted="false">Not sent to %1$s</string>
-    <string name="t_f85de12b" formatted="false">Inworld and MAI don\'t tell languages apart: while you translate, Soniox or ElevenLabs writes instead.</string>
     <string name="t_f8a28f83" formatted="false">Quick Settings tile</string>
     <string name="t_f9250f25" formatted="false">Deleted recordings</string>
     <string name="t_f927dded" formatted="false">%1$s recorded</string>

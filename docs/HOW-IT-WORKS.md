@@ -6,7 +6,7 @@ The short version is in the [README](../README.md), how to use it in the [guide]
 
 ```mermaid
 flowchart LR
-    rec["🎙️ You talk<br/>(and others, or the phone's sound)"] --> live["Live service<br/>Soniox, Inworld, MAI or ElevenLabs Scribe"]
+    rec["🎙️ You talk<br/>(and others, or the phone's sound)"] --> live["Live service<br/>Soniox, Inworld, MAI or ElevenLabs Scribe,<br/>or a request at each pause"]
     live --> text["📄 The text<br/>what you said"]
     live --> chat["💬 The chat<br/>a bubble for each voice"]
     chat -. "🌐 on" .-> tr["The other language<br/>below the words"]
@@ -39,7 +39,17 @@ When the live service refuses or can't be reached several times in a row, the ne
 
 What was written is the text: nothing is changed after Stop. The sound is written down by a second model (MAI-Transcribe 2.5 by default) only where the live service got nothing, or when you ask for it on the recording's page.
 
-If the live service was away for a moment, that stretch is marked and written down from the sound. Without internet the whole recording is, once there is a connection. OpenRouter sets $0.50 aside for each live connection and lets all of them take at most half your balance: with less than about $1 of credit there is no live text, unless a service with another key takes over. The app says so, keeps recording and trying, and writes the rest down from the sound.
+If the live service was away for a moment, that stretch is marked and written down from the sound. Without internet the whole recording is, once there is a connection. OpenRouter sets $0.50 aside for each live connection and lets all of them take at most half your balance: with less than about $1 of credit there is no live text, unless a service with another key takes over, or MAI at pauses, which holds no connection. The app says so, keeps recording and trying, and writes the rest down from the sound.
+
+### Without a live connection: MAI at pauses
+
+A live service needs one connection that holds for as long as you talk. **MAI at pauses** makes an ordinary request to MAI-Transcribe 2.5 (through OpenRouter) each time you pause instead. If a request breaks, it is made once more. If that fails too, it counts as a break like any other: what is written stays, and the rest is heard again once there is a connection. Without an answer for 5 seconds the app already says that there is no connection, while the request goes on.
+
+- **Cut at pauses.** 0.7 seconds without a voice end a piece, and what holds no voice isn't sent. A whisper that the noise around it drowns can be missed that way; the recording keeps it. Without a pause it is cut after 12 seconds, where it is quietest.
+- **With the sound before it.** A short piece alone is written down badly. So each request has all the sound since the last fixed point, up to 25 seconds, and its text replaces the one before. Before it gets longer, after 8 seconds of quiet, and when something is sent, the text is fixed.
+- **When somebody waits for the words**, because you talk over an answer, or a sound follows the send word, it doesn't wait for a pause.
+- **It tells neither voices nor languages apart.** While you translate, or while the phone's sound is heard, Soniox or ElevenLabs writes instead of it when you chose it. When it has only taken over for another service, it writes what the phone plays, too.
+- **It stays when there is no network.** The others would hold a connection even worse there. They take over when OpenRouter or MAI doesn't answer or refuses.
 
 ## Who talks to whom
 
@@ -51,7 +61,7 @@ flowchart TB
     subgraph cloud["Internet"]
         so["Soniox (optional)<br/>live text, voices, translation"]
         ve["Vercel AI Gateway (optional)<br/>live text from Microsoft's MAI"]
-        or["OpenRouter<br/>live text from Inworld or ElevenLabs, what was missed,<br/>Jev, the built-in assistant, voices"]
+        or["OpenRouter<br/>live text from Inworld or ElevenLabs, MAI at pauses,<br/>what was missed,<br/>Jev, the built-in assistant, voices"]
         an["Anthropic (optional)<br/>the built-in assistant with your own key"]
     end
     subgraph mac["💻 Your computer or server"]
@@ -75,7 +85,7 @@ With an invite you can sign in to a cloud in the app (Settings → **Services an
 
 ## Reading aloud
 
-An answer starts only into silence, and only if you've said nothing more since your message. A voice pauses it after about a second, before its words are written down, and two words of anyone stop it. If no words come, it goes on after 3 seconds of quiet, or after 20 seconds of noise (without a connection only after quiet). Noise can pause an answer like that once, but doesn't stop it. The system's own voice on Android, Windows and Linux can't pause and reads on. What finds no silence for 30 seconds, or was talked over, isn't played later (the time an answer takes to read doesn't count): the assistant gets told with your next message how far you heard.
+An answer starts only into silence, and only if you've said nothing more since your message. As soon as a voice begins, it gets quieter; after about half a second of voice it pauses, before the words are written down; two words of anyone stop it. After a short sound it is as loud as before again. Whether something is a voice is told by [Silero VAD](https://github.com/snakers4/silero-vad), a small speech model in the app itself, so clatter doesn't count and nothing is sent anywhere for it. A soft voice, as from the next room or from the answer itself, doesn't make it quieter or pause it; words do stop it. If no words come, it goes on after 3 seconds of quiet, or after 20 seconds when the voice goes on, from a television for example (without a connection only after quiet). That can pause an answer once, but doesn't stop it. The system's own voice on Android, Windows and Linux can't get quieter or pause and reads on. What finds no silence for 30 seconds, or was talked over, isn't played later (the time an answer takes to read doesn't count): the assistant gets told with your next message how far you heard.
 
 ## When something fails
 

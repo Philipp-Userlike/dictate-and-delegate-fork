@@ -33,6 +33,7 @@
     <string name="t_07937360" formatted="false">Kod lub otrzymany link</string>
     <string name="t_07f59b6d" formatted="false">i</string>
     <string name="t_08294947" formatted="false">Mikrofon się zatrzymał (błąd Androida %1$d).</string>
+    <string name="t_083f77f9" formatted="false">Po transkrypcji poczeka, aż wybierzesz „Wyślij”.</string>
     <string name="t_086f21f8" formatted="false">Hasło musi mieć co najmniej 8 znaków.</string>
     <string name="t_0880ea32" formatted="false">Dzięki niemu MAI firmy Microsoft zapisuje, gdy mówisz, przez Twoje konto w Vercel. W grudniu 2026 kosztowało to 0,54 $ za godzinę. MAI nie rozróżnia głosów ani języków: przy tłumaczeniu zastępują go Soniox lub ElevenLabs.</string>
     <string name="t_08db7524" formatted="false">Od $%1$s / min</string>
@@ -181,6 +182,7 @@
     <string name="t_2c467e9e" formatted="false">Dotknij, aby zatrzymać</string>
     <string name="t_2cb4885b" formatted="false">%1$s zapisuje zamiast %2$s: %3$s</string>
     <string name="t_2ce33943" formatted="false">Domyślne</string>
+    <string name="t_2d8d64a8" formatted="false">• Z własnymi kluczami nic nie przechodzi przez serwer tej aplikacji. Aby zapisać, co powiedziałeś, nagranie idzie z twoim kluczem prosto do OpenRouter, a stamtąd do dostawcy modelu mowy. Jeśli masz szablony, tekst idzie tą samą drogą do Jev, szybkiego modelu, który wybiera wymieniony szablon, z nazwami twoich szablonów. Gdy dajesz go wbudowanemu asystentowi, idzie do modelu tekstowego, z tym, co powiedziałeś o sobie Dictate &amp; Delegate, twoimi słowami, wymienionym szablonem i załącznikami.\n• Gdy wybrany jest asystent, tekst idzie też do Jev, jeśli kończy się twoim słowem wysyłania, aby sprawdzić, czy o to chodziło.\n• Podczas nagrywania dźwięk idzie do usługi na żywo: Soniox z twoim kluczem, MAI przez Vercel z Twoim kluczem albo Inworld, ElevenLabs lub MAI w pauzach przez OpenRouter. Gdy wybrana usługa nie działa, dźwięk idzie do tej, która ją zastępuje (Rozpoznawanie mowy). Gdy tłumaczysz, zamiast Inworld lub MAI może zapisywać Soniox lub ElevenLabs, a gdy dźwięk telefonu jest włączony, także zamiast MAI w pauzach. To, co jest tłumaczone lub czytane, idzie przez OpenRouter do odpowiednich modeli.\n• Z własnym kluczem Anthropic wbudowany asystent łączy się prosto z Anthropic.</string>
     <string name="t_2d8e320f" formatted="false">Wysyłanie raportu…</string>
     <string name="t_2dc29d4d" formatted="false">Później</string>
     <string name="t_2dd159ed" formatted="false">Brak dostępnej przeglądarki</string>
@@ -247,6 +249,7 @@
     <string name="t_3dc0bb4c" formatted="false">Twoje konto w usłudze nie ma już środków. Doładuj je tam, a następnie wznów.</string>
     <string name="t_3de28b99" formatted="false">Dotknij tam Dictate &amp; Delegate i włącz. Jeśli Android zgłosi, że ustawienie jest ograniczone, otwórz Informacje o aplikacji → ⋮ → Zezwól na ustawienia z ograniczeniami, a następnie spróbuj ponownie.</string>
     <string name="t_3de81731" formatted="false">Obecne hasło</string>
+    <string name="t_3debcef5" formatted="false">MAI w pauzach nie potrzebuje stałego połączenia, co pomaga, gdy twoje często się zrywa. Pokazuje twoje słowa za każdym razem, gdy robisz pauzę, a nie słowo po słowie. Inworld i MAI nie rozróżniają języków: gdy tłumaczysz, zapisuje zamiast nich Soniox lub ElevenLabs. Gdy dźwięk telefonu jest włączony, zapisują też zamiast MAI w pauzach, bo nie rozróżnia ono głosów.</string>
     <string name="t_3e15b1f4" formatted="false">$%1$s wej. / $%2$s wyj. za 1 mln tokenów</string>
     <string name="t_3e5678cd" formatted="false">Najszybszy</string>
     <string name="t_3f96e9c6" formatted="false">Dalej</string>
@@ -379,6 +382,7 @@
     <string name="t_5f0c4367" formatted="false">Wystąpił problem z chmurą (%1$s).</string>
     <string name="t_5f15264b" formatted="false">Nie udało się w pełni odczytać historii: %1$s</string>
     <string name="t_5f1cb221" formatted="false">Co zazwyczaj dyktujesz</string>
+    <string name="t_5f7326e7" formatted="false">Następna przejmuje sama, a nagranie o tym informuje. Jeśli wszystkie są wyłączone, brakujący tekst zostanie zapisany po zatrzymaniu. Inworld, ElevenLabs i MAI w pauzach działają na twoim kluczu OpenRouter: gdy skończą się na nim środki, nie działa żadna z nich.</string>
     <string name="t_5f891f05" formatted="false">Gdy wybrany jest asystent, powiedz to słowo na końcu tego, co chcesz wysłać. Mały model sprawdza, czy o to chodziło. Tylko wysyła: nagrywanie trwa. Kilka słów oddziel przecinkami.</string>
     <string name="t_5fb826c9" formatted="false">Wymieniony szablon jest używany, gdy dajesz tekst wbudowanemu asystentowi.</string>
     <string name="t_5fc11a64" formatted="false">Dostawcy przetwarzają dane zgodnie z własną polityką prywatności.</string>
@@ -404,6 +408,7 @@
     <string name="t_63db1307" formatted="false">Żaden asystent nie jest połączony.</string>
     <string name="t_63f7db46" formatted="false">Zmień hasło</string>
     <string name="t_644f10ce" formatted="false">Pozostało kredytów: %1$s</string>
+    <string name="t_6454319c" formatted="false">MAI w pauzach</string>
     <string name="t_649cbcd2_few" formatted="false">Bez tekstu na żywo z %1$d nagrań sprzed wersji 5.5</string>
     <string name="t_649cbcd2_many" formatted="false">Bez tekstu na żywo z %1$d nagrań sprzed wersji 5.5</string>
     <string name="t_649cbcd2_one" formatted="false">Bez tekstu na żywo z %1$d nagrania sprzed wersji 5.5</string>
@@ -648,7 +653,6 @@
     <string name="t_a6a5d215" formatted="false">Otwórz Ustawienia Androida → Ułatwienia dostępu → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Powiedz coś. Zapisze się tutaj.</string>
     <string name="t_a6dd9b86" formatted="false">twój klucz</string>
-    <string name="t_a72cceff" formatted="false">Następna przejmuje sama, a nagranie o tym informuje. Jeśli wszystkie są wyłączone, brakujący tekst zostanie zapisany po zatrzymaniu. Inworld i ElevenLabs działają na twoim kluczu OpenRouter: gdy skończą się na nim środki, nie działa żadna z nich.</string>
     <string name="t_a765eb3f" formatted="false">Usługa nie zaakceptowała Twojego klucza. Sprawdź go w Ustawienia → Usługi i klucze.</string>
     <string name="t_a8172604" formatted="false">Dotknij kafelka u góry ekranu</string>
     <string name="t_a83678c3" formatted="false">Wraz z pozostałymi kredytami</string>
@@ -667,6 +671,7 @@
     <string name="t_ad395bc2" formatted="false">Wklej nowy klucz, aby go zastąpić</string>
     <string name="t_ad62d28d" formatted="false">Połączono przez %1$s z: %2$s</string>
     <string name="t_ad6a7ed6" formatted="false">✓ Zapisano</string>
+    <string name="t_ad968a86" formatted="false">tylko słowa, przy każdej pauzie</string>
     <string name="t_ae0fa6f3" formatted="false">Zatrzymano. Nagranie jest zachowane; spróbuj tam ponownie.</string>
     <string name="t_ae292a04" formatted="false">Głośniej</string>
     <string name="t_ae754c67" formatted="false">O Tobie</string>
@@ -821,10 +826,8 @@
     <string name="t_d69287e4" formatted="false">Przytrzymaj przycisk ściszania lub dotknij kafelka u góry ekranu</string>
     <string name="t_d6d7613f" formatted="false">Twój szablon</string>
     <string name="t_d736d92d" formatted="false">OK</string>
-    <string name="t_d7915f9f" formatted="false">• Z własnymi kluczami nic nie przechodzi przez serwer tej aplikacji. Aby zapisać, co powiedziałeś, nagranie idzie z twoim kluczem prosto do OpenRouter, a stamtąd do dostawcy modelu mowy. Jeśli masz szablony, tekst idzie tą samą drogą do Jev, szybkiego modelu, który wybiera wymieniony szablon, z nazwami twoich szablonów. Gdy dajesz go wbudowanemu asystentowi, idzie do modelu tekstowego, z tym, co powiedziałeś o sobie Dictate &amp; Delegate, twoimi słowami, wymienionym szablonem i załącznikami.\n• Gdy wybrany jest asystent, tekst idzie też do Jev, jeśli kończy się twoim słowem wysyłania, aby sprawdzić, czy o to chodziło.\n• Podczas nagrywania dźwięk idzie do usługi na żywo: Soniox z twoim kluczem, MAI przez Vercel z Twoim kluczem albo Inworld lub ElevenLabs przez OpenRouter. Gdy wybrana usługa nie działa, dźwięk idzie do tej, która ją zastępuje (Rozpoznawanie mowy). To, co jest tłumaczone lub czytane, idzie przez OpenRouter do odpowiednich modeli.\n• Z własnym kluczem Anthropic wbudowany asystent łączy się prosto z Anthropic.</string>
     <string name="t_d839c2bd" formatted="false">Android zamknął aplikację około %1$s. To, co powiedziano do tej pory, jest zachowane.</string>
     <string name="t_d84148b6" formatted="false">Po transkrypcji zostanie wysłane do: %1$s.</string>
-    <string name="t_083f77f9" formatted="false">Po transkrypcji poczeka, aż wybierzesz „Wyślij”.</string>
     <string name="t_d8427f19" formatted="false">Twój klucz OpenRouter</string>
     <string name="t_d84993bf" formatted="false">Tworzy jednorazowy link</string>
     <string name="t_d8be3272" formatted="false">Przechowywane przez 7 dni.</string>
@@ -956,7 +959,6 @@
     <string name="t_f73016bd" formatted="false">Z twoim kluczem Anthropic wbudowany asystent używa wybranego tu modelu Claude. Jeśli Anthropic zawiedzie, idzie przez OpenRouter, do modelu OpenRouter.</string>
     <string name="t_f747e8fc" formatted="false">Przetranskrybowano.</string>
     <string name="t_f7e960db" formatted="false">Nie wysłano do: %1$s</string>
-    <string name="t_f85de12b" formatted="false">Inworld i MAI nie rozróżniają języków: gdy tłumaczysz, zapisuje zamiast nich Soniox lub ElevenLabs.</string>
     <string name="t_f8a28f83" formatted="false">Kafelek szybkich ustawień</string>
     <string name="t_f9250f25" formatted="false">Usunięte nagrania</string>
     <string name="t_f927dded" formatted="false">Nagrano: %1$s</string>

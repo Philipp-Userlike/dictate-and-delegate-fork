@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Takeover, TRIES } = require('../src/core/takeover');
 
-const KEYS = { soniox: 'a', inworld: 'b', scribe: 'b', mai: 'c' };
+const KEYS = { soniox: 'a', inworld: 'b', scribe: 'b', pieces: 'b', mai: 'c' };
 const who = (...both) => new Takeover(() => both, () => false, (s) => KEYS[s]);
 
 test('aRefusedServiceIsReplacedAtOnceAndForGood', () => {
@@ -40,6 +40,22 @@ test('aServiceThatKeepsFailingTakesTurnsWithTheOther', () => {
   assert.ok(t.instead('provider_refused', 'x', true, 0));
   assert.equal(t.next(), 'soniox');
   assert.ok(!t.instead('offline', 'x', false, 9));
+});
+
+test('piecesNeedNoLastingConnectionAndNoCreditSetAside', () => {
+  let t = who('pieces', 'soniox');
+  t.next();
+  assert.ok(!t.instead('offline', 'x', false, 9), 'nothing holds better without a network');
+  assert.ok(t.instead('provider_down', 'x', false, TRIES));
+  for (const [code, final] of [['credit_held', false], ['key_limit', true]]) {
+    t = who('scribe', 'inworld', 'pieces');
+    t.next();
+    assert.ok(t.instead(code, 'x', final, 1));
+    assert.equal(t.next(), 'pieces');
+  }
+  t = who('pieces', 'scribe');
+  t.next();
+  assert.ok(!t.instead('key_limit', 'x', true, 1), 'used up is used up for both');
 });
 
 test('theSameKeyIsRefusedForBoth', () => {

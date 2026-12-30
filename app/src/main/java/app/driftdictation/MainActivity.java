@@ -2956,12 +2956,12 @@ public final class MainActivity extends Activity {
     LinearLayout box = group(tr("While you talk"));
     for (String s : TalkAccess.SERVICES.keySet()) if (!Cloud.on() || TalkAccess.SERVICES.get(s).cloud()) live(box, s, s.equals(chosen));
     if (!Cloud.on()) {
-      ui.add(content, ui.text(tr("Inworld and MAI don't tell languages apart: while you translate, Soniox or ElevenLabs writes instead."), 13, Ui.MUTED), 8);
+      ui.add(content, ui.text(tr("MAI at pauses needs no lasting connection, which helps where yours often drops. It shows your words whenever you pause, not word by word. Inworld and MAI don't tell languages apart: while you translate, Soniox or ElevenLabs writes instead. While the phone's sound is on, they write in place of MAI at pauses too, as it can't tell voices apart."), 13, Ui.MUTED), 8);
       LinearLayout other = group(tr("If that one doesn't work, in this order"));
       List<TalkAccess.Step> can = TalkAccess.shown(this);
       for (int i = 0; i < can.size(); i++) step(other, can.get(i), i);
       for (String s : TalkAccess.SERVICES.keySet()) if (!s.equals(chosen) && !TalkAccess.hasKey(this, s)) entry(other, TalkAccess.title(s), tr("needs a key for %1$s", TalkAccess.whose(s)), () -> keyFor(TalkAccess.BACKUP, s));
-      ui.add(content, ui.text(tr("The next one takes over by itself, and the recording says so. If all are off, what was missed is written down after you stop. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works."), 13, Ui.MUTED), 8);
+      ui.add(content, ui.text(tr("The next one takes over by itself, and the recording says so. If all are off, what was missed is written down after you stop. Inworld, ElevenLabs and MAI at pauses all run on your OpenRouter key: when its credit is used up, none of them works."), 13, Ui.MUTED), 8);
     }
     LinearLayout after = group(tr("Afterwards, from the recording"));
     entry(after, modelName(profile.fixedModel()), tr("Writes down what was missed live, for example after a lost connection"), () -> open("models"));
@@ -2993,10 +2993,10 @@ public final class MainActivity extends Activity {
   private void live(LinearLayout box, String service, boolean on) {
     TalkAccess.Live s = TalkAccess.SERVICES.get(service);
     boolean key = Cloud.on() || TalkAccess.hasKey(this, service);
-    String can = service.equals(TalkAccess.SONIOX) ? tr("tells voices and languages apart, translates") : s.tells() ? tr("tells languages apart, translates") : tr("only words");
+    String can = service.equals(TalkAccess.SONIOX) ? tr("tells voices and languages apart, translates") : s.tells() ? tr("tells languages apart, translates") : service.equals(TalkAccess.PIECES) ? tr("only words, at each pause") : tr("only words");
     String cost = tr("about $%1$s an hour", s.hour()), missing = tr("needs a key for %1$s", TalkAccess.whose(service));
     String line = Cloud.on() ? can : (key ? "" : missing + " · ") + cost + " · " + can;
-    entry(box, (on ? "✓  " : "") + s.title(), line, () -> {
+    entry(box, (on ? "✓  " : "") + TalkAccess.title(service), line, () -> {
       if (key) {
         prefs.edit().putString(TalkAccess.SERVICE, service).apply();
         show(page);

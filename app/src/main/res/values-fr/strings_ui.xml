@@ -33,6 +33,7 @@
     <string name="t_07937360" formatted="false">Le code, ou le lien que tu as reçu</string>
     <string name="t_07f59b6d" formatted="false">et</string>
     <string name="t_08294947" formatted="false">Le micro s\'est arrêté (erreur Android %1$d).</string>
+    <string name="t_083f77f9" formatted="false">Une fois transcrit, il attend que tu touches « Envoyer ».</string>
     <string name="t_086f21f8" formatted="false">Le mot de passe doit comporter au moins 8 caractères.</string>
     <string name="t_0880ea32" formatted="false">Avec elle, MAI de Microsoft écrit pendant que tu parles, via ton compte Vercel. En décembre 2026, cela coûtait 0,54 $ l’heure. MAI ne distingue ni les voix ni les langues : pour traduire, Soniox ou ElevenLabs prennent le relais.</string>
     <string name="t_08db7524" formatted="false">À partir de %1$s $ / min</string>
@@ -181,6 +182,7 @@
     <string name="t_2c467e9e" formatted="false">Appuie pour arrêter</string>
     <string name="t_2cb4885b" formatted="false">%1$s écrit à la place de %2$s : %3$s</string>
     <string name="t_2ce33943" formatted="false">Par défaut</string>
+    <string name="t_2d8d64a8" formatted="false">• Avec tes propres clés, rien ne passe par un serveur de cette application. Pour être transcrit, ton enregistrement va directement à OpenRouter avec ta clé, puis au fournisseur du modèle vocal. Si tu as des modèles de texte, le texte va par le même chemin à Jev, un modèle rapide qui choisit le modèle que tu as nommé, avec les noms de tes modèles. Quand tu le donnes à l\'assistant intégré, il va au modèle de texte, avec ce que tu as dit de toi à Dictate &amp; Delegate, tes mots, le modèle nommé et tes pièces jointes.\n• Quand un assistant est choisi, le texte va aussi à Jev s\'il finit par ton mot d\'envoi, pour savoir si tu le pensais.\n• Pendant l\'enregistrement, le son va au service en direct : Soniox avec ta clé, MAI via Vercel avec ta clé ou Inworld, ElevenLabs ou MAI aux pauses par OpenRouter. Si celui que tu as choisi ne fonctionne pas, il va à celui qui prend le relais (Modèles de transcription). Quand tu traduis, Soniox ou ElevenLabs peut écrire à la place d\'Inworld ou de MAI, et quand le son du téléphone est activé, à la place de MAI aux pauses. Ce qui est traduit ou lu à voix haute passe par OpenRouter vers les modèles concernés.\n• Avec ta propre clé Anthropic, l\'assistant intégré va directement à Anthropic.</string>
     <string name="t_2d8e320f" formatted="false">Envoi du rapport…</string>
     <string name="t_2dc29d4d" formatted="false">Plus tard</string>
     <string name="t_2dd159ed" formatted="false">Aucun navigateur disponible</string>
@@ -246,6 +248,7 @@
     <string name="t_3dc0bb4c" formatted="false">Ton solde auprès du service est épuisé. Recharge-le là-bas, puis reprends.</string>
     <string name="t_3de28b99" formatted="false">Touche Dictate &amp; Delegate et active-le. Si Android indique que le paramètre est restreint, ouvre Infos sur l\'appli → ⋮ → Autoriser les paramètres restreints, puis réessaie.</string>
     <string name="t_3de81731" formatted="false">Mot de passe actuel</string>
+    <string name="t_3debcef5" formatted="false">MAI aux pauses n’a pas besoin d’une connexion permanente, ce qui aide si la tienne coupe souvent. Il affiche tes mots chaque fois que tu fais une pause, pas mot à mot. Inworld et MAI ne distinguent pas les langues : quand tu traduis, Soniox ou ElevenLabs écrit à leur place. Quand le son du téléphone est activé, ils écrivent aussi à la place de MAI aux pauses, car il ne distingue pas les voix.</string>
     <string name="t_3e15b1f4" formatted="false">%1$s $ entrée / %2$s $ sortie par million de tokens</string>
     <string name="t_3e5678cd" formatted="false">Le plus rapide</string>
     <string name="t_3f96e9c6" formatted="false">Continuer</string>
@@ -378,6 +381,7 @@
     <string name="t_5f0c4367" formatted="false">Le cloud a rencontré un problème (%1$s).</string>
     <string name="t_5f15264b" formatted="false">Ton historique n\'a pas pu être lu en entier : %1$s</string>
     <string name="t_5f1cb221" formatted="false">Ce que tu dictes d\'habitude</string>
+    <string name="t_5f7326e7" formatted="false">Le suivant prend le relais tout seul, et l’enregistrement le dit. Si tous sont désactivés, ce qui manque est transcrit après l’arrêt. Inworld, ElevenLabs et MAI aux pauses utilisent tous ta clé OpenRouter : quand son crédit est épuisé, aucun ne fonctionne.</string>
     <string name="t_5f891f05" formatted="false">Quand un assistant est choisi, dis ce mot à la fin de ce que tu veux envoyer. Un petit modèle vérifie que tu le pensais. Cela envoie seulement : l’enregistrement continue. Sépare plusieurs mots par des virgules.</string>
     <string name="t_5fb826c9" formatted="false">Le modèle que tu nommes est utilisé quand tu donnes le texte à l\'assistant intégré.</string>
     <string name="t_5fc11a64" formatted="false">Les fournisseurs traitent les données selon leurs propres règles de confidentialité.</string>
@@ -403,6 +407,7 @@
     <string name="t_63db1307" formatted="false">Aucun assistant n\'est connecté.</string>
     <string name="t_63f7db46" formatted="false">Changer le mot de passe</string>
     <string name="t_644f10ce" formatted="false">%1$s crédits restants</string>
+    <string name="t_6454319c" formatted="false">MAI aux pauses</string>
     <string name="t_649cbcd2_many" formatted="false">Sans le texte en direct de %1$d d\'enregistrements d\'avant la version 5.5</string>
     <string name="t_649cbcd2_one" formatted="false">Sans le texte en direct de %1$d enregistrement d\'avant la version 5.5</string>
     <string name="t_649cbcd2_other" formatted="false">Sans le texte en direct de %1$d enregistrements d\'avant la version 5.5</string>
@@ -645,7 +650,6 @@
     <string name="t_a6a5d215" formatted="false">Ouvre les paramètres Android → Accessibilité → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Dis quelque chose. Cela s\'écrit ici.</string>
     <string name="t_a6dd9b86" formatted="false">ta clé</string>
-    <string name="t_a72cceff" formatted="false">Le suivant prend le relais tout seul, et l’enregistrement le dit. Si tous sont désactivés, ce qui manque est transcrit après l’arrêt. Inworld et ElevenLabs utilisent tous deux ta clé OpenRouter : quand son crédit est épuisé, aucun des deux ne fonctionne.</string>
     <string name="t_a765eb3f" formatted="false">Le service a refusé ta clé. Vérifie-la dans Paramètres → Services et clés.</string>
     <string name="t_a8172604" formatted="false">Touche la tuile en haut de l’écran</string>
     <string name="t_a83678c3" formatted="false">Avec les crédits restants</string>
@@ -664,6 +668,7 @@
     <string name="t_ad395bc2" formatted="false">Colle une nouvelle clé pour la remplacer</string>
     <string name="t_ad62d28d" formatted="false">Connecté à %2$s via %1$s</string>
     <string name="t_ad6a7ed6" formatted="false">✓ Enregistré</string>
+    <string name="t_ad968a86" formatted="false">seulement les mots, à chaque pause</string>
     <string name="t_ae0fa6f3" formatted="false">Arrêté. L\'enregistrement est conservé ; réessaie là-bas.</string>
     <string name="t_ae292a04" formatted="false">Volume haut</string>
     <string name="t_ae754c67" formatted="false">À propos de toi</string>
@@ -816,10 +821,8 @@
     <string name="t_d69287e4" formatted="false">Maintiens volume bas, ou touche la tuile en haut de l’écran</string>
     <string name="t_d6d7613f" formatted="false">Ton modèle</string>
     <string name="t_d736d92d" formatted="false">OK</string>
-    <string name="t_d7915f9f" formatted="false">• Avec tes propres clés, rien ne passe par un serveur de cette application. Pour être transcrit, ton enregistrement va directement à OpenRouter avec ta clé, puis au fournisseur du modèle vocal. Si tu as des modèles de texte, le texte va par le même chemin à Jev, un modèle rapide qui choisit le modèle que tu as nommé, avec les noms de tes modèles. Quand tu le donnes à l\'assistant intégré, il va au modèle de texte, avec ce que tu as dit de toi à Dictate &amp; Delegate, tes mots, le modèle nommé et tes pièces jointes.\n• Quand un assistant est choisi, le texte va aussi à Jev s\'il finit par ton mot d\'envoi, pour savoir si tu le pensais.\n• Pendant l\'enregistrement, le son va au service en direct : Soniox avec ta clé, MAI via Vercel avec ta clé ou Inworld ou ElevenLabs par OpenRouter. Si celui que tu as choisi ne fonctionne pas, il va à celui qui prend le relais (Modèles de transcription). Ce qui est traduit ou lu à voix haute passe par OpenRouter vers les modèles concernés.\n• Avec ta propre clé Anthropic, l\'assistant intégré va directement à Anthropic.</string>
     <string name="t_d839c2bd" formatted="false">Android a fermé l\'application vers %1$s. Ce qui a été dit jusque-là est conservé.</string>
     <string name="t_d84148b6" formatted="false">Il part à %1$s dès qu\'il est transcrit.</string>
-    <string name="t_083f77f9" formatted="false">Une fois transcrit, il attend que tu touches « Envoyer ».</string>
     <string name="t_d8427f19" formatted="false">Ta clé OpenRouter</string>
     <string name="t_d84993bf" formatted="false">Génère un lien à usage unique</string>
     <string name="t_d8be3272" formatted="false">Gardé 7 jours.</string>
@@ -951,7 +954,6 @@
     <string name="t_f73016bd" formatted="false">Avec ta clé Anthropic, l\'assistant intégré utilise le modèle Claude choisi ici. Si Anthropic échoue, il passe par OpenRouter, avec le modèle OpenRouter.</string>
     <string name="t_f747e8fc" formatted="false">Transcrit.</string>
     <string name="t_f7e960db" formatted="false">Non envoyé à %1$s</string>
-    <string name="t_f85de12b" formatted="false">Inworld et MAI ne distinguent pas les langues : quand tu traduis, Soniox ou ElevenLabs écrit à leur place.</string>
     <string name="t_f8a28f83" formatted="false">Tuile des paramètres rapides</string>
     <string name="t_f9250f25" formatted="false">Enregistrements supprimés</string>
     <string name="t_f927dded" formatted="false">%1$s enregistré</string>

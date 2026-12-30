@@ -8,6 +8,7 @@ const { HistoryEntry } = require('../src/core/history-entry');
 const { waitFor } = require('../src/core/util');
 const { Recording } = require('../src/core/hub');
 const { SCRIBE, MAI, SONIOX, INWORLD } = require('../src/core/live-speech');
+const { madeVoice } = require('./made-voice');
 const { app } = require('./support/app');
 const { hubOn } = require('./support/hub');
 
@@ -186,4 +187,100 @@ test('aChangeThatCannotBeSavedIsTold', (t) => {
   ctx.history.save = () => { throw new Error('No room.'); };
   hub.edit(id, items(ctx, id)[0].id, 'Changed.');
   assert.ok(ctx.told.some((p) => p.id === id && /Not saved/.test(p.title)));
+});
+
+// ------------------------------------------------------------------ written down in pieces
+
+/** A hub that records with the services as they are set. sockets: the connections to live services that were asked for. */
+function recording(t, { transcribe, prefs = {} }) {
+  const ctx = app(t, { transcribe, prefs: { talkService: 'pieces', ...prefs }, vault: { openrouterKey: 'k', sonioxKey: 's' } }), hub = hubOn(ctx), sockets = [];
+  ctx.openRouter.there = async () => {};
+  const access = {};
+  for (const [k, v] of Object.entries(require('../src/core/talk-access'))) access[k] = typeof v === 'function' ? (...a) => v(ctx, ...a) : v;
+  hub.access = {
+    ...access,
+    title: require('../src/core/talk-access').title,
+    words: (code) => code,
+    why: (code) => code,
+    missing: () => '',
+    models: () => null,
+    socket: async (url) => {
+      const s = { url, sent: [], send: (what) => s.sent.push(what), open: () => true, close() {}, buffered: () => 0, lastFrameAt: () => Date.now(), ping() {}, ponged: () => 0 };
+      sockets.push(s);
+      return s;
+    },
+  };
+  hub.links.warm = hub.links.cool = () => {};
+  const speak = async (ms, loud) => {
+    const b = loud ? madeVoice(ms / 1000) : Buffer.alloc(ms * 32);
+    for (let at = 0; at < ms; at += 20) {
+      hub.now.audio(b.subarray(at * 32, (at + 20) * 32), false);
+      if (at % 100 === 0) await new Promise((r) => setImmediate(r));
+    }
+  };
+  return { ctx, hub, sockets, speak };
+}
+
+test('inPiecesTheWordsComeAtThePauseAndTheCostIsKept', async (t) => {
+  const sizes = [], { ctx, hub, sockets, speak } = recording(t, { transcribe: async (wav, model, _words, control) => (sizes.push([wav.length, model, control.budgetMs]), { text: 'This was said.', cost: 0.001 }) });
+  const r = hub.start();
+  await waitFor(() => r.session.view().line === 'OPEN');
+  await speak(1000, false);
+  await speak(2000, true);
+  await speak(1000, false);
+  await waitFor(() => r.session.view().live);
+  assert.equal(r.session.view().live.text, 'This was said.');
+  assert.deepEqual(sizes, [[44 + 3200 * 32, 'microsoft/mai-transcribe-2.5', 0]]);
+  hub.stop();
+  await waitFor(() => !hub.now && ctx.history.get(r.id).json.status === 'complete');
+  assert.deepEqual(items(ctx, r.id).map((i) => [i.who, i.text]), [['ME', 'This was said.']]);
+  assert.equal(ctx.history.get(r.id).liveCost('pieces'), 0.001);
+  assert.deepEqual(sockets, []);
+});
+
+test('aVoiceTooSoftToBeCloseByIsWrittenDownButPausesNothing', async (t) => {
+  const { hub } = recording(t, { transcribe: async () => ({ text: 'This was said.', cost: 0.001 }) });
+  const r = hub.start(), heard = { near: 0, perhaps: 0 };
+  const quiet = madeVoice(3);
+  for (let i = 0; i < quiet.length; i += 2) quiet.writeInt16LE(Math.round(quiet.readInt16LE(i) / 60), i);
+  const audio = r.session.audio.bind(r.session);
+  r.session.audio = (b, n, voice, computer, perhaps, near) => ((heard.near += near), (heard.perhaps += perhaps), audio(b, n, voice, computer, perhaps, near));
+  for (let at = 0; at < quiet.length; at += 640) hub.now.audio(quiet.subarray(at, at + 640), false);
+  assert.equal(heard.near, 0);
+  assert.ok(heard.perhaps > 100, heard.perhaps + ' of 150');
+  hub.stop();
+  await waitFor(() => !hub.now);
+});
+
+test('whileTheComputersSoundIsHeardAServiceThatTellsVoicesWrites', async (t) => {
+  const { hub, sockets, speak } = recording(t, { transcribe: async () => ({ text: 'This was said.', cost: 0.001 }) });
+  const r = hub.start();
+  await waitFor(() => r.session.view().line === 'OPEN');
+  assert.equal(sockets.length, 0);
+  r.session.phone(true);
+  await waitFor(() => sockets.length === 1 && r.session.view().line === 'OPEN');
+  assert.match(sockets[0].url, /soniox/);
+  assert.equal(r.service.writes(), SONIOX);
+  assert.equal(r.instead(r.session.view()), '', 'as it was set: nothing is wrong');
+  r.session.phone(false);
+  await waitFor(() => r.service.writes() === 'pieces' && r.session.view().line === 'OPEN');
+  r.session.translate(true);
+  await waitFor(() => sockets.length === 2);
+  await speak(100, true);
+  hub.stop();
+  await r.session.hurry();
+});
+
+test('refusedInPiecesTheNextServiceTakesOverAndSaysSo', async (t) => {
+  const { hub, sockets, speak } = recording(t, { transcribe: async () => { throw Object.assign(new Error('No credit'), { status: 402 }); } });
+  const r = hub.start();
+  await waitFor(() => r.session.view().line === 'OPEN');
+  await speak(1000, false);
+  await speak(2000, true);
+  await speak(800, false);
+  await waitFor(() => sockets.length === 1 && r.session.view().line === 'OPEN');
+  assert.equal(r.instead(r.session.view()), 'Soniox writes this down instead of MAI at pauses: service_no_credit');
+  await waitFor(() => sockets[0].sent.filter((x) => Buffer.isBuffer(x)).length >= 30);
+  hub.stop();
+  await r.session.hurry();
 });

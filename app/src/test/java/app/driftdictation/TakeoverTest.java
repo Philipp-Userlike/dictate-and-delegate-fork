@@ -8,7 +8,7 @@ import org.junit.Test;
 
 /** Which live service writes when one doesn't work. */
 public class TakeoverTest {
-  private static final Map<String, String> KEYS = Map.of("soniox", "a", "inworld", "b", "scribe", "b", "mai", "c");
+  private static final Map<String, String> KEYS = Map.of("soniox", "a", "inworld", "b", "scribe", "b", "pieces", "b", "mai", "c");
 
   private static Takeover who(String... both) {
     return new Takeover(t -> List.of(both), () -> false, KEYS::get);
@@ -49,6 +49,23 @@ public class TakeoverTest {
     assertTrue(t.instead("provider_refused", "x", true, 0));
     assertEquals("soniox", t.next());
     assertFalse(t.instead("offline", "x", false, 9));
+  }
+
+  @Test
+  public void piecesNeedNoLastingConnectionAndNoCreditSetAside() {
+    Takeover t = who("pieces", "soniox");
+    t.next();
+    assertFalse("nothing holds better without a network", t.instead("offline", "x", false, 9));
+    assertTrue(t.instead("provider_down", "x", false, Takeover.TRIES));
+    for (String code : List.of("credit_held", "key_limit")) {
+      t = who("scribe", "inworld", "pieces");
+      t.next();
+      assertTrue(t.instead(code, "x", code.equals("key_limit"), 1));
+      assertEquals("pieces", t.next());
+    }
+    t = who("pieces", "scribe");
+    t.next();
+    assertFalse("used up is used up for both", t.instead("key_limit", "x", true, 1));
   }
 
   @Test
@@ -166,8 +183,8 @@ public class TakeoverTest {
 
   @Test
   public void theOrderThatWasSet() {
-    assertEquals("soniox,inworld,scribe,mai", TalkAccess.setting(TalkAccess.order("")));
-    assertEquals("scribe,-inworld,soniox,mai", TalkAccess.setting(TalkAccess.order("scribe,-inworld")));
-    assertEquals("nonsense changes nothing", "scribe,soniox,inworld,mai", TalkAccess.setting(TalkAccess.order("gone,,scribe,-scribe")));
+    assertEquals("soniox,inworld,scribe,pieces,mai", TalkAccess.setting(TalkAccess.order("")));
+    assertEquals("scribe,-inworld,soniox,pieces,mai", TalkAccess.setting(TalkAccess.order("scribe,-inworld")));
+    assertEquals("nonsense changes nothing", "scribe,soniox,inworld,pieces,mai", TalkAccess.setting(TalkAccess.order("gone,,scribe,-scribe")));
   }
 }

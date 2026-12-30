@@ -70,7 +70,7 @@ function stage(platform) {
     platform === 'linux' ? { desktopName: `app.driftdictation${BETA ? '.beta' : ''}.desktop` } : {});
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(rest, null, 2));
   copy(path.join(ROOT, 'src'), path.join(dir, 'src'));
-  copy(path.join(ROOT, '..', 'app', 'src', 'main', 'assets', 'models.json'), path.join(dir, 'assets', 'models.json'));
+  for (const name of ['models.json', 'voice-net.bin', 'voice-net-license.txt']) copy(path.join(ROOT, '..', 'app', 'src', 'main', 'assets', name), path.join(dir, 'assets', name));
   fs.copyFileSync(path.join(ROOT, 'build', platform === 'mac' ? 'icon.png' : 'icon-linux.png'), path.join(dir, 'src', 'renderer', 'icon.png'));
   for (const f of fs.readdirSync(path.join(ROOT, 'build'))) if (f.startsWith('tray')) fs.copyFileSync(path.join(ROOT, 'build', f), path.join(dir, 'src', 'renderer', f));
   // ws is plain JS; koffi (macOS and Windows) only needs its loader and that system's builds.

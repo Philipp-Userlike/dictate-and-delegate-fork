@@ -25,10 +25,13 @@ const { Chat, Item, NOBODY, BUILT_IN, YOU } = require('./chat');
 const { ChatSession } = require('./chat-session');
 const { SpeechLine } = require('./speech-line');
 const live = require('./live-speech');
+const { openPieces } = require('./pieces');
+const { openSocket } = require('./websocket');
 const talkAccess = require('./talk-access');
 const openrouter = require('./openrouter');
 const { TalkText } = require('./talk-text');
 const { Vad } = require('./vad');
+const { VoiceNet } = require('./voice-net');
 const { HistoryEntry } = require('./history-entry');
 const NoteList = require('./note-list');
 const flow = require('./note-flow');
@@ -47,6 +50,10 @@ const MINE = 'talkMine';
 const NO_CREDIT_LEFT = 16 * 1024 * 1024;
 
 const person = (i) => i.who === 'ME' || i.who === 'OTHER';
+/** A voice counts as close by only so long after the sound was loud: what the microphone still gets of an answer read aloud is a voice too, but a soft one. */
+const LOUD_MS = 300;
+/** The model that writes speech down in pieces. */
+const PIECES_MODEL = 'microsoft/mai-transcribe-2.5';
 const blank = (t) => !String(t || '').trim();
 /** No address but this computer's own. */
 const offline = () => !Object.values(os.networkInterfaces()).flat().some((a) => a && !a.internal && !a.address.startsWith('fe80'));
@@ -1363,10 +1370,13 @@ class Recording {
     /** Recorded before in this chat, ms. */
     this.before = before;
     this.startedAt = Date.now();
+    /** How loud it is, when it was last as loud as a voice close by (ms), and whether somebody speaks. */
+    this.vad = new Vad();
+    this.loudAt = -LOUD_MS;
+    this.net = new VoiceNet();
     this.pcm = hub.file(id, part);
     this.out = fs.openSync(this.pcm, 'w');
     this.bytes = 0;
-    this.vad = new Vad();
     /** What's wrong with the sound, the computer's sound, reading aloud, saving, the assistant's connection: "" nothing. */
     this.warning = this.computerNote = this.voiceNote = this.saveError = this.away = this.awayWhy = '';
     /** Why it ended without your Stop, "" when it didn't. */
@@ -1419,9 +1429,10 @@ class Recording {
       return;
     }
     this.bytes += b.length;
-    let voiced = false;
-    this.vad.add(b, b.length, (v) => (voiced = voiced || v));
-    this.session.audio(b, b.length, voiced, !!computer);
+    const ms = this.bytes / BYTES_PER_MS;
+    this.vad.add(b, b.length, (loud) => loud && (this.loudAt = ms));
+    const voice = this.net.add(b, b.length);
+    this.session.audio(b, b.length, voice, !!computer, this.net.perhaps, voice && ms - this.loudAt < LOUD_MS);
   }
 
   problem(v) {
@@ -1471,12 +1482,32 @@ class Recording {
     const speech = (service) => {
       const w = want();
       if (service === talkAccess.MAI) return new live.Mai();
+      if (service === talkAccess.PIECES) return new live.Pieces();
       if (service === talkAccess.INWORLD) return new live.Inworld(hub.mine(), hub.sendWords());
       if (service === talkAccess.SCRIBE) return new live.Scribe(w.into ? '' : hub.mine());
       return new live.Soniox(w.into || null, w.theirs || null, 1500);
     };
-    this.service = hub.access.service('chat', () => !!want().into, speech, (service, c) => this.live(service, c));
-    return new SpeechLine(this.service, events, hub.access.socket);
+    this.service = hub.access.service('chat', () => !!want().into || (want().voices && this.voicesElsewhere()), speech, (service, c) => this.live(service, c));
+    const socket = hub.access.socket || ((url, headers, listener, ms) => openSocket(url, headers, listener, ms, 'live speech'));
+    return new SpeechLine(this.service, events, (url, headers, listener, ms) => (url === '' ? this.pieces(listener, ms) : socket(url, headers, listener, ms)));
+  }
+
+  voicesElsewhere() {
+    return this.hub.access.leavesVoices();
+  }
+
+  /** What stands for the connection when speech is written down in pieces. */
+  pieces(listener, ms) {
+    const { openRouter, writer } = this.hub;
+    return openPieces({
+      listener,
+      check: () => openRouter.there(ms),
+      ask: async (pcm, { signal }) => {
+        // Tried again by whoever asks: only it knows whether the words are still waited for.
+        const r = await openRouter.transcribe(audioFiles.wav(pcm), PIECES_MODEL, writer.hintWords(), openRouter.control(0, signal));
+        return { text: blank(r.text) ? '' : r.text, cost: r.cost };
+      },
+    });
   }
 
   writeDown(from, to, maxMs, then) {
@@ -1572,6 +1603,10 @@ class Recording {
 
   resumeSpeaking() {
     this.speaker().resume();
+  }
+
+  softer(on) {
+    this.speaker().softer(on);
   }
 
   closeSpeaker() {

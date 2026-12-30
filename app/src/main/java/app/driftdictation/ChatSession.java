@@ -18,8 +18,12 @@ import java.util.function.Consumer;
  * here (Parts). Everything runs on one thread (Parts.run); view() is safe from anywhere.
  */
 final class ChatSession implements SpeechLine.Events {
-  /** What the live service is asked for: a translation into a language ("" none), and of that into another ("" none). */
-  record Want(String into, String theirs) {}
+  /** What the live service is asked for: a translation into a language ("" none), and of that into another ("" none); voices: other people are to be expected (the phone's sound). */
+  record Want(String into, String theirs, boolean voices) {
+    Want(String into, String theirs) {
+      this(into, theirs, false);
+    }
+  }
 
   /** Something handed to an assistant. auto: it went by itself, by the clock. missed: what of its answers wasn't heard. */
   record Turn(String request, int assistant, String text, boolean several, boolean auto, boolean aloud, long at, List<Missed> missed) {}
@@ -37,6 +41,9 @@ final class ChatSession implements SpeechLine.Events {
     void run(Runnable r);
 
     void later(long ms, Runnable r);
+
+    /** The chosen live service can't tell voices apart, so another one writes when other voices are expected (Want.voices). */
+    boolean voicesElsewhere();
 
     Hearing hearing(SpeechLine.Events events, java.util.function.Supplier<Want> want);
 
@@ -66,6 +73,9 @@ final class ChatSession implements SpeechLine.Events {
     boolean pauseSpeaking();
 
     void resumeSpeaking();
+
+    /** What is read is quieter, or as loud as usual again. */
+    void softer(boolean on);
 
     /** Its answer was read aloud to the end. */
     void heard(int from, long number);
@@ -114,8 +124,12 @@ final class ChatSession implements SpeechLine.Events {
 
   // Lowered by tests.
   static long SEND_QUIET_MS = 1500, REPEATED_QUIET_MS = 700, FINISH_MS = 1500, QUIET_MS = 1100, NOISE_MS = 3000, WAIT_FOR_QUIET_MS = 30_000, END_MS = 6000;
-  /** A sound over what is read pauses it once it goes on for this long. Half of that must be voice, and a third of all of it: between syllables there is none, and scattered clicks aren't speech. */
-  static final long PAUSE_MS = 1000;
+  /** So much voice over what is read makes it quieter, and so much pauses it. */
+  static final long SOFTER_MS = 200, PAUSE_MS = 500;
+  /** After so long without one a voice counts anew: between syllables and words there is none. */
+  private static final long GAP_MS = 300;
+  /** Without a voice for so long it is as loud as usual again. */
+  private static final long LOUD_AGAIN_MS = 700;
   /** A sound that brings no words holds it no longer than this, while there's a connection. Words can take 12 s to come when the live service is slow. */
   static final long PAUSED_MS = 20_000;
   /** The microphone may hear a tone: for so long nothing counts as somebody speaking. */
@@ -165,8 +179,17 @@ final class ChatSession implements SpeechLine.Events {
   private volatile long soundSince, lastVoiceAt;
   /** The last sound while something was read: only words count then. */
   private volatile long soundOver;
-  /** The sound going on over it: since when (0: it began before the reading did, or has paused it already, so it doesn't pause it), and how much of it was voice. On the microphone's thread. */
-  private long overSince, overVoiceMs;
+
+  /** A voice going on: its last sound, how much of it there was, and whether it began while something was read and wasn't acted on yet (on). Set on the microphone's thread. */
+  private static final class Run {
+    volatile long at;
+    long ms;
+    boolean on;
+  }
+
+  /** Any voice, and one close by. */
+  private final Run voiceRun = new Run(), nearRun = new Run();
+
   /** Counts what is said, so a check knows whether it's still about the end. */
   private int version;
   private int turns;
@@ -180,11 +203,13 @@ final class ChatSession implements SpeechLine.Events {
   /** Whether the live service says when its words were said. */
   private boolean timed = true;
   private long sendAskedAt;
+  /** What was said up to here belongs to it, ms. */
+  private long sendUpTo;
   private String newest = "";
   private final Map<String, Integer> people = new HashMap<>();
   private String myVoice = "";
   private int others = 1;
-  private boolean phoneOn;
+  private volatile boolean phoneOn;
   private final java.util.BitSet phoneSound = new java.util.BitSet();
   private volatile long heardMs;
 
@@ -196,6 +221,8 @@ final class ChatSession implements SpeechLine.Events {
   private boolean paused;
   private long pausedAt;
   private int pausedItem;
+  /** What is read is quieter: a voice has begun over it. */
+  private volatile boolean soft;
   private String justRead = "";
   private long readUntil;
   /** When a part was last read to its end: only from then on the next one waits. */
@@ -219,7 +246,7 @@ final class ChatSession implements SpeechLine.Events {
     for (Chat.Item i : chat.items) if (!i.request.isEmpty()) turns++;
     lastHandAt = lastVoiceAt = parts.now();
     view = make();
-    hearing = parts.hearing(this, () -> want);
+    hearing = parts.hearing(this, () -> new Want(want.into(), want.theirs(), phoneOn));
   }
 
   View view() {
@@ -241,37 +268,53 @@ final class ChatSession implements SpeechLine.Events {
 
   // ------------------------------------------------------------------ what you do
 
-  /** From the microphone's thread. voice: someone speaks; phone: the phone itself is playing. */
-  void audio(byte[] pcm, int length, boolean voice, boolean phone) {
-    hearing.audio(pcm, length);
-    long at = heardMs += length / LiveSpeech.BYTES_PER_MS;
+  /** From the microphone's thread. voice: someone speaks; near: and loud enough to be close by; perhaps: someone may (VoiceNet); phone: the phone itself is playing. */
+  void audio(byte[] pcm, int length, boolean voice, boolean near, boolean perhaps, boolean phone) {
+    hearing.audio(pcm, length, perhaps);
+    long ms = length / LiveSpeech.BYTES_PER_MS, at = heardMs += ms;
     if (phone)
       synchronized (phoneSound) {
         phoneSound.set((int) (at / 100));
       }
     long now = parts.now();
-    if (voice && now >= toneUntil) {
-      if (now - Math.max(lastVoiceAt, soundOver) > 700) {
-        overSince = speaking == null ? 0 : now;
-        overVoiceMs = 0;
+    if (soft && !paused && now - nearRun.at >= LOUD_AGAIN_MS) parts.run(() -> softer(false));
+    if (!voice || now < toneUntil) return;
+    long over = count(voiceRun, now, ms), close = near ? count(nearRun, now, ms) : 0;
+    if (speaking != null) {
+      soundOver = now;
+      if (over >= PAUSE_MS) {
+        voiceRun.on = false;
+        parts.run(hearing::hurry);
       }
-      if (speaking != null) {
-        soundOver = now;
-        overVoiceMs += length / LiveSpeech.BYTES_PER_MS;
-        if (overSince > 0 && now - overSince >= PAUSE_MS && overVoiceMs >= PAUSE_MS / 2 && overVoiceMs * 3 >= now - overSince) {
-          overSince = 0;
-          parts.run(this::pause);
-        }
-        return;
-      }
-      if (now - lastVoiceAt > 700) soundSince = now;
-      lastVoiceAt = now;
+      if (close >= PAUSE_MS) {
+        nearRun.on = false;
+        parts.run(this::pause);
+      } else if (close >= SOFTER_MS && !soft) parts.run(() -> softer(true));
+      return;
     }
+    if (now - lastVoiceAt > 700) soundSince = now;
+    lastVoiceAt = now;
+  }
+
+  /** ms of voice in this run, which a gap ends; 0 when it began before something was read, or was acted on already. */
+  private long count(Run run, long now, long ms) {
+    if (now - run.at > GAP_MS) {
+      run.ms = 0;
+      run.on = speaking != null;
+    }
+    run.at = now;
+    run.ms += ms;
+    return run.on ? run.ms : 0;
   }
 
   /** The phone's sound is heard too, from now on, or no more. */
   void phone(boolean on) {
-    parts.run(() -> phoneOn = on);
+    parts.run(
+        () -> {
+          if (phoneOn == on) return;
+          phoneOn = on;
+          if (phase == Phase.RECORDING && want.into().isEmpty() && parts.voicesElsewhere()) hearing.renew();
+        });
   }
 
   void translate(boolean on) {
@@ -402,7 +445,10 @@ final class ChatSession implements SpeechLine.Events {
       return;
     }
     works();
-    if (reading() && Words.echo(text, justRead, true)) return;
+    if (reading(saidAgo()) && Words.echo(text, justRead, true)) {
+      hearing.apart(); // What you say next doesn't come together with it.
+      return;
+    }
     int person = who(voice, lang, hearing.length() - 1000, hearing.length(), false), number = person == 1 ? 0 : person;
     Chat.Who who = person == 1 ? Chat.Who.ME : Chat.Who.OTHER;
     boolean same = live != null && live.who() == who && live.number() == number;
@@ -446,7 +492,7 @@ final class ChatSession implements SpeechLine.Events {
     timed = l.endMs() >= 0;
     Live was = live;
     live = null;
-    if (reading() && Words.echo(l.text(), justRead, false)) {
+    if (reading(saidAgo()) && Words.echo(l.text(), justRead, false)) {
       parts.log("chat: what the phone read aloud was heard again and left out");
       changed(false);
       return;
@@ -527,14 +573,27 @@ final class ChatSession implements SpeechLine.Events {
           detail = code.isEmpty() ? "" : d;
           if (s != SpeechLine.State.OPEN) live = null;
           else if (sendAsked) {
-            hearing.finish();
             sendAskedAt = parts.now();
-            parts.later(FINISH_MS + (hearing.length() - hearing.written()) / 2, this::tryHand);
+            lastWords((hearing.length() - hearing.written()) / 2);
           }
           openSince = s == SpeechLine.State.OPEN ? parts.now() : 0;
           if (openSince == 0 && brokenSince == 0) brokenSince = parts.now();
           watch();
           if (s == SpeechLine.State.REFUSED && phase == Phase.ENDING) finish(false);
+          changed(false);
+        });
+  }
+
+  /** The words don't come, though the connection isn't given up yet: as if it were broken, but what there is of them stays. */
+  @Override
+  public void late(String c, String d) {
+    parts.run(
+        () -> {
+          code = c;
+          detail = d;
+          openSince = 0;
+          if (brokenSince == 0) brokenSince = parts.now();
+          watch();
           changed(false);
         });
   }
@@ -628,7 +687,10 @@ final class ChatSession implements SpeechLine.Events {
   private void finish(boolean complete) {
     if (phase != Phase.ENDING || ended) return;
     ended = true;
-    long written = hearing.written(), end = hearing.length();
+    long heardTo = hearing.heardTo();
+    // The service says what these words cover: they stay, and only the rest is a gap.
+    if (!complete && live != null && heardTo >= 0) asHeard(heardTo);
+    long written = Math.max(hearing.written(), heardTo), end = hearing.length();
     hearing.close();
     // Unfinished words and sound nobody heard: the recording holds them, they're written down from it.
     if (!complete && (end - written > 400 || live != null && end > written)) {
@@ -784,14 +846,32 @@ final class ChatSession implements SpeechLine.Events {
     int asked = version;
     String before = SendWord.endsWith(text, sendWords);
     boolean repeated = SendWord.endings(text, sendWords) >= 2;
-    parts.later(
+    onceQuiet(
+        asked,
         repeated ? REPEATED_QUIET_MS : SEND_QUIET_MS,
         () -> {
-          if (!stillTheEnd(asked)) return;
           if (heardTwice(text)) cantSend("the last message was heard again after a break and is not sent twice");
           else if (repeated) ask(false, true, "");
           else if (before != null) meant(asked, before, text, "");
           else listenAgain(asked, text);
+        },
+        before != null);
+  }
+
+  /** Once no words have come for so long. A service that says how far it has heard counts from the last word itself, and while its connection is broken nobody knows. waits: somebody is waiting for the result, so the service is asked to hurry. */
+  private void onceQuiet(int asked, long ms, Runnable then, boolean waits) {
+    long quiet = hearing.quietBehind();
+    parts.later(
+        quiet < 0 ? ms : Math.max(50, ms - quiet),
+        () -> {
+          if (!stillTheEnd(asked)) return;
+          long now = hearing.quietBehind();
+          if (now < 0 ? quiet < 0 : now >= ms) {
+            then.run();
+            return;
+          }
+          if (waits && now >= 0 && now <= quiet) hearing.hurry(); // There was a sound: whether it was words shows soon.
+          onceQuiet(asked, ms, then, waits);
         });
   }
 
@@ -901,24 +981,59 @@ final class ChatSession implements SpeechLine.Events {
     sendWord = word;
     this.insteadOfIt = insteadOfIt;
     sendAskedAt = parts.now();
+    sendUpTo = hearing.length();
     if (hearing.state() == SpeechLine.State.OPEN) {
       if (live == null && hearing.length() - hearing.written() < 700) {
         tryHand();
         return;
       }
-      hearing.finish();
-      parts.later(FINISH_MS, this::tryHand);
+      lastWords(0);
     } else tryHand();
     changed(false);
+  }
+
+  /** Asks for the words still being recognised. A service that takes its time for them always answers; another one is waited for only so long. */
+  private void lastWords(long more) {
+    long asked = sendAskedAt;
+    hearing.finish();
+    if (!slow())
+      parts.later(
+          FINISH_MS + more,
+          () -> {
+            if (asked == sendAskedAt) tryHand();
+          });
+  }
+
+  /** The service takes its time for the words, and says how far they go. */
+  private boolean slow() {
+    return hearing.wordsTakeMs() > 0;
+  }
+
+  /** The service takes its time for the words, and hasn't said yet what was heard then. False without a connection: nothing can come. */
+  private boolean awaited(long at) {
+    long to = slow() ? hearing.heardTo() : -1;
+    return to >= 0 && hearing.length() - (parts.now() - at) > to;
+  }
+
+  /** How long ago the words that come now were said: a service that takes its time tells. */
+  private long saidAgo() {
+    return slow() ? hearing.length() - hearing.heardTo() + hearing.quietBehind() : 0;
+  }
+
+  /** What is being recognised counts as finished, the way it was heard. */
+  private void asHeard(long to) {
+    Live l = live;
+    heardLine(new LiveSpeech.Line(l.text(), l.lang(), "", l.tr().isEmpty() ? null : l.tr(), -1, to));
   }
 
   private void tryHand() {
     if (!sendAsked || phase != Phase.RECORDING) return;
     if (hearing.state() != SpeechLine.State.OPEN && hearing.length() - hearing.written() > 700) return; // Once it's back.
-    if (live != null && parts.now() - sendAskedAt < FINISH_MS) return;
-    if (live != null) { // It didn't finish them: they go as they were heard.
-      Live l = live;
-      heardLine(new LiveSpeech.Line(l.text(), l.lang(), "", l.tr().isEmpty() ? null : l.tr(), -1, hearing.length()));
+    if (slow()) {
+      if (hearing.written() < sendUpTo - 700) return; // They are on their way. What is being recognised behind them was said later.
+    } else if (live != null) {
+      if (parts.now() - sendAskedAt < FINISH_MS) return;
+      asHeard(hearing.length()); // It didn't finish them: they go as they were heard.
       if (!sendAsked) return;
     }
     sendAsked = false;
@@ -927,7 +1042,7 @@ final class ChatSession implements SpeechLine.Events {
 
   private void handOver(boolean auto) {
     lastHandAt = parts.now();
-    handedMs = hearing.length();
+    handedMs = slow() ? Math.max(sendUpTo, hearing.written()) : hearing.length();
     version++; // A check under way was about this.
     List<Chat.Item> of = chat.unsent();
     boolean word = sendWord && !auto;
@@ -1087,9 +1202,9 @@ final class ChatSession implements SpeechLine.Events {
 
   // ------------------------------------------------------------------ reading aloud
 
-  /** Something is being read, or was a moment ago: the microphone may hear it. */
-  private boolean reading() {
-    return speaking != null || parts.now() < readUntil;
+  /** Something is being read, or was a moment ago: the microphone may hear it. ago: or was so many ms ago. */
+  private boolean reading(long ago) {
+    return speaking != null || parts.now() - ago < readUntil;
   }
 
   private void tick() {
@@ -1129,7 +1244,10 @@ final class ChatSession implements SpeechLine.Events {
       // A sound holds it until it's clear whether words come of it (they show a while later); noise doesn't.
       // Without a connection no words can come, so any sound may be somebody speaking.
       boolean sound = now - lastVoiceAt < QUIET_MS && (lastVoiceAt - soundSince < NOISE_MS || hearing.state() != SpeechLine.State.OPEN);
-      if (live != null || sound || now < toneUntil || now - lastWordAt < QUIET_MS) return;
+      if (sound) hearing.hurry();
+      // Its words are still being fetched.
+      if (live != null && slow() && hearing.quietBehind() >= QUIET_MS) hearing.apart(); // Nothing was said for long enough, but the service keeps its line open for longer: closed, it doesn't hold the answer.
+      if (live != null || sound || awaited(soundSince) || now < toneUntil || now - lastWordAt < QUIET_MS) return;
       toSpeak.poll();
       speaking = p;
       talkedOver = false;
@@ -1140,9 +1258,18 @@ final class ChatSession implements SpeechLine.Events {
     }
   }
 
+  /** Somebody begins to speak over it, or it was only a moment. An answer that has paused once doesn't get quieter any more: a television would keep it quiet to its end. */
+  private void softer(boolean on) {
+    if (soft == on || on && (speaking == null || paused || speaking.item() == pausedItem)) return;
+    soft = on;
+    parts.softer(on);
+  }
+
   /** Somebody seems to speak over it: words show it for sure, but seconds later. */
   private void pause() {
-    if (speaking == null || speaking.item() == pausedItem) return;
+    if (speaking == null) return;
+    hearing.hurry();
+    if (speaking.item() == pausedItem) return;
     pausedItem = speaking.item();
     paused = parts.pauseSpeaking();
     pausedAt = parts.now();
@@ -1152,11 +1279,13 @@ final class ChatSession implements SpeechLine.Events {
   /** Nothing came of the sound that paused it. Without a connection no words can come, so then only quiet says so. */
   private boolean noWords() {
     long now = parts.now();
+    if (awaited(soundOver) && now - pausedAt < PAUSED_MS) return false;
     return now - Math.max(lastVoiceAt, soundOver) >= NOISE_MS || now - pausedAt >= PAUSED_MS && hearing.state() == SpeechLine.State.OPEN;
   }
 
   private void goOn() {
     paused = false;
+    softer(false);
     parts.log("chat: no words came: the answer goes on");
     parts.resumeSpeaking();
   }
@@ -1176,11 +1305,12 @@ final class ChatSession implements SpeechLine.Events {
   private void spoke(Piece p, int chars) {
     if (speaking != p) return;
     speaking = null;
+    softer(false);
     readAt = parts.now();
     readUntil = readAt + 1500;
     // A sound still going on as one part ends doesn't hold the next.
     if (parts.now() - soundOver < 700) {
-      soundSince = parts.now() - NOISE_MS;
+      soundSince = parts.now() - nearRun.at < 700 ? parts.now() - NOISE_MS : 0; // A soft one is most likely what was read itself: its words needn't be awaited.
       lastVoiceAt = parts.now();
     }
     Chat.Item i = chat.get(p.item());

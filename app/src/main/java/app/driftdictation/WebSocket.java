@@ -20,7 +20,7 @@ import java.util.Map;
  * fakes, wss:// (TLS, host name checked) for the providers. The app has no libraries; this is all
  * that streaming needs.
  */
-final class WebSocket implements AutoCloseable {
+final class WebSocket implements SpeechLine.Socket {
   interface Listener {
     /** A text message came (on the reader thread). */
     void message(String text);
@@ -164,11 +164,13 @@ final class WebSocket implements AutoCloseable {
     return b.toString(StandardCharsets.UTF_8.name());
   }
 
-  void send(String text) throws IOException {
+  @Override
+  public void send(String text) throws IOException {
     frame(0x1, text.getBytes(StandardCharsets.UTF_8));
   }
 
-  void send(byte[] data, int off, int n) throws IOException {
+  @Override
+  public void send(byte[] data, int off, int n) throws IOException {
     frame(0x2, java.util.Arrays.copyOfRange(data, off, off + n));
   }
 
@@ -293,7 +295,8 @@ final class WebSocket implements AutoCloseable {
     return b;
   }
 
-  boolean open() {
+  @Override
+  public boolean open() {
     return !ended;
   }
 
@@ -303,8 +306,19 @@ final class WebSocket implements AutoCloseable {
   /** The number of the last numbered ping that was answered. */
   volatile long ponged;
 
+  @Override
+  public long lastFrameAt() {
+    return lastFrameAt;
+  }
+
+  @Override
+  public long ponged() {
+    return ponged;
+  }
+
   /** Asks the server for a pong; number: which one it is, so its answer isn't taken for that of an earlier one (ponged). */
-  void ping(long number) throws IOException {
+  @Override
+  public void ping(long number) throws IOException {
     frame(0x9, java.nio.ByteBuffer.allocate(8).putLong(number).array());
   }
 

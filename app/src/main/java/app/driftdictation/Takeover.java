@@ -21,6 +21,9 @@ final class Takeover {
   /** Refusals that are about the key or its account: whatever runs with the same key is refused, too. */
   private static final Set<String> OF_THE_KEY = Set.of("key_refused", "key_limit", "service_no_credit", "no_key", SpeechLine.HELD);
 
+  /** Of those, the ones that say there is too little left for a live connection, for which a sum is set aside. Single requests may still go. */
+  private static final Set<String> OF_LIVE = Set.of("key_limit", SpeechLine.HELD);
+
   /** Another one than the chosen one writes, and why. */
   record StandIn(String chosen, String now, String code, String detail) {}
 
@@ -87,19 +90,21 @@ final class Takeover {
   /** A connection failed; true: another service gets the next one. refusal: this one said no for good; tries: failed in a row. */
   synchronized boolean instead(String code, String detail, boolean refusal, int tries) {
     List<String> all = all();
-    String left = writes(), its = key.apply(left);
+    String left = writes();
+    Predicate<String> sameKey = s -> key.apply(s).equals(key.apply(left)) && !(s.equals(TalkAccess.PIECES) && !left.equals(s) && OF_LIVE.contains(code));
     Refusal why = new Refusal(left, code, detail);
     if (refusal) {
       whys.put(left, why);
       refused.add(left);
-      if (OF_THE_KEY.contains(code)) for (String s : all) if (key.apply(s).equals(its)) refused.add(s);
+      if (OF_THE_KEY.contains(code)) for (String s : all) if (sameKey.test(s)) refused.add(s);
       if (refused.containsAll(all)) return false;
     } else {
       // OpenRouter sets credit aside for each live connection and frees it only after a while: a service with another key doesn't wait for that, one with the same key would be refused, too.
-      if (code.equals(SpeechLine.HELD) ? all.stream().allMatch(s -> key.apply(s).equals(its)) : tries < TRIES) return false;
+      if (code.equals(SpeechLine.HELD) ? all.stream().allMatch(sameKey) : tries < TRIES) return false;
+      if (left.equals(TalkAccess.PIECES) && left.equals(all.get(0)) && code.equals("offline")) return false; // Chosen because it needs no lasting connection: the others would hold worse on such a network.
       if (!all.contains(left)) return true; // Translating was switched on or off meanwhile: the others didn't fail.
       int next = all.indexOf(left) + 1;
-      at = all.indexOf(code.equals(SpeechLine.HELD) ? pick(all, next, s -> !refused.contains(s) && !key.apply(s).equals(its), left) : pick(all, next));
+      at = all.indexOf(code.equals(SpeechLine.HELD) ? pick(all, next, s -> !refused.contains(s) && !sameKey.test(s), left) : pick(all, next));
     }
     if (pick(all, at).equals(left)) return false;
     at = all.indexOf(pick(all, at));

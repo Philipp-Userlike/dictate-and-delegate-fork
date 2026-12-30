@@ -14,6 +14,7 @@
 // events, told in order:
 //   partial(text, lang, voice, tr), line(line), moreTranslation(text, voice), nothing()   as LiveSpeech tells them
 //   state(state, code, detail)   code and detail say why (LiveSpeech's problem, "offline" without a connection)
+//   late(code, detail)          words take longer than they should, the connection may be gone: state() is RETRYING until state("OPEN") is told. What is being recognised stays
 //   back(again)                  it's back, or connected anew (renew); again: the words left unfinished are heard again
 //   lost(fromMs, toMs)           this stretch of the sound got to no connection and won't: it isn't written down
 //   credits(left, low)
@@ -39,6 +40,8 @@ const BEFORE_MS = 30_000;
 const PING_SOUND_MS = 1000;
 /** The service says that someone talks at most this long after they begin. */
 const HEARD_MS = 700;
+/** A soft sound counts as a voice once somebody may have been speaking for this long without a gap (ms). */
+const MAY_MS = 100;
 /** Sent along from before the voice that opens a resting connection again. */
 const LEAD_MS = 2000;
 /**
@@ -116,6 +119,9 @@ class SpeechLine {
     this.keptFrom = 0;
     this.chunk = Buffer.alloc(CHUNK);
     this.filled = 0;
+    /** Somebody may speak in the chunk being filled, and in each kept one. */
+    this.speaks = false;
+    this.voices = [];
     /** The service is to be asked for something else (renew): what it was asked for last, and is to be. */
     this.wanted = this.asked = 0;
     this.creditHeld = false;
@@ -128,12 +134,18 @@ class SpeechLine {
     /** Words are open that aren't in a line. */
     this.unfinished = false;
     this.draining = this.closed = this.wasOpen = false;
+    /** Words are late (events.late). */
+    this.late = false;
+    /** The last connection's service said how far it had heard: done is exact. */
+    this.exact = false;
     /** Closed because nobody speaks; not an error. */
     this.resting = false;
     /** Between two connections of its own making (finish), not a break. */
     this.turned = false;
     this.vad = new Vad();
     this.voiced = 0;
+    /** For so many ms in a row somebody may have spoken. */
+    this.mayMs = 0;
     this.lastVoice = 0;
     /** The pieces of the sound with a voice in them, by number, behind done. */
     this.spoke = [];
@@ -147,7 +159,7 @@ class SpeechLine {
   }
 
   state() {
-    return this.turned ? 'OPEN' : this.is;
+    return this.turned ? 'OPEN' : this.late ? 'RETRYING' : this.is;
   }
 
   /** ms of sound with a voice in it that no connection got: what ending at once would lose. */
@@ -180,25 +192,28 @@ class SpeechLine {
     return this.keptFrom + this.kept.length * CHUNK_MS;
   }
 
-  /** 16 kHz mono 16-bit sound (a Buffer), any length. */
-  audio(pcm, length = pcm.length) {
+  /** 16 kHz mono 16-bit sound (a Buffer), any length. speaks: somebody may in it (VoiceNet.perhaps). */
+  audio(pcm, length = pcm.length, speaks = false) {
     if (this.closed || this.draining) return;
     for (let i = 0; i < length; ) {
       const n = Math.min(length - i, CHUNK - this.filled);
+      this.speaks ||= speaks;
       pcm.copy(this.chunk, this.filled, i, i + n);
       this.filled += n;
       i += n;
       if (this.filled === CHUNK) this.keep();
     }
     this.vad.add(pcm, length, (voice) => (this.voiced = voice ? this.voiced + 1 : 0));
-    if (this.voiced >= 3) {
+    this.mayMs = speaks ? this.mayMs + length / BYTES_PER_MS : 0;
+    const voice = this.voiced >= 3 || this.mayMs >= MAY_MS; // A soft one isn't loud, but may be known as one.
+    if (voice) {
       this.lastVoice = this.end();
       const piece = Math.trunc(this.lastVoice / CHUNK_MS);
       if (this.spoke.at(-1) !== piece) this.spoke.push(piece);
     }
     this.lastAudio = Date.now();
     this.nudged = false;
-    if (this.resting && this.voiced >= 3) {
+    if (this.resting && voice) {
       this.resting = false;
       this.done = Math.max(this.done, this.end() - LEAD_MS);
       this.events.log('speech: a voice again, connecting');
@@ -210,9 +225,12 @@ class SpeechLine {
     this.chunk.fill(0, this.filled);
     this.filled = 0;
     this.kept.push(this.chunk);
+    this.voices.push(this.speaks);
+    this.speaks = false;
     this.chunk = Buffer.alloc(CHUNK);
     while (this.kept.length > KEEP_CHUNKS) {
       this.kept.shift();
+      this.voices.shift();
       this.keptFrom += CHUNK_MS;
     }
   }
@@ -279,6 +297,39 @@ class SpeechLine {
     this.pump();
   }
 
+  /** Has the service write down what it has heard so far, without waiting for a pause. */
+  hurry() {
+    this.ask(this.now && this.now.speech.hurry());
+  }
+
+  /** What comes from now on is a line of its own. */
+  apart() {
+    this.ask(this.now && this.now.speech.apart());
+  }
+
+  ask(what) {
+    if (!what || this.now.ending) return;
+    this.now.asks.push(what);
+    this.pump();
+  }
+
+  /** ms of sound behind the last words of which it is known that nothing was said in it; -1: nobody knows. */
+  quietBehind() {
+    if (this.now) return this.now.speech.quietBehind();
+    return !this.exact ? -1 : this.lastVoice > this.done ? 0 : this.end() - this.done;
+  }
+
+  /** Up to where the words have come, in lines or not, ms; -1: nobody knows. */
+  heardTo() {
+    const to = this.now ? this.now.speech.heardTo() : -1;
+    return to < 0 ? -1 : this.now.from + to;
+  }
+
+  /** How long the words may take that finish() asks for, 0: they come at once. */
+  wordsTakeMs() {
+    return this.now ? this.now.speech.wordsTakeMs() : 0;
+  }
+
   /**
    * No more sound: what's there is still sent, also when the connection has to come back first, the
    * last words are waited for, then it closes and drained() is told.
@@ -331,6 +382,7 @@ class SpeechLine {
       );
       c.socket = socket;
       c.opened();
+      this.nudged = false; // It hears the open words again, so they are asked for again.
       const hello = c.speech.hello();
       if (hello !== null) socket.send(hello);
     } catch (ex) {
@@ -346,7 +398,7 @@ class SpeechLine {
       lostTo = 0;
     const end = this.end();
     let from = this.done;
-    if (this.brokenAt >= 0) from = Math.max(from, Math.min(this.brokenAt, end) - BEFORE_MS);
+    if (this.brokenAt >= 0 && !this.exact) from = Math.max(from, Math.min(this.brokenAt, end) - BEFORE_MS);
     const heardAgain = !this.unfinished || Math.max(from, this.keptFrom) <= this.done + CHUNK_MS;
     from = Math.trunc(Math.min(end, Math.max(from, this.keptFrom)) / CHUNK_MS) * CHUNK_MS;
     c.from = c.at = c.pinged = Math.max(this.keptFrom, from);
@@ -364,6 +416,7 @@ class SpeechLine {
     this.turned = this.unfinished = false;
     this.wasOpen = true;
     this.brokenAt = -1;
+    this.exact = c.speech.heardTo() >= 0;
     this.now = c;
     this.is = 'OPEN';
     const renew = this.asked !== this.wanted;
@@ -474,7 +527,7 @@ class SpeechLine {
     }
     c.arrived();
     if (i < this.kept.length && !c.turning) {
-      what = c.speech.audio(this.kept[i]);
+      what = c.speech.audio(this.kept[i], this.voices[i]);
       c.at += CHUNK_MS;
       c.sound += CHUNK_MS;
       c.lastSent = t;
@@ -500,12 +553,12 @@ class SpeechLine {
     if (!c || !c.socket) return;
     const t = Date.now();
     c.count(false);
-    if (c.ending && t - c.endedAt > SpeechLine.LAST_WORDS_MS) {
+    if (c.ending && t - c.endedAt > Math.max(SpeechLine.LAST_WORDS_MS, c.speech.wordsTakeMs())) {
       if (c.turning) this.lost(c, "the last words didn't come");
       else this.finishedWith(c, false);
     } else if (t - Math.max(c.socket.lastFrameAt(), c.lastSent > t - 1000 && c.at < this.end() ? t : 0) > SpeechLine.DEAD_MS) this.lost(c, 'nothing came back for ' + SpeechLine.DEAD_MS / 1000 + ' s');
     else {
-      if (this.unfinished && !this.nudged && !this.draining && t - this.lastAudio > SpeechLine.IDLE_MS) {
+      if ((this.unfinished || this.unheard(c)) && !this.nudged && !this.draining && t - this.lastAudio > SpeechLine.IDLE_MS) {
         this.nudged = true;
         this.finish(); // No sound comes any more: the service would wait for the pause behind the last words.
       }
@@ -513,8 +566,14 @@ class SpeechLine {
     }
   }
 
+  /** Sound is there that this service hasn't written down yet, and it says so. */
+  unheard(c) {
+    const to = c.speech.heardTo();
+    return to >= 0 && c.from + to < c.at - 5 * CHUNK_MS;
+  }
+
   rest(c) {
-    if (this.draining || this.unfinished || (this.end() - this.lastVoice < SpeechLine.QUIET_MS && Date.now() - this.lastAudio < SpeechLine.QUIET_MS) || c.at < this.end() - 5 * CHUNK_MS) return;
+    if (this.draining || this.unfinished || this.unheard(c) || (this.end() - this.lastVoice < SpeechLine.QUIET_MS && Date.now() - this.lastAudio < SpeechLine.QUIET_MS) || c.at < this.end() - 5 * CHUNK_MS) return;
     this.now = null;
     this.is = 'CLOSED';
     this.resting = true;
@@ -534,7 +593,15 @@ class SpeechLine {
     const { events } = this;
     const voice = (v) => (v ? c.number + '.' + v : '');
     if (c.socket) c.arrived();
+    const late = this.late;
+    this.late = false;
     c.speech.message(text, {
+      late: (detail) => {
+        this.late = true;
+        if (late) return;
+        events.log('speech: ' + detail);
+        events.late('offline', detail);
+      },
       partial: (t, lang, v, tr) => {
         this.unfinished = t !== '';
         if (this.unfinished) this.tries = 0;
@@ -556,6 +623,7 @@ class SpeechLine {
       },
       credits: (left, low) => events.credits(left, low),
     });
+    if (late && !this.late && c === this.now) events.state('OPEN', '', '');
     if (c.speech.finished() && c.ending) {
       if (c.turning) this.goesOn(c);
       else this.finishedWith(c, true);
@@ -566,6 +634,7 @@ class SpeechLine {
   leave(c) {
     if (this.closed || c !== this.now) return false;
     this.now = null;
+    this.late = false;
     this.is = 'CLOSED';
     if (this.brokenAt < 0) this.brokenAt = c.at;
     c.close();

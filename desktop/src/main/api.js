@@ -244,7 +244,7 @@ function createMethods(ctx, shell) {
     const cloud = ctx.cloud.on(), chosen = talkAccess.which(ctx, false), order = talkAccess.order(prefs);
     return talkAccess.ALL.filter((s) => !cloud || talkAccess.SERVICES[s].cloud).map((s) => {
       const { key, hour, tells } = talkAccess.SERVICES[s], [page, whose] = KEYS[key], has = cloud || talkAccess.hasKey(ctx, s);
-      const can = s === talkAccess.SONIOX ? tr('tells voices and languages apart, translates') : tells ? tr('tells languages apart, translates') : tr('only words');
+      const can = s === talkAccess.SONIOX ? tr('tells voices and languages apart, translates') : tells ? tr('tells languages apart, translates') : s === talkAccess.PIECES ? tr('only words, at each pause') : tr('only words');
       const cost = cloud ? '' : tr('about $%1$s an hour', hour), missing = has ? '' : tr('needs a key for %1$s', whose);
       return {
         id: s,
@@ -297,10 +297,12 @@ function createMethods(ctx, shell) {
   /** What leaves the computer, and where it goes: as it is set now. */
   function facts() {
     const live = talkAccess.which(ctx, false), on = ctx.cloud.on(), out = [];
-    out.push(tr('Nothing is recorded or sent until you start. While you record, your voice goes to %1$s, which writes it down.', on ? tr('the cloud you signed in to (%1$s) and on to %2$s', ctx.cloud.host(), talkAccess.title(live)) : live === talkAccess.MAI ? tr("Microsoft's MAI, through your account at Vercel") : live === talkAccess.SONIOX ? tr('Soniox, with your key') : tr('%1$s, through your account at OpenRouter', live === talkAccess.INWORLD ? 'Inworld' : 'ElevenLabs')));
+    out.push(tr('Nothing is recorded or sent until you start. While you record, your voice goes to %1$s, which writes it down.', on ? tr('the cloud you signed in to (%1$s) and on to %2$s', ctx.cloud.host(), talkAccess.title(live)) : live === talkAccess.MAI ? tr("Microsoft's MAI, through your account at Vercel") : live === talkAccess.SONIOX ? tr('Soniox, with your key') : tr('%1$s, through your account at OpenRouter', live === talkAccess.INWORLD ? 'Inworld' : live === talkAccess.PIECES ? "Microsoft's MAI" : 'ElevenLabs')));
     const then = talkAccess.backups(ctx, false).map((s) => tr('%1$s with your %2$s key', talkAccess.title(s), KEYS[talkAccess.SERVICES[s].key][1]));
     if (then.length) out.push(tr("When that doesn't work, it goes to the next one instead, in this order: %1$s.", then.join(', ')));
-    out.push(tr('With the sound of the computer switched on, what it plays goes the same way.'));
+    // With the computer's sound on, the service is picked as it is while translating (hub.js).
+    if (talkAccess.leavesVoices(ctx)) out.push(tr('With the sound of the computer switched on, your voice and what it plays go to %1$s instead.', talkAccess.title(talkAccess.which(ctx, true))));
+    else out.push(tr('With the sound of the computer switched on, what it plays goes the same way.'));
     out.push(tr("Translating, the built-in assistant, reading aloud and what's written down afterwards go to the models you chose, %1$s.", on ? tr('through the cloud') : hasKey(anthropic.KEY) ? tr('through OpenRouter, the built-in assistant to Anthropic') : tr('through OpenRouter')));
     for (const a of assistants.ready(ctx)) out.push(tr('What you give %1$s goes to %2$s, over one encrypted connection.', assistants.name(ctx, a), link().host(ctx, a)));
     out.push(tr('Your recordings, texts and settings are kept on %1$s, %3$s. Your keys: %2$s.', platform.computer, platform.caps().keys.how, prefs.get('retainAudio', true) === false ? tr('the sound only until it is written down') : tr('the sound for 7 days')));

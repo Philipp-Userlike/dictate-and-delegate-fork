@@ -4,11 +4,14 @@
 // connection just keeps failing, they take turns until one works.
 
 const { HELD } = require('./speech-line');
+const { PIECES } = require('./live-speech');
 
 /** After this many failed tries in a row the next one is tried. */
 const TRIES = 3;
 /** Refusals that are about the key or its account: whatever runs with the same key is refused, too. */
 const OF_THE_KEY = new Set(['key_refused', 'key_limit', 'service_no_credit', 'no_key', HELD]);
+/** Of those, the ones that say there is too little left for a live connection, for which a sum is set aside. Single requests may still go. */
+const OF_LIVE = new Set(['key_limit', HELD]);
 
 class Takeover {
   /** services(translating): the chosen one and those that take over, in their order, as set right now; translating(): whether this recording is being translated; key(service): what it runs with. */
@@ -55,7 +58,7 @@ class Takeover {
   instead(code, detail, final, tries) {
     const all = this.all(),
       left = this.writes();
-    const sameKey = (s) => this.key(s) === this.key(left);
+    const sameKey = (s) => this.key(s) === this.key(left) && !(s === PIECES && left !== PIECES && OF_LIVE.has(code));
     if (final) {
       this.whys.set(left, { code, detail });
       this.refused.add(left);
@@ -64,6 +67,7 @@ class Takeover {
     } else {
       // OpenRouter sets credit aside for each live connection and frees it only after a while: a service with another key doesn't wait for that, one with the same key would be refused, too.
       if (code === HELD ? all.every(sameKey) : tries < TRIES) return false;
+      if (left === PIECES && left === all[0] && code === 'offline') return false; // Chosen because it needs no lasting connection: the others would hold worse on such a network.
       if (!all.includes(left)) return true; // Translating was switched on or off meanwhile: the others didn't fail.
       if (code === HELD) this.at = all.indexOf(all.find((s, i) => i > all.indexOf(left) && !sameKey(s) && !this.refused.has(s)) || all.find((s) => !sameKey(s) && !this.refused.has(s)) || left);
       else this.at = all.indexOf(this.pick(all, all.indexOf(left) + 1));

@@ -19,8 +19,8 @@ import java.util.function.Function;
 import org.json.JSONObject;
 
 /**
- * What a recording's live text comes from: Soniox, Inworld, ElevenLabs Scribe or MAI, with own keys or
- * through the cloud, which one takes over when the chosen one doesn't work, and the text models that
+ * What a recording's live text comes from: Soniox, Inworld, ElevenLabs Scribe or MAI (live, or in pieces at
+ * each pause), with own keys or through the cloud, which one takes over when the chosen one doesn't work, and the text models that
  * translate beside it.
  */
 final class TalkAccess {
@@ -31,7 +31,7 @@ final class TalkAccess {
   /** The Vault entry with the user's own key for Vercel's AI Gateway, which MAI runs over. */
   static final String VERCEL_KEY = "vercelKey";
   /** Setting: which live service; "" chooses by itself. */
-  static final String SERVICE = "talkService", AUTO = "", SONIOX = "soniox", SCRIBE = "scribe", MAI = "mai", INWORLD = "inworld";
+  static final String SERVICE = "talkService", AUTO = "", SONIOX = "soniox", SCRIBE = "scribe", MAI = "mai", INWORLD = "inworld", PIECES = "pieces";
   /**
    * Setting: which ones take over when that one doesn't work, in which order: "scribe,-inworld". A "-" is
    * switched off. What isn't named comes after them, in the order below, switched on.
@@ -48,6 +48,8 @@ final class TalkAccess {
     SERVICES.put(SONIOX, new Live("Soniox", SONIOX_KEY, true, true, "0.15"));
     SERVICES.put(INWORLD, new Live("Inworld", OpenRouter.KEY, false, false, "0.10"));
     SERVICES.put(SCRIBE, new Live("ElevenLabs Scribe", OpenRouter.KEY, true, true, "0.22"));
+    // Not a live service: a request at each pause (Pieces). Each holds the sound before it too, so an hour of speech is more than an hour of sound.
+    SERVICES.put(PIECES, new Live("MAI at pauses", OpenRouter.KEY, false, false, "0.30"));
     SERVICES.put(MAI, new Live("MAI", VERCEL_KEY, false, false, "0.54"));
   }
 
@@ -148,7 +150,12 @@ final class TalkAccess {
   }
 
   static String title(String service) {
-    return SERVICES.get(service).title;
+    return service.equals(PIECES) ? tr("MAI at pauses") : SERVICES.get(service).title;
+  }
+
+  /** The chosen one leaves a recording in which other voices are expected (the phone's sound) to one that tells them apart. In pieces a line can hold half a minute of a conversation. */
+  static boolean leavesVoices(Context c) {
+    return which(c, false).equals(PIECES);
   }
 
   /** A service, and through what it runs. */
@@ -223,6 +230,7 @@ final class TalkAccess {
 
       public String url() {
         String query = now.query(), s = now.service();
+        if (s.equals(PIECES)) return ""; // Its opener makes the requests (ChatHub).
         if (Cloud.on()) return Cloud.live(s.equals(SONIOX) ? "soniox" : "openrouter", query);
         return s.equals(SONIOX) ? BuildConfig.SONIOX_URL : (s.equals(MAI) ? BuildConfig.MAI_URL : BuildConfig.SCRIBE_URL) + query;
       }
@@ -230,6 +238,7 @@ final class TalkAccess {
       public Map<String, String> headers() throws IOException {
         if (Cloud.on()) return Cloud.headers(kind);
         String s = now.service();
+        if (s.equals(PIECES)) return Map.of();
         try {
           return Map.of("Authorization", "Bearer " + new Vault(c).get(SERVICES.get(s).key).trim());
         } catch (Exception ex) {

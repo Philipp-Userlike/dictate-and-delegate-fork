@@ -467,10 +467,19 @@ dd.on('listen:switch', async (id, { mic, computer, deviceId, call }) => {
 
 let out = null; // The context replies and sounds play on.
 let held = false; // What plays waits (play:hold).
+/** How loud replies are: SOFT while somebody seems to speak over one (play:softer). */
+const SOFT = 0.25;
+let volume = 1;
+let replies = null; // Every PcmPlayer goes through it.
 let keepOpen = null; // A silent source that keeps the output awake during a call.
 
 function output() {
-  if (!out || out.state === 'closed') out = new AudioContext({ latencyHint: 'interactive' });
+  if (!out || out.state === 'closed') {
+    out = new AudioContext({ latencyHint: 'interactive' });
+    replies = out.createGain();
+    replies.gain.value = volume;
+    replies.connect(out.destination);
+  }
   if (out.state === 'suspended' && !held) out.resume();
   return out;
 }
@@ -562,6 +571,7 @@ class Mp3Player {
     this.done = false;
     this.started = false;
     this.audio = new Audio();
+    this.audio.volume = volume;
     this.ms = new MediaSource();
     this.audio.src = URL.createObjectURL(this.ms);
     this.ready = new Promise((resolve) => this.ms.addEventListener('sourceopen', resolve, { once: true })).then(() => {
@@ -701,7 +711,7 @@ class PcmPlayer {
     }
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(this.ctx.destination);
+    src.connect(replies);
     if (this.started && this.at < this.ctx.currentTime) { // It ran out: a little is gathered first, so it doesn't stutter.
       this.before += this.at - this.begin;
       this.begin = this.at = this.ctx.currentTime + REFILL_S;
@@ -773,6 +783,11 @@ dd.on('play:hold', (on) => {
   if (on) ctx.suspend(); // Its clock stands still too, so a PcmPlayer goes on where it was.
   // The system's own voice reads on: it plays outside Chromium, so its echo isn't taken out of the microphone and would silence it.
   for (const p of players.values()) if (p instanceof Mp3Player) p.hold(on);
+});
+dd.on('play:softer', (on) => {
+  volume = on ? SOFT : 1;
+  if (replies) replies.gain.setTargetAtTime(volume, out.currentTime, 0.03); // Not at once: that clicks.
+  for (const p of players.values()) if (p instanceof Mp3Player) p.audio.volume = volume;
 });
 dd.on('play:stop', (id) => {
   const p = players.get(id);

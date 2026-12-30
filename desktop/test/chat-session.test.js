@@ -8,13 +8,18 @@ const { BYTES_PER_MS } = require('../src/core/live-speech');
 
 /** The live service: sound counts as written once a line came for it. */
 function ear() {
-  const e = { state: 'OPEN', length: 0, written: 0, renewed: 0, finished: 0, drained: 0, closed: false };
+  const e = { state: 'OPEN', length: 0, written: 0, renewed: 0, finished: 0, drained: 0, hurried: 0, apart: 0, quiet: -1, takes: 0, to: -1, closed: false };
   e.hearing = {
     start() {},
     audio: (_pcm, n) => void (e.length += n / BYTES_PER_MS),
     renew: () => e.renewed++,
     finish: () => e.finished++,
     drain: () => e.drained++,
+    hurry: () => e.hurried++,
+    apart: () => e.apart++,
+    quietBehind: () => e.quiet,
+    wordsTakeMs: () => e.takes,
+    heardTo: () => e.to,
     resume() {},
     networkChanged() {},
     close: () => (e.closed = true),
@@ -59,10 +64,12 @@ class World {
       },
       pauseSpeaking: () => (this.silent = this.canPause),
       resumeSpeaking: () => (this.silent = false),
+      softer: (on) => (this.soft = on),
       tone: (which) => (which === 'SENT' ? this.sounds++ : this.tones.push(which)),
       heard: (_from, number) => this.heard.push(number),
       changed() {},
       over: () => (this.over = true),
+      voicesElsewhere: () => !!this.elsewhere,
       log: (line) => this.log.push(line),
     };
   }
@@ -627,12 +634,12 @@ function answerIsRead() {
 
 test('aVoicePausesAnAnswerAndWordsThatComeLateStopIt', () => {
   answerIsRead();
-  for (let i = 0; i < 3; i++) { // Speech has gaps between its syllables.
-    noise(200);
-    w.pass(100);
-  }
-  assert.ok(!w.silent, 'not within its first second');
   noise(300);
+  assert.ok(w.soft, 'quieter as soon as a voice begins');
+  w.pass(100); // Speech has gaps between its syllables.
+  noise(100);
+  assert.ok(!w.silent, 'not yet');
+  noise(200);
   assert.ok(w.silent);
   assert.equal(items().at(-1).heard, '', 'it may go on yet');
   for (let i = 0; i < 9; i++) {
@@ -647,6 +654,19 @@ test('aVoicePausesAnAnswerAndWordsThatComeLateStopIt', () => {
   assert.deepEqual(told('Um neun.'), [{ from: 0, number: 1, upTo: 'Am Rudolf' }]);
 });
 
+test('aShortVoiceOnlyMakesAnAnswerQuieterForAMoment', () => {
+  answerIsRead();
+  noise(300);
+  assert.ok(w.soft);
+  for (let i = 0; i < 8; i++) (s.audio(Buffer.alloc(3200), 3200, false, false), w.pass(100));
+  assert.ok(!w.soft);
+  assert.ok(!w.silent);
+  noise(300);
+  assert.ok(w.soft, 'again the next time');
+  w.speaking(-1);
+  assert.ok(!w.soft, 'the next answer is as loud as usual');
+});
+
 test('withoutWordsAPausedAnswerGoesOnAndIsntPausedAgain', () => {
   answerIsRead();
   noise(1200);
@@ -656,7 +676,8 @@ test('withoutWordsAPausedAnswerGoesOnAndIsntPausedAgain', () => {
   w.pass(700);
   assert.ok(!w.silent);
   noise(3000);
-  assert.ok(!w.silent, "noise can't chop it up");
+  assert.ok(!w.silent, "a television can't chop it up");
+  assert.ok(!w.soft, 'nor keep it quiet to its end');
   assert.ok(s.view().speaking);
   w.speaking(-1);
   assert.deepEqual(w.heard, [1]);
@@ -837,14 +858,14 @@ test('whatTheComputerPlaysIsSomebodyElseAlsoWithoutTimes', () => {
 
 test('withTwoLanguagesEachIsTranslatedIntoTheOther', () => {
   s = session(true);
-  assert.deepEqual(w.want(), { into: 'de', theirs: '' });
+  assert.deepEqual(w.want(), { into: 'de', theirs: '', voices: false });
   say('¿Dónde está la estación?', '1.1', 'es', 'Wo ist der Bahnhof?');
   assert.equal(items()[0].who, 'OTHER', 'the other person, though the first voice');
   assert.equal(items()[0].tr, 'Wo ist der Bahnhof?');
   assert.equal(w.ear.renewed, 0);
   w.translation = 'Todo recto.';
   say('Geradeaus.', '1.2', 'de', null);
-  assert.deepEqual(w.want(), { into: 'de', theirs: 'es' });
+  assert.deepEqual(w.want(), { into: 'de', theirs: 'es', voices: false });
   assert.equal(w.ear.renewed, 1);
   assert.deepEqual(w.translated, ['de>es Geradeaus.']);
   assert.equal(items()[1].tr, 'Todo recto.');
@@ -1137,4 +1158,208 @@ test('shortWordsAtTheEndAreLeftForTheRecordingToo', () => {
   s.drained(false);
   assert.equal(items()[1].who, 'GAP');
   assert.equal(items()[1].to - items()[1].from, 300);
+});
+
+// ------------------------------------------------------------------ speech written down in pieces: its words come at a pause, all at once
+
+test('theSendWordCountsFromTheWordItselfWhenTheServiceSaysHowFarItHeard', () => {
+  s.choose(0);
+  w.ear.quiet = 700;
+  s.partial('Schick das ab, over.', '', '', null);
+  w.pass(700);
+  w.ear.quiet = 1500;
+  assert.deepEqual(w.judged, []);
+  w.pass(150);
+  assert.equal(w.judged.length, 1, '0.8 s after its text came, 1.5 s after it was said');
+});
+
+test('whoGoesOnBehindTheSendWordIsntSentThoughTheWordsAreNotThereYet', () => {
+  s.choose(0);
+  w.ear.quiet = 700;
+  s.partial('Bis die Show over', '', '', null);
+  w.pass(3000);
+  assert.deepEqual(w.judged, []);
+  assert.ok(w.ear.hurried > 0, 'it asks for them');
+  s.partial('Bis die Show over ist und dann', '', '', null);
+  w.ear.quiet = 2000;
+  w.pass(3000);
+  assert.deepEqual(w.judged, []);
+  assert.deepEqual(w.handed, []);
+});
+
+test('sendWaitsForWordsThatTakeLonger', () => {
+  s.choose(0);
+  w.ear.takes = 23_000;
+  noise(1000);
+  s.partial('Der Anfang', '', '', null);
+  s.send();
+  w.pass(5000);
+  assert.deepEqual(w.handed, []);
+  s.line({ text: 'Der Anfang', lang: '', voice: '', tr: null, startMs: 0, endMs: 200 });
+  w.pass(30_000);
+  assert.deepEqual(w.handed, [], 'the rest is on its way');
+  w.ear.written = 1000;
+  s.line({ text: 'und das Ende.', lang: '', voice: '', tr: null, startMs: 200, endMs: 1000 });
+  w.pass(10);
+  assert.equal(w.handed[0].text, 'Der Anfang und das Ende.');
+});
+
+// Each press has its own words to wait for: the time of an earlier one says nothing about them.
+test('anEarlierSendDoesntEndTheWaitOfALaterOne', () => {
+  s.choose(0);
+  noise(1000);
+  s.partial('Erstens', '', '', null);
+  s.send();
+  w.pass(1000);
+  s.line({ text: 'Erstens.', lang: '', voice: '', tr: null, startMs: 0, endMs: 1000 });
+  assert.equal(w.handed.length, 1);
+  noise(1000);
+  s.send();
+  w.pass(600); // The first one's time is up; no word of the second is there yet.
+  s.partial('Zweitens', '', '', null);
+  w.pass(1000);
+  assert.equal(w.handed[1].text, 'Zweitens');
+});
+
+test('stoppedWhileWordsAreFetchedWhatIsThereStays', () => {
+  w.ear.takes = 23_000;
+  noise(3000);
+  w.ear.to = 2000;
+  s.partial('Das steht schon da', '', '', null);
+  s.late('offline', 'no answer');
+  s.stop();
+  w.pass(7000);
+  const [there, gap] = s.view().chat.items;
+  assert.equal(there.text, 'Das steht schon da');
+  assert.deepEqual([gap.who, gap.from, gap.to], ['GAP', 2000, 3000]);
+});
+
+// The words of the last answer's end come seconds after it was read.
+test('anAnswerHeardAgainIsLeftOutHoweverLateItsWordsCome', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Frage?');
+  w.pass(2000);
+  answer('rec-1', 1, 'Der lange Bericht ist over');
+  w.pass(1500);
+  assert.equal(w.spoken.length, 1);
+  noise(1000);
+  w.ear.takes = 23_000;
+  w.ear.to = w.ear.length;
+  w.ear.quiet = 0;
+  w.speaking(-1);
+  for (let i = 0; i < 50; i++) (s.audio(Buffer.alloc(3200), 3200, false, false), w.pass(100));
+  s.partial('Der lange Bericht ist over', '', '', null);
+  w.pass(5000);
+  assert.equal(w.handed.length, 1);
+  assert.equal(s.unsentText(), '');
+});
+
+test('whileTheConnectionIsBrokenNobodyKnowsWhetherTheSendWordCameLast', () => {
+  s.choose(0);
+  noise(1000);
+  w.ear.quiet = 700;
+  s.line({ text: 'Schick das over', lang: '', voice: '', tr: null, startMs: 0, endMs: 1000 });
+  Object.assign(w.ear, { quiet: 0, state: 'RETRYING' });
+  s.state('RETRYING', 'offline', '');
+  w.pass(5000);
+  assert.deepEqual(w.handed, []);
+  assert.deepEqual(w.judged, []);
+  Object.assign(w.ear, { quiet: -1, state: 'OPEN' }); // Another service takes over, which doesn't say.
+  s.state('OPEN', '', '');
+  w.pass(500);
+  assert.deepEqual(w.judged, []);
+  s.line({ text: 'da drüben hin.', lang: '', voice: '', tr: null, startMs: 1000, endMs: 2000 });
+  w.pass(5000);
+  assert.deepEqual(w.handed, []);
+});
+
+test('aVoiceOverAnAnswerAsksForItsWords', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Frage?');
+  w.pass(2000);
+  answer('rec-1', 1, 'Eine lange Antwort.');
+  w.pass(1500);
+  assert.equal(w.spoken.length, 1);
+  const before = w.ear.hurried;
+  noise(1300);
+  assert.ok(w.ear.hurried > before);
+  w.pass(3500);
+  assert.ok(!w.silent, 'no words came');
+  const again = w.ear.hurried;
+  noise(1300);
+  assert.ok(!w.silent, 'paused only once');
+  assert.ok(w.ear.hurried > again, 'but asked for the words each time');
+});
+
+test('aSoftVoiceAsksForItsWordsButOnlyOneCloseByPausesAnAnswer', () => {
+  answerIsRead();
+  const before = w.ear.hurried;
+  const soft = (ms) => {
+    for (let i = 0; i < ms; i += 100) (s.audio(Buffer.alloc(3200), 3200, true, false, true, false), w.pass(100));
+  };
+  soft(2000);
+  assert.ok(!w.soft && !w.silent);
+  assert.equal(w.ear.hurried, before + 1);
+  noise(600);
+  assert.ok(w.silent, 'somebody close by, over it');
+});
+
+test('aSoftVoiceHoldsBackAnAnswerThatWaits', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Frage?');
+  w.pass(2000);
+  for (let i = 0; i < 20; i++) {
+    s.audio(Buffer.alloc(3200), 3200, true, false, true, false);
+    w.pass(100);
+    if (i === 3) answer('rec-1', 1, 'Eine Antwort.');
+  }
+  assert.equal(w.spoken.length, 0);
+  w.pass(3000);
+  assert.equal(w.spoken.length, 1);
+});
+
+test('aPausedAnswerWaitsForWordsThatAreOnTheirWay', () => {
+  answerIsRead();
+  w.ear.takes = 23_000;
+  w.ear.to = w.ear.length;
+  noise(600);
+  assert.ok(w.silent);
+  for (let i = 0; i < 80; i++) (s.audio(Buffer.alloc(3200), 3200, false, false), w.pass(100));
+  assert.ok(w.silent, 'what was heard is not known yet');
+  w.ear.to = w.ear.length;
+  w.pass(300);
+  assert.ok(!w.silent, 'no words');
+});
+
+test('aWordStillOpenLongAfterItWasSaidDoesntHoldAnAnswer', () => {
+  s.choose(0);
+  s.aloud(true);
+  ask('Frage?');
+  w.pass(2000);
+  Object.assign(w.ear, { takes: 23_000, quiet: 300 });
+  w.ear.to = w.ear.length;
+  s.partial('Hm', '', '', null);
+  answer('rec-1', 1, 'Eine Antwort.');
+  w.pass(300);
+  assert.equal(w.ear.apart, 0, 'it may go on');
+  w.ear.quiet = 1500;
+  w.pass(300);
+  assert.ok(w.ear.apart > 0);
+});
+
+test('withTheComputersSoundAnotherServiceTakesOverWhenTheChosenOneLeavesVoicesToIt', () => {
+  s.phone(true);
+  assert.equal(w.ear.renewed, 0);
+  s.phone(false);
+  w.elsewhere = true;
+  s.phone(true);
+  assert.equal(w.want().voices, true);
+  assert.equal(w.ear.renewed, 1);
+  s.phone(true);
+  assert.equal(w.ear.renewed, 1, 'nothing changed');
+  s.phone(false);
+  assert.equal(w.ear.renewed, 2);
 });

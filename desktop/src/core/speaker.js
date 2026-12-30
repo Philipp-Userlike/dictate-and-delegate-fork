@@ -157,6 +157,10 @@ class Speaker {
     this.voice.resume();
   }
 
+  softer(on) {
+    this.voice.softer(on);
+  }
+
   close() {
     this.closed = true;
     this.stop();

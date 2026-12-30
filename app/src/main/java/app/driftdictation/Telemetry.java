@@ -100,7 +100,7 @@ final class Telemetry {
     if (ex == null) return "";
     for (Throwable t = ex; t != null; t = t.getCause() == t ? null : t.getCause()) {
       if (t instanceof OpenRouter.Busy b) return "HTTP " + b.status;
-      if (t instanceof OpenRouter.Refused r) return "HTTP " + r.status;
+      if (t instanceof OpenRouter.Answered a) return "HTTP " + a.status;
       if (t instanceof LinkClient.FileRefused f) return "HTTP " + f.status;
       if (t instanceof LinkClient.Refused) return "refused";
       if (t instanceof LinkClient.Later) return "not connected";

@@ -100,7 +100,7 @@ round. Keys and links aren't in it.
   On the phone, the button for the phone's sound is only there while no assistant is chosen: switch it on before
   choosing one; it stays on.
 - Files are dropped on the window, chosen or pasted (the paper clip); there's no share menu to give the app something from.
-- While you speak over an answer, the Mac's own voice pauses like the others. The own voices of Android, Windows and Linux
+- While you speak over an answer, the Mac's own voice gets quieter and pauses like the others. The own voices of Android, Windows and Linux
   can't: they read on until your words are recognised.
 
 ## Build

@@ -33,6 +33,7 @@
     <string name="t_07937360" formatted="false">De code of de link die je hebt ontvangen</string>
     <string name="t_07f59b6d" formatted="false">en</string>
     <string name="t_08294947" formatted="false">De microfoon is gestopt (Android-fout %1$d).</string>
+    <string name="t_083f77f9" formatted="false">Is hij uitgeschreven, dan wacht hij op je ‘Verstuur’.</string>
     <string name="t_086f21f8" formatted="false">Het wachtwoord moet minstens 8 tekens lang zijn.</string>
     <string name="t_0880ea32" formatted="false">Hiermee schrijft MAI van Microsoft mee terwijl je praat, via je account bij Vercel. In december 2026 kostte dat $ 0,54 per uur. MAI houdt stemmen en talen niet uit elkaar: bij vertalen nemen Soniox of ElevenLabs het over.</string>
     <string name="t_08db7524" formatted="false">Vanaf $%1$s / min</string>
@@ -181,6 +182,7 @@
     <string name="t_2c467e9e" formatted="false">Tik om te stoppen</string>
     <string name="t_2cb4885b" formatted="false">%1$s schrijft mee in plaats van %2$s: %3$s</string>
     <string name="t_2ce33943" formatted="false">Standaard</string>
+    <string name="t_2d8d64a8" formatted="false">• Met je eigen sleutels gaat niets via een server van deze app. Om op te schrijven wat je zei, gaat je opname met jouw sleutel rechtstreeks naar OpenRouter en van daar naar de aanbieder van het spraakmodel. Heb je sjablonen, dan gaat de tekst op dezelfde manier naar Jev, een snel model dat het genoemde sjabloon kiest, met de namen van je sjablonen. Geef je de tekst aan de ingebouwde assistent, dan gaat die naar het tekstmodel, met wat je Dictate &amp; Delegate over jezelf hebt verteld, je woorden, het genoemde sjabloon en wat je hebt bijgevoegd.\n• Is er een assistent gekozen, dan gaat de tekst ook naar Jev als hij eindigt met je verzendwoord, om te zien of je het zo bedoelde.\n• Terwijl je opneemt gaat het geluid naar de livedienst: Soniox met jouw sleutel, MAI via Vercel met jouw sleutel of Inworld, ElevenLabs of MAI bij pauzes via OpenRouter. Werkt degene die je koos niet, dan gaat het naar degene die het overneemt (Spraakherkenning). Terwijl je vertaalt, kan Soniox of ElevenLabs in plaats van Inworld of MAI meeschrijven, en zolang het geluid van de telefoon aan staat, in plaats van MAI bij pauzes. Wat vertaald of voorgelezen wordt, gaat via OpenRouter naar de modellen die dat doen.\n• Met je eigen Anthropic-sleutel gaat de ingebouwde assistent rechtstreeks naar Anthropic.</string>
     <string name="t_2d8e320f" formatted="false">Rapport wordt verstuurd…</string>
     <string name="t_2dc29d4d" formatted="false">Later</string>
     <string name="t_2dd159ed" formatted="false">Geen browser beschikbaar</string>
@@ -245,6 +247,7 @@
     <string name="t_3dc0bb4c" formatted="false">Je saldo bij de dienst is op. Waardeer het daar op en ga verder.</string>
     <string name="t_3de28b99" formatted="false">Tik daar op Dictate &amp; Delegate en schakel het in. Als Android aangeeft dat de instelling beperkt is, open dan App-info → ⋮ → Beperkte instellingen toestaan, en probeer het opnieuw.</string>
     <string name="t_3de81731" formatted="false">Huidig wachtwoord</string>
+    <string name="t_3debcef5" formatted="false">MAI bij pauzes heeft geen blijvende verbinding nodig, wat helpt als die van jou vaak wegvalt. Het toont je woorden telkens als je een pauze maakt, niet woord voor woord. Inworld en MAI onderscheiden geen talen: terwijl je vertaalt, schrijft Soniox of ElevenLabs in plaats daarvan mee. Zolang het geluid van de telefoon aan staat, schrijven ze ook in plaats van MAI bij pauzes mee, omdat dat geen stemmen kan onderscheiden.</string>
     <string name="t_3e15b1f4" formatted="false">$%1$s in / $%2$s uit per 1M tokens</string>
     <string name="t_3e5678cd" formatted="false">Snelste</string>
     <string name="t_3f96e9c6" formatted="false">Doorgaan</string>
@@ -377,6 +380,7 @@
     <string name="t_5f0c4367" formatted="false">De cloud had een probleem (%1$s).</string>
     <string name="t_5f15264b" formatted="false">Je geschiedenis kon niet volledig worden gelezen: %1$s</string>
     <string name="t_5f1cb221" formatted="false">Wat je meestal dicteert</string>
+    <string name="t_5f7326e7" formatted="false">De volgende neemt het vanzelf over, en de opname zegt dat. Staan ze allemaal uit, dan wordt wat ontbreekt na het stoppen uitgeschreven. Inworld, ElevenLabs en MAI bij pauzes gebruiken allemaal je OpenRouter-sleutel: als het tegoed daarvan op is, werkt geen ervan.</string>
     <string name="t_5f891f05" formatted="false">Zeg dit woord met een gekozen assistent aan het eind van wat je wilt verzenden. Een klein model controleert of je het zo bedoelde. Het verzendt alleen: de opname gaat door. Scheid meerdere met komma’s.</string>
     <string name="t_5fb826c9" formatted="false">Het sjabloon dat je noemt wordt gebruikt als je de tekst aan de ingebouwde assistent geeft.</string>
     <string name="t_5fc11a64" formatted="false">De providers verwerken de gegevens volgens hun eigen beleid.</string>
@@ -402,6 +406,7 @@
     <string name="t_63db1307" formatted="false">Er is geen assistent gekoppeld.</string>
     <string name="t_63f7db46" formatted="false">Wachtwoord wijzigen</string>
     <string name="t_644f10ce" formatted="false">%1$s credits over</string>
+    <string name="t_6454319c" formatted="false">MAI bij pauzes</string>
     <string name="t_649cbcd2_one" formatted="false">Zonder de livetekst van %1$d opname van vóór versie 5.5</string>
     <string name="t_649cbcd2_other" formatted="false">Zonder de livetekst van %1$d opnamen van vóór versie 5.5</string>
     <string name="t_64b0e37a" formatted="false">Ingebouwde assistent: Anthropic-tegoed ≈%1$s</string>
@@ -642,7 +647,6 @@
     <string name="t_a6a5d215" formatted="false">Open Android-instellingen → Toegankelijkheid → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Zeg iets. Het wordt hier opgeschreven.</string>
     <string name="t_a6dd9b86" formatted="false">jouw sleutel</string>
-    <string name="t_a72cceff" formatted="false">De volgende neemt het vanzelf over, en de opname zegt dat. Staan ze allemaal uit, dan wordt wat ontbreekt na het stoppen uitgeschreven. Inworld en ElevenLabs gebruiken allebei je OpenRouter-sleutel: als het tegoed daarvan op is, werkt geen van beide.</string>
     <string name="t_a765eb3f" formatted="false">De dienst accepteerde je sleutel niet. Controleer deze in Instellingen → Diensten en sleutels.</string>
     <string name="t_a8172604" formatted="false">Tik op de tegel boven aan het scherm</string>
     <string name="t_a83678c3" formatted="false">Samen met het resterende tegoed</string>
@@ -661,6 +665,7 @@
     <string name="t_ad395bc2" formatted="false">Plak een nieuwe sleutel om deze te vervangen</string>
     <string name="t_ad62d28d" formatted="false">Via %1$s verbonden met %2$s</string>
     <string name="t_ad6a7ed6" formatted="false">✓ Opgeslagen</string>
+    <string name="t_ad968a86" formatted="false">alleen woorden, bij elke pauze</string>
     <string name="t_ae0fa6f3" formatted="false">Gestopt. De opname is bewaard; probeer het daar opnieuw.</string>
     <string name="t_ae292a04" formatted="false">Volume omhoog</string>
     <string name="t_ae754c67" formatted="false">Over jou</string>
@@ -811,10 +816,8 @@
     <string name="t_d69287e4" formatted="false">Houd volume omlaag ingedrukt, of tik op de tegel boven aan het scherm</string>
     <string name="t_d6d7613f" formatted="false">Je sjabloon</string>
     <string name="t_d736d92d" formatted="false">OK</string>
-    <string name="t_d7915f9f" formatted="false">• Met je eigen sleutels gaat niets via een server van deze app. Om op te schrijven wat je zei, gaat je opname met jouw sleutel rechtstreeks naar OpenRouter en van daar naar de aanbieder van het spraakmodel. Heb je sjablonen, dan gaat de tekst op dezelfde manier naar Jev, een snel model dat het genoemde sjabloon kiest, met de namen van je sjablonen. Geef je de tekst aan de ingebouwde assistent, dan gaat die naar het tekstmodel, met wat je Dictate &amp; Delegate over jezelf hebt verteld, je woorden, het genoemde sjabloon en wat je hebt bijgevoegd.\n• Is er een assistent gekozen, dan gaat de tekst ook naar Jev als hij eindigt met je verzendwoord, om te zien of je het zo bedoelde.\n• Terwijl je opneemt gaat het geluid naar de livedienst: Soniox met jouw sleutel, MAI via Vercel met jouw sleutel of Inworld of ElevenLabs via OpenRouter. Werkt degene die je koos niet, dan gaat het naar degene die het overneemt (Spraakherkenning). Wat vertaald of voorgelezen wordt, gaat via OpenRouter naar de modellen die dat doen.\n• Met je eigen Anthropic-sleutel gaat de ingebouwde assistent rechtstreeks naar Anthropic.</string>
     <string name="t_d839c2bd" formatted="false">Android heeft de app rond %1$s gesloten. Wat tot dan gezegd is, is bewaard.</string>
     <string name="t_d84148b6" formatted="false">Hij gaat naar %1$s zodra hij is uitgeschreven.</string>
-    <string name="t_083f77f9" formatted="false">Is hij uitgeschreven, dan wacht hij op je ‘Verstuur’.</string>
     <string name="t_d8427f19" formatted="false">Je OpenRouter-sleutel</string>
     <string name="t_d84993bf" formatted="false">Maakt een eenmalige link aan</string>
     <string name="t_d8be3272" formatted="false">7 dagen bewaard.</string>
@@ -946,7 +949,6 @@
     <string name="t_f73016bd" formatted="false">Met je Anthropic-sleutel gebruikt de ingebouwde assistent het Claude-model dat je hier kiest. Valt Anthropic uit, dan gaat het via OpenRouter, naar het OpenRouter-model.</string>
     <string name="t_f747e8fc" formatted="false">Uitgeschreven.</string>
     <string name="t_f7e960db" formatted="false">Niet verzonden naar %1$s</string>
-    <string name="t_f85de12b" formatted="false">Inworld en MAI onderscheiden geen talen: terwijl je vertaalt, schrijft Soniox of ElevenLabs in plaats daarvan mee.</string>
     <string name="t_f8a28f83" formatted="false">Snelle instellingen-tegel</string>
     <string name="t_f9250f25" formatted="false">Verwijderde opnamen</string>
     <string name="t_f927dded" formatted="false">%1$s opgenomen</string>

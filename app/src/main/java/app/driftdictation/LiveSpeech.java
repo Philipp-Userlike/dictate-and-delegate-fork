@@ -37,6 +37,9 @@ abstract class LiveSpeech {
     /** The service said no, or had a problem; again: worth another try. */
     void problem(String code, String detail, boolean again);
 
+    /** Words take longer than they should; the next message says that they don't any more. */
+    void late(String detail);
+
     /** Cloud mode: credits left. */
     void credits(long left, boolean low);
   }
@@ -97,12 +100,42 @@ abstract class LiveSpeech {
     return pcm;
   }
 
+  /** voice: somebody may speak in it (VoiceNet.perhaps). */
+  Object audio(byte[] pcm, boolean voice) {
+    return audio(pcm);
+  }
+
   /** Asks it to finish the words it has heard; null: it only does at its end, so it is ended and a new connection goes on. */
   abstract String finish();
 
   /** Whether words may still come that aren't in a line yet. False only when the service wouldn't answer finish(). */
   boolean open() {
     return true;
+  }
+
+  /** Asks for the words so far without waiting for a pause: somebody waits for them. null: they come by themselves. */
+  String hurry() {
+    return null;
+  }
+
+  /** Asks that the words from now on go into a line of their own. null: they do after a pause. */
+  String apart() {
+    return null;
+  }
+
+  /** ms of sound behind the last words of which it is known that nothing was said in it; -1: this service doesn't say, words may be on their way. */
+  long quietBehind() {
+    return -1;
+  }
+
+  /** How long the words may take that were asked for with finish() or end(); 0: they come at once. One that takes its time always answers finish() with nothing(), behind the words. */
+  long wordsTakeMs() {
+    return 0;
+  }
+
+  /** ms of sound up to which the words have come, in lines or not; -1: this service doesn't say. */
+  long heardTo() {
+    return -1;
   }
 
   /** What this service means by not taking a connection (HTTP status and body), null when it is what everybody means. */
@@ -756,6 +789,115 @@ abstract class LiveSpeech {
       while (!grew.isEmpty() && end < 0) if (grew.peekFirst()[0] >= words) end = grew.peekFirst()[1];
         else grew.removeFirst();
       if (!line.isEmpty()) out.line(new Line(line, "", "", null, -1, end >= 0 ? end : upTo(NEWS_MS)));
+    }
+  }
+
+  // ------------------------------------------------------------------ in pieces
+
+  /**
+   * Speech written down in pieces (the class Pieces outside): not a live service but requests to a model
+   * for finished recordings, one at each pause. Its words come all at once, a moment after the pause,
+   * and it always says up to where it has heard.
+   */
+  static final class InPieces extends LiveSpeech {
+    private volatile boolean over;
+    private BigDecimal cost = BigDecimal.ZERO;
+    private String text = "";
+    /** Where the last words end, and up to where it is known that no more were said (ms). */
+    private volatile long said, known;
+
+    @Override
+    String service() {
+      return TalkAccess.PIECES;
+    }
+
+    /** What the requests really cost. */
+    @Override
+    synchronized BigDecimal price(long sentMs, long openMs) {
+      return cost;
+    }
+
+    @Override
+    Object audio(byte[] pcm, boolean voice) {
+      byte[] b = java.util.Arrays.copyOf(pcm, pcm.length + 1);
+      b[pcm.length] = (byte) (voice ? 1 : 0);
+      return b;
+    }
+
+    @Override
+    String finish() {
+      return "finish";
+    }
+
+    @Override
+    String hurry() {
+      return "hurry";
+    }
+
+    @Override
+    String apart() {
+      return "fix";
+    }
+
+    @Override
+    String end() {
+      return "end";
+    }
+
+    @Override
+    long quietBehind() {
+      return Math.max(0, known - said);
+    }
+
+    @Override
+    long heardTo() {
+      return known;
+    }
+
+    /** Both tries of a request. */
+    @Override
+    long wordsTakeMs() {
+      return Pieces.PATIENCE_MS[0] + Pieces.PATIENCE_MS[1];
+    }
+
+    @Override
+    boolean finished() {
+      return over;
+    }
+
+    private synchronized void spent(JSONObject m) throws JSONException {
+      cost = cost.add(new BigDecimal(m.getString("cost")));
+    }
+
+    @Override
+    void message(JSONObject m, Out out) throws JSONException {
+      switch (m.getString("type")) {
+        case "cost" -> spent(m);
+        case "text" -> {
+          spent(m);
+          if (!m.getString("text").equals(text)) said = m.getLong("said"); // Set before `known`: another thread reading between the two would see a long quiet.
+          known = m.getLong("to");
+          text = m.getString("text");
+          out.partial(text, "", "", null);
+        }
+        case "line" -> {
+          text = "";
+          out.line(new Line(m.getString("text"), "", "", null, m.getLong("from"), m.getLong("to")));
+          out.partial("", "", "", null);
+        }
+        case "quiet" -> {
+          known = Math.max(known, m.getLong("to"));
+          if (m.getLong("done") >= 0) out.done(m.getLong("done"));
+        }
+        case "nothing" -> {
+          known = Math.max(known, m.getLong("to"));
+          out.done(m.getLong("to"));
+          out.nothing();
+        }
+        case "late" -> out.late(m.getString("message"));
+        case "finished" -> over = true;
+        default -> out.problem(m.getString("code"), m.getString("message"), m.getBoolean("again"));
+      }
     }
   }
 }

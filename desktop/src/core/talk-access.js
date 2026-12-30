@@ -1,6 +1,6 @@
 'use strict';
 // Port of TalkAccess.java. What a recording's live text comes from: Soniox, Inworld,
-// ElevenLabs Scribe or MAI, with own keys or through the cloud, which one takes over when the chosen
+// ElevenLabs Scribe or MAI (live, or in pieces at each pause), with own keys or through the cloud, which one takes over when the chosen
 // one doesn't work, and the text models that translate beside it.
 //
 // ctx is what main/context.js builds; used here: prefs, vault, cloud (none counts as off), fetch.
@@ -10,7 +10,7 @@ const netLog = require('./net-log');
 const openrouter = require('./openrouter');
 const cloudLib = require('./cloud');
 const { Takeover } = require('./takeover');
-const { SONIOX, SCRIBE, MAI, INWORLD } = require('./live-speech');
+const { SONIOX, SCRIBE, MAI, INWORLD, PIECES } = require('./live-speech');
 
 /** The vault entry with the user's own Soniox key. */
 const SONIOX_KEY = 'sonioxKey';
@@ -33,6 +33,8 @@ const SERVICES = {
   [SONIOX]: { title: 'Soniox', key: SONIOX_KEY, tells: true, cloud: true, hour: '0.15' },
   [INWORLD]: { title: 'Inworld', key: openrouter.KEY, tells: false, cloud: false, hour: '0.10' },
   [SCRIBE]: { title: 'ElevenLabs Scribe', key: openrouter.KEY, tells: true, cloud: true, hour: '0.22' },
+  // Not a live service: a request at each pause (pieces.js). Each holds the sound before it too, so an hour of speech is more than an hour of sound.
+  [PIECES]: { title: 'MAI at pauses', key: openrouter.KEY, tells: false, cloud: false, hour: '0.30' },
   [MAI]: { title: 'MAI', key: VERCEL_KEY, tells: false, cloud: false, hour: '0.54' },
 };
 const ALL = Object.keys(SERVICES);
@@ -106,7 +108,10 @@ function backups(ctx, translating) {
     .map((x) => x.id);
 }
 
-const title = (service) => SERVICES[service].title;
+const title = (service) => (service === PIECES ? tr('MAI at pauses') : SERVICES[service].title);
+
+/** The chosen one leaves a recording in which other voices are expected (the computer's sound) to one that tells them apart. In pieces a line can hold half a minute of a conversation. */
+const leavesVoices = (ctx) => which(ctx, false) === PIECES;
 
 /** A service, and through what it runs. */
 function name(ctx, s) {
@@ -160,12 +165,14 @@ function service(ctx, kind, translating, speech, used) {
     url() {
       const s = now.service(),
         query = now.query();
+      if (s === PIECES) return ''; // Its opener makes the requests (hub.js).
       if (cloudOn(ctx)) return ctx.cloud.live(s === SONIOX ? 'soniox' : 'openrouter', kind, query).url;
       return s === SONIOX ? sonioxUrl() : (s === MAI ? maiUrl() : realtimeUrl()) + query;
     },
     headers() {
       if (cloudOn(ctx)) return ctx.cloud.headers(kind);
       const s = now.service();
+      if (s === PIECES) return {};
       return { Authorization: 'Bearer ' + String(ctx.vault.get(SERVICES[s].key) || '').trim() };
     },
   };
@@ -233,6 +240,7 @@ module.exports = {
   SCRIBE,
   MAI,
   INWORLD,
+  PIECES,
   hasKey,
   sonioxKey,
   sonioxApi,
@@ -243,6 +251,7 @@ module.exports = {
   turn,
   up,
   title,
+  leavesVoices,
   name,
   names,
   missing,

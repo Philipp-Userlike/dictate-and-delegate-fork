@@ -1031,7 +1031,7 @@ public final class DictationService extends Service {
     if ((ex instanceof Cloud.Refused || ex instanceof OpenRouter.KeyRefused) && ex.getMessage() != null) return ex.getMessage();
     if (ex instanceof LinkClient.Later) return tr("No connection: %1$s.", Link.words(String.valueOf(ex.getMessage())));
     if (ex instanceof LinkClient.Refused) return tr("It wasn't taken: %1$s.", ex.getMessage());
-    if (ex instanceof OpenRouter.Cancelled || ex instanceof OpenRouter.Busy || ex instanceof OpenRouter.Refused) return ex.getMessage();
+    if (ex instanceof OpenRouter.Cancelled || ex instanceof OpenRouter.Busy || ex instanceof OpenRouter.Answered) return ex.getMessage();
     if (ex instanceof java.io.FileNotFoundException
         || ex instanceof java.nio.file.FileSystemException
         || ex instanceof java.io.EOFException

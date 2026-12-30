@@ -1,5 +1,5 @@
 'use strict';
-// The Android app's assets (the speech-model catalog), shared by both apps. In the
+// The Android app's assets (the speech-model catalog, the weights of the voice detection), shared by both apps. In the
 // packaged Mac app they're copied next to the code (resources/assets); in the repo they're read
 // from app/src/main/assets.
 
@@ -17,8 +17,9 @@ function dir() {
   throw new Error('assets not found in ' + candidates.join(', '));
 }
 
-function read(name) {
-  return fs.readFileSync(path.join(dir(), name), 'utf8');
+/** encoding null: as it is, a Buffer. */
+function read(name, encoding = 'utf8') {
+  return fs.readFileSync(path.join(dir(), name), encoding);
 }
 
 module.exports = { read, dir };

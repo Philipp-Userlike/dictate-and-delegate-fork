@@ -254,7 +254,7 @@ async function send(fetchImpl, method, url, body, key, timeoutMs, retry = 0, con
   const after = head('retry-after');
   // Not an empty account: other requests still running, or just done, take up what it lets run at once.
   if (status === 402 && text.includes('in_flight_budget')) throw new Busy(status, describe(status, text), Math.max(5000, retryAfter(after)));
-  if (status === 402 && text.includes('openrouter_key_limit')) throw new Error(tr('Your OpenRouter key has reached its spending limit. Raise it on openrouter.ai.'));
+  if (status === 402 && text.includes('openrouter_key_limit')) throw Object.assign(new Error(tr('Your OpenRouter key has reached its spending limit. Raise it on openrouter.ai.')), { keyLimit: true });
   if (busyStatus(status)) throw new Busy(status, describe(status, text), retryAfter(after));
   let json;
   try {
@@ -277,9 +277,10 @@ async function send(fetchImpl, method, url, body, key, timeoutMs, retry = 0, con
   const words = error(status, message);
   const said = status >= 300 ? describe(status, text) : '';
   const e = new Error(words + (said && (!message || !words.includes(message) || / from /.test(said)) ? ' [' + said + ']' : ''));
-  e.status = status;
+  const code = err && status < 300 ? Number(err.code) : status;
+  e.status = code || status;
   // The host refused the request as it is: nothing ran (transcribe sends a refused FLAC as WAV).
-  if (REFUSED.has(err && status < 300 ? Number(err.code) : status)) e.refused = err && status < 300 ? Number(err.code) : status;
+  if (REFUSED.has(code)) e.refused = code;
   throw e;
 }
 
@@ -499,6 +500,17 @@ class OpenRouter {
     } catch (ex) {
       if (ex instanceof Unauthorized) throw Object.assign(wrap(badKey(), ex), { keyRefused: true });
       if (ex instanceof Busy) throw wrap(ex.message, ex);
+      throw ex;
+    }
+  }
+
+  /** Is it there, and does it take the key? Asked once; rejects like a call. */
+  async there(timeoutMs) {
+    const key = this.key();
+    try {
+      await send(this.fetch, 'GET', this.base() + '/key', null, key, timeoutMs);
+    } catch (ex) {
+      if (ex instanceof Unauthorized) throw Object.assign(wrap(badKey(), ex), { keyRefused: true });
       throw ex;
     }
   }

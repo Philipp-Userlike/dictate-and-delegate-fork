@@ -14,6 +14,7 @@ import android.os.Looper;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -450,10 +451,23 @@ final class ChatHub {
     return now != null || !busy.isEmpty();
   }
 
+  private static VoiceNet.Weights weights;
+
+  /** Read once. */
+  private synchronized VoiceNet.Weights weights() throws IOException {
+    if (weights == null)
+      try (InputStream in = app.getAssets().open("voice-net.bin")) {
+        weights = new VoiceNet.Weights(in);
+      }
+    return weights;
+  }
+
   /** The recording going on: the session's connection to everything around it. */
   final class Recording implements ChatSession.Parts {
     /** The second listen for the send word took 0.5 s, rarely 1 s: longer isn't worth waiting for. */
     private static final long LISTEN_MAX_MS = 3000;
+    /** The model that writes speech down in pieces. */
+    private static final String PIECES_MODEL = "microsoft/mai-transcribe-2.5";
 
     final String id;
     final int part;
@@ -464,8 +478,12 @@ final class ChatHub {
     private final File pcm;
     private final FileOutputStream out;
     private volatile long bytes;
+    /** A voice counts as close by only so long after the sound was loud: what the microphone still gets of an answer read aloud is a voice too, but a soft one. */
+    private static final long LOUD_MS = 300;
+    /** How loud it is, when it was last as loud as a voice close by (ms), and whether somebody speaks. */
     private final Vad vad = new Vad();
-    private boolean voiced;
+    private long loudAt = -LOUD_MS;
+    private final VoiceNet net;
     /** What's wrong with the sound, with the phone's sound, with reading aloud, with saving, with the assistant's connection: "" nothing. */
     volatile String warning = "", phoneNote = "", voiceNote = "", saveError = "", away = "";
     /** Why it ended without your Stop, "" when it didn't. */
@@ -494,6 +512,7 @@ final class ChatHub {
       this.part = part;
       this.before = before;
       pcm = file(id, part);
+      net = new VoiceNet(weights());
       out = new FileOutputStream(pcm);
       session = new ChatSession(id, part, mine(prefs), SendWord.words(prefs, SendWord.SEND_WORDS, SendWord.DEFAULT_SEND), false, chat, this);
     }
@@ -522,9 +541,12 @@ final class ChatHub {
         return;
       }
       bytes += length;
-      voiced = false;
-      vad.add(b, length, v -> voiced |= v);
-      session.audio(b, length, voiced, phone);
+      long ms = bytes / LiveSpeech.BYTES_PER_MS;
+      vad.add(b, length, loud -> {
+        if (loud) loudAt = ms;
+      });
+      boolean voice = net.add(b, length);
+      session.audio(b, length, voice, voice && ms - loudAt < LOUD_MS, net.perhaps(), phone);
     }
 
     private String problem(ChatSession.View v) {
@@ -570,12 +592,30 @@ final class ChatHub {
           service -> {
             ChatSession.Want w = want.get();
             if (service.equals(TalkAccess.MAI)) return new LiveSpeech.Mai();
+            if (service.equals(TalkAccess.PIECES)) return new LiveSpeech.InPieces();
             if (service.equals(TalkAccess.INWORLD)) return new LiveSpeech.Inworld(mine(prefs), SendWord.words(prefs, SendWord.SEND_WORDS, SendWord.DEFAULT_SEND));
             if (service.equals(TalkAccess.SCRIBE)) return new LiveSpeech.Scribe(w.into().isEmpty() ? mine(prefs) : "");
             return new LiveSpeech.Soniox(w.into().isEmpty() ? null : w.into(), w.theirs().isEmpty() ? null : w.theirs(), 1500);
           };
-      who = TalkAccess.takeover(app, () -> !want.get().into().isEmpty());
-      return new SpeechLine(TalkAccess.service(app, "chat", who, speech, this::live), events, (u, h, l, ms) -> WebSocket.open("live text", u, h, l, ms));
+      who = TalkAccess.takeover(app, () -> !want.get().into().isEmpty() || want.get().voices() && voicesElsewhere());
+      return new SpeechLine(TalkAccess.service(app, "chat", who, speech, this::live), events, (u, h, l, ms) -> u.isEmpty() ? pieces(l, ms) : WebSocket.open("live text", u, h, l, ms));
+    }
+
+    public boolean voicesElsewhere() {
+      return TalkAccess.leavesVoices(app);
+    }
+
+    /** What stands for the connection when speech is written down in pieces. */
+    private Pieces pieces(WebSocket.Listener listener, int ms) throws IOException {
+      OpenRouter openRouter = new OpenRouter(app, "chat");
+      List<String> words = new Profile(prefs).hintWords();
+      return Pieces.open(
+          (pcm, control) -> {
+            OpenRouter.Result r = openRouter.transcribe(AudioFiles.wav(pcm), PIECES_MODEL, words, control);
+            return new Pieces.Answer(r.text(), r.cost());
+          },
+          () -> openRouter.there(ms),
+          listener);
     }
 
     public void writeDown(long from, long to, long maxMs, Consumer<String> then) {
@@ -708,6 +748,10 @@ final class ChatHub {
 
     public void resumeSpeaking() {
       speaker().resume();
+    }
+
+    public void softer(boolean on) {
+      speaker().softer(on);
     }
 
     public void tone(Tone which) {

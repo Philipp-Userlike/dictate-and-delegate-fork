@@ -10,7 +10,8 @@
 //   now()
 //   run(fn)                               in order; at once or a moment later
 //   later(ms, fn)
-//   hearing(events, want)                 a SpeechLine; want(): { into, theirs }, see below
+//   hearing(events, want)                 a SpeechLine; want(): { into, theirs, voices }, see below
+//   voicesElsewhere()                     the chosen live service can't tell voices apart, so another one writes when other voices are expected (want's voices)
 //   writeDown(from, to, maxMs, then)      then(text), null when that isn't possible (now)
 //   translate(text, from, to, before, then)   then(translation, null), or then(null, why)
 //   listen(from, to, then)                writes the end of the sound down with an ear for the send word: then(text, null), or then(null, why)
@@ -21,6 +22,7 @@
 //   stopSpeaking()
 //   pauseSpeaking()                       silent, but it can go on from there; false: this voice can't, and reads on
 //   resumeSpeaking()
+//   softer(on)                            what is read is quieter, or as loud as usual again
 //   heard(from, number)                   its answer was read aloud to the end
 //   changed(content)                      content: the chat itself changed, it's to be saved
 //   over()                                everything that could be written down live is
@@ -60,8 +62,13 @@ const TONE_MS = 300;
 const BROKEN_MS = 3000;
 /** It is written down again once words come, or the connection has held for this long: longer than a dead one takes to be noticed (SpeechLine.DEAD_MS). */
 const WORKS_MS = 6000;
-/** A sound over what is read pauses it once it goes on for this long. Half of that must be voice, and a third of all of it: between syllables there is none, and scattered clicks aren't speech. */
-const PAUSE_MS = 1000;
+/** So much voice over what is read makes it quieter, and so much pauses it. */
+const SOFTER_MS = 200,
+  PAUSE_MS = 500;
+/** After so long without one a voice counts anew: between syllables and words there is none. */
+const GAP_MS = 300;
+/** Without a voice for so long it is as loud as usual again. */
+const LOUD_AGAIN_MS = 700;
 /** A sound that brings no words holds it no longer than this, while there's a connection. Words can take 12 s to come when the live service is slow. */
 const PAUSED_MS = 20_000;
 /** The second listen for the send word: this much sound up to the last voice, and this much after it. */
@@ -103,12 +110,15 @@ class ChatSession {
     this.soundSince = 0;
     /** The last sound while something was read: only words count then. */
     this.soundOver = 0;
-    /** The sound going on over it: since when (0: it began before the reading did, or has paused it already, so it doesn't pause it), and how much of it was voice. */
-    this.overSince = this.overVoiceMs = 0;
+    /** The voice going on, and the one close by: its last sound, how much of it there was, and whether it began while something was read and wasn't acted on yet (on). */
+    this.voiceRun = { at: 0, ms: 0, on: false };
+    this.nearRun = { at: 0, ms: 0, on: false };
     /** Counts what is said, so a check knows whether it's still about the end. */
     this.version = 0;
     this.sendAsked = this.sendAuto = this.sendWord = false;
     this.sendAskedAt = 0;
+    /** What was said up to here belongs to it, ms. */
+    this.sendUpTo = 0;
     this.insteadOfIt = '';
     /** How much sound there was when something was last handed over. */
     this.handedMs = 0;
@@ -132,6 +142,8 @@ class ChatSession {
     /** What is read waits: somebody seems to speak, and words may come of it. pausedItem: an answer is paused only once, so noise can't chop it up. */
     this.paused = false;
     this.pausedAt = this.pausedItem = 0;
+    /** What is read is quieter: a voice has begun over it. */
+    this.soft = false;
     this.justRead = '';
     this.readUntil = 0;
     /** When a part was last read to its end: only from then on the next one waits. */
@@ -152,7 +164,7 @@ class ChatSession {
     this.lastHandAt = this.lastVoiceAt = parts.now();
     this.hearing = null;
     this.shown = this.make();
-    this.hearing = parts.hearing(this, () => this.want);
+    this.hearing = parts.hearing(this, () => ({ ...this.want, voices: this.phoneOn }));
   }
 
   view() {
@@ -188,33 +200,48 @@ class ChatSession {
 
   // ------------------------------------------------------------------ what you do
 
-  /** From the microphone. voice: someone speaks; phone: the computer itself is playing. */
-  audio(pcm, length, voice, phone) {
-    this.hearing.audio(pcm, length);
-    this.heardMs += Math.trunc(length / BYTES_PER_MS);
+  /** From the microphone. voice: someone speaks; phone: the computer itself is playing; perhaps: someone may speak (VoiceNet); near: someone does, and loud enough to be close by. */
+  audio(pcm, length, voice, phone, perhaps, near = voice) {
+    this.hearing.audio(pcm, length, perhaps);
+    const ms = Math.trunc(length / BYTES_PER_MS);
+    this.heardMs += ms;
     if (phone) this.phoneSound.add(Math.trunc(this.heardMs / 100));
     const now = this.parts.now();
+    if (this.soft && !this.paused && now - this.nearRun.at >= LOUD_AGAIN_MS) this.parts.run(() => this.softer(false));
     if (!voice || now < this.toneUntil) return;
-    if (now - Math.max(this.lastVoiceAt, this.soundOver) > 700) {
-      this.overSince = this.speaking ? now : 0;
-      this.overVoiceMs = 0;
-    }
+    const over = this.count(this.voiceRun, now, ms),
+      close = near ? this.count(this.nearRun, now, ms) : 0;
     if (this.speaking) {
       this.soundOver = now;
-      this.overVoiceMs += Math.trunc(length / BYTES_PER_MS);
-      if (this.overSince > 0 && now - this.overSince >= PAUSE_MS && this.overVoiceMs >= PAUSE_MS / 2 && this.overVoiceMs * 3 >= now - this.overSince) {
-        this.overSince = 0;
-        this.parts.run(() => this.pause());
+      if (over >= PAUSE_MS) {
+        this.voiceRun.on = false;
+        this.parts.run(() => this.hearing.hurry());
       }
+      if (close >= PAUSE_MS) {
+        this.nearRun.on = false;
+        this.parts.run(() => this.pause());
+      } else if (close >= SOFTER_MS && !this.soft) this.parts.run(() => this.softer(true));
       return;
     }
     if (now - this.lastVoiceAt > 700) this.soundSince = now;
     this.lastVoiceAt = now;
   }
 
+  /** ms of voice in this run, which a gap ends; 0 when it began before something was read, or was acted on already. */
+  count(run, now, ms) {
+    if (now - run.at > GAP_MS) Object.assign(run, { ms: 0, on: !!this.speaking });
+    run.at = now;
+    run.ms += ms;
+    return run.on ? run.ms : 0;
+  }
+
   /** The computer's sound is heard too, from now on, or no more. */
   phone(on) {
-    this.parts.run(() => (this.phoneOn = on));
+    this.parts.run(() => {
+      if (this.phoneOn === on) return;
+      this.phoneOn = on;
+      if (this.phase === 'RECORDING' && !this.want.into && this.parts.voicesElsewhere()) this.hearing.renew();
+    });
   }
 
   translate(on) {
@@ -337,7 +364,10 @@ class ChatSession {
       return;
     }
     this.works();
-    if (this.reading() && words.echo(text, this.justRead, true)) return;
+    if (this.reading(this.saidAgo()) && words.echo(text, this.justRead, true)) {
+      this.hearing.apart(); // What you say next doesn't come together with it.
+      return;
+    }
     const end = this.hearing.length();
     const person = this.whoIs(voice, lang, end - 1000, end, false),
       number = person === 1 ? 0 : person,
@@ -383,7 +413,7 @@ class ChatSession {
     this.timed = l.endMs >= 0;
     const was = this.live;
     this.live = null;
-    if (this.reading() && words.echo(l.text, this.justRead)) {
+    if (this.reading(this.saidAgo()) && words.echo(l.text, this.justRead)) {
       this.parts.log('chat: what the computer read aloud was heard again and left out');
       this.changed(false);
       return;
@@ -450,14 +480,25 @@ class ChatSession {
       this.detail = this.code ? d : '';
       if (s !== 'OPEN') this.live = null;
       else if (this.sendAsked) {
-        this.hearing.finish();
         this.sendAskedAt = this.parts.now();
-        this.parts.later(ChatSession.FINISH_MS + Math.trunc((this.hearing.length() - this.hearing.written()) / 2), () => this.tryHand());
+        this.lastWords(Math.trunc((this.hearing.length() - this.hearing.written()) / 2));
       }
       this.openSince = s === 'OPEN' ? this.parts.now() : 0;
       if (!this.openSince && !this.brokenSince) this.brokenSince = this.parts.now();
       this.watch();
       if (s === 'REFUSED' && this.phase === 'ENDING') this.finish(false);
+      this.changed(false);
+    });
+  }
+
+  /** The words don't come, though the connection isn't given up yet: as if it were broken, but what there is of them stays. */
+  late(code, detail) {
+    this.parts.run(() => {
+      this.code = code;
+      this.detail = detail;
+      this.openSince = 0;
+      if (!this.brokenSince) this.brokenSince = this.parts.now();
+      this.watch();
       this.changed(false);
     });
   }
@@ -539,7 +580,10 @@ class ChatSession {
   finish(complete) {
     if (this.phase !== 'ENDING' || this.ended) return;
     this.ended = true;
-    const written = this.hearing.written(),
+    const heardTo = this.hearing.heardTo();
+    // The service says what these words cover: they stay, and only the rest is a gap.
+    if (!complete && this.live && heardTo >= 0) this.asHeard(heardTo);
+    const written = Math.max(this.hearing.written(), heardTo),
       end = this.hearing.length();
     this.hearing.close();
     // Unfinished words and sound nobody heard: the recording holds them, they're written down from it.
@@ -677,12 +721,23 @@ class ChatSession {
     const asked = this.version,
       before = sendWord.endsWith(text, this.sendWords),
       repeated = sendWord.endings(text, this.sendWords) >= 2;
-    this.parts.later(repeated ? ChatSession.REPEATED_QUIET_MS : ChatSession.SEND_QUIET_MS, () => {
-      if (!this.stillTheEnd(asked)) return;
+    this.onceQuiet(asked, repeated ? ChatSession.REPEATED_QUIET_MS : ChatSession.SEND_QUIET_MS, () => {
       if (this.heardTwice(text)) this.cantSend('the last message was heard again after a break and is not sent twice');
       else if (repeated) this.ask(false, true);
       else if (before !== null) this.meant(asked, before, text, '');
       else this.listenAgain(asked, text);
+    }, before !== null);
+  }
+
+  /** Once no words have come for so long. A service that says how far it has heard counts from the last word itself, and while its connection is broken nobody knows. waits: somebody is waiting for the result, so the service is asked to hurry. */
+  onceQuiet(asked, ms, then, waits) {
+    const quiet = this.hearing.quietBehind();
+    this.parts.later(quiet < 0 ? ms : Math.max(50, ms - quiet), () => {
+      if (!this.stillTheEnd(asked)) return;
+      const now = this.hearing.quietBehind();
+      if (now < 0 ? quiet < 0 : now >= ms) return void then();
+      if (waits && now >= 0 && now <= quiet) this.hearing.hurry(); // There was a sound: whether it was words shows soon.
+      this.onceQuiet(asked, ms, then, waits);
     });
   }
 
@@ -785,25 +840,54 @@ class ChatSession {
     this.sendWord = word;
     this.insteadOfIt = insteadOfIt;
     this.sendAskedAt = this.parts.now();
+    this.sendUpTo = this.hearing.length();
     if (this.hearing.state() === 'OPEN') {
       if (!this.live && this.hearing.length() - this.hearing.written() < 700) {
         this.tryHand();
         return;
       }
-      this.hearing.finish();
-      this.parts.later(ChatSession.FINISH_MS, () => this.tryHand());
+      this.lastWords();
     } else this.tryHand();
     this.changed(false);
+  }
+
+  /** Asks for the words still being recognised. A service that takes its time for them always answers; another one is waited for only so long. */
+  lastWords(more = 0) {
+    const asked = this.sendAskedAt;
+    this.hearing.finish();
+    if (!this.slow()) this.parts.later(ChatSession.FINISH_MS + more, () => asked === this.sendAskedAt && this.tryHand());
+  }
+
+  /** The service takes its time for the words, and says how far they go. */
+  slow() {
+    return this.hearing.wordsTakeMs() > 0;
+  }
+
+  /** The service takes its time for the words, and hasn't said yet what was heard then. False without a connection: nothing can come. */
+  awaited(at) {
+    const to = this.slow() ? this.hearing.heardTo() : -1;
+    return to >= 0 && this.hearing.length() - (this.parts.now() - at) > to;
+  }
+
+  /** How long ago the words that come now were said: a service that takes its time tells. */
+  saidAgo() {
+    return this.slow() ? this.hearing.length() - this.hearing.heardTo() + this.hearing.quietBehind() : 0;
+  }
+
+  /** What is being recognised counts as finished, the way it was heard. */
+  asHeard(to) {
+    const l = this.live;
+    this.heardLine({ text: l.text, lang: l.lang, voice: '', tr: l.tr || null, startMs: -1, endMs: to });
   }
 
   tryHand() {
     if (!this.sendAsked || this.phase !== 'RECORDING') return;
     if (this.hearing.state() !== 'OPEN' && this.hearing.length() - this.hearing.written() > 700) return; // Once it's back.
-    if (this.live && this.parts.now() - this.sendAskedAt < ChatSession.FINISH_MS) return;
-    if (this.live) {
-      // It didn't finish them: they go as they were heard.
-      const l = this.live;
-      this.heardLine({ text: l.text, lang: l.lang, voice: '', tr: l.tr || null, startMs: -1, endMs: this.hearing.length() });
+    if (this.slow()) {
+      if (this.hearing.written() < this.sendUpTo - 700) return; // They are on their way. What is being recognised behind them was said later.
+    } else if (this.live) {
+      if (this.parts.now() - this.sendAskedAt < ChatSession.FINISH_MS) return;
+      this.asHeard(this.hearing.length()); // It didn't finish them: they go as they were heard.
       if (!this.sendAsked) return;
     }
     this.sendAsked = false;
@@ -812,7 +896,7 @@ class ChatSession {
 
   handOver(auto) {
     this.lastHandAt = this.parts.now();
-    this.handedMs = this.hearing.length();
+    this.handedMs = this.slow() ? Math.max(this.sendUpTo, this.hearing.written()) : this.hearing.length();
     this.version++; // A check under way was about this.
     const of = this.chat.unsent();
     if (this.sendWord && !auto && of.length) {
@@ -895,9 +979,9 @@ class ChatSession {
 
   // ------------------------------------------------------------------ reading aloud
 
-  /** Something is being read, or was a moment ago: the microphone may hear it. */
-  reading() {
-    return this.speaking !== null || this.parts.now() < this.readUntil;
+  /** Something is being read, or was a moment ago: the microphone may hear it. ago: or was so many ms ago. */
+  reading(ago = 0) {
+    return this.speaking !== null || this.parts.now() - ago < this.readUntil;
   }
 
   tick() {
@@ -938,7 +1022,10 @@ class ChatSession {
       // A sound holds it until it's clear whether words come of it (they show a while later); noise doesn't.
       // Without a connection no words can come, so any sound may be somebody speaking.
       const sound = now - this.lastVoiceAt < ChatSession.QUIET_MS && (this.lastVoiceAt - this.soundSince < ChatSession.NOISE_MS || this.hearing.state() !== 'OPEN');
-      if (this.live || sound || now < this.toneUntil || now - this.lastWordAt < ChatSession.QUIET_MS) return;
+      if (sound) this.hearing.hurry();
+      // Its words are still being fetched.
+      if (this.live && this.slow() && this.hearing.quietBehind() >= ChatSession.QUIET_MS) this.hearing.apart(); // Nothing was said for long enough, but the service keeps its line open for longer: closed, it doesn't hold the answer.
+      if (this.live || sound || this.awaited(this.soundSince) || now < this.toneUntil || now - this.lastWordAt < ChatSession.QUIET_MS) return;
       this.toSpeak.shift();
       this.speaking = p;
       this.talkedOver = false;
@@ -949,9 +1036,18 @@ class ChatSession {
     }
   }
 
+  /** Somebody begins to speak over it, or it was only a moment. An answer that has paused once doesn't get quieter any more: a television would keep it quiet to its end. */
+  softer(on) {
+    if (this.soft === on || (on && (!this.speaking || this.paused || this.speaking.item === this.pausedItem))) return;
+    this.soft = on;
+    this.parts.softer(on);
+  }
+
   /** Somebody seems to speak over it: words show it for sure, but seconds later. */
   pause() {
-    if (!this.speaking || this.speaking.item === this.pausedItem) return;
+    if (!this.speaking) return;
+    this.hearing.hurry();
+    if (this.speaking.item === this.pausedItem) return;
     this.pausedItem = this.speaking.item;
     this.paused = this.parts.pauseSpeaking();
     this.pausedAt = this.parts.now();
@@ -961,11 +1057,13 @@ class ChatSession {
   /** Nothing came of the sound that paused it. Without a connection no words can come, so then only quiet says so. */
   noWords() {
     const now = this.parts.now();
+    if (this.awaited(this.soundOver) && now - this.pausedAt < PAUSED_MS) return false;
     return now - Math.max(this.lastVoiceAt, this.soundOver) >= ChatSession.NOISE_MS || (now - this.pausedAt >= PAUSED_MS && this.hearing.state() === 'OPEN');
   }
 
   goOn() {
     this.paused = false;
+    this.softer(false);
     this.parts.log('chat: no words came: the answer goes on');
     this.parts.resumeSpeaking();
   }
@@ -985,12 +1083,13 @@ class ChatSession {
   spoke(p, chars) {
     if (this.speaking !== p) return;
     this.speaking = null;
+    this.softer(false);
     const now = this.parts.now();
     this.readAt = now;
     this.readUntil = now + 1500;
     // A sound still going on as one part ends doesn't hold the next.
     if (now - this.soundOver < 700) {
-      this.soundSince = now - ChatSession.NOISE_MS;
+      this.soundSince = now - this.nearRun.at < 700 ? now - ChatSession.NOISE_MS : 0; // A soft one is most likely what was read itself: its words needn't be awaited.
       this.lastVoiceAt = now;
     }
     const i = this.chat.get(p.item);

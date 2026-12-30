@@ -14,9 +14,11 @@
 //   nothing()                        asked to finish, there was nothing to finish
 //   done(ms)                         every word up to here is in finished lines (ms of this connection's sound)
 //   problem(code, detail, again)     the service said no, or had a problem; again: worth another try
+//   late(detail)                     words take longer than they should; the next message says that they don't any more
 //   credits(left, low)               cloud mode: credits left
 
 const words = require('./words');
+const { PATIENCE_MS } = require('./pieces');
 
 const RATE = 16_000,
   BYTES_PER_MS = 32;
@@ -24,7 +26,8 @@ const RATE = 16_000,
 const SONIOX = 'soniox',
   SCRIBE = 'scribe',
   MAI = 'mai',
-  INWORLD = 'inworld';
+  INWORLD = 'inworld',
+  PIECES = 'pieces';
 
 const obj = (v) => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v : null);
 const str = (v) => (v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
@@ -84,7 +87,7 @@ class LiveSpeech {
     return null;
   }
 
-  /** Sound as this service takes it: a Buffer, or a string message. */
+  /** Sound as this service takes it: a Buffer, or a string message. The second argument: somebody may speak in it (VoiceNet.perhaps). */
   audio(pcm) {
     return pcm;
   }
@@ -97,6 +100,31 @@ class LiveSpeech {
   /** Whether words may still come that aren't in a line yet. False only when the service wouldn't answer finish(). */
   open() {
     return true;
+  }
+
+  /** Asks for the words so far without waiting for a pause: somebody waits for them. null: they come by themselves. */
+  hurry() {
+    return null;
+  }
+
+  /** Asks that the words from now on go into a line of their own. null: they do after a pause. */
+  apart() {
+    return null;
+  }
+
+  /** ms of sound behind the last words of which it is known that nothing was said in it; -1: this service doesn't say, words may be on their way. */
+  quietBehind() {
+    return -1;
+  }
+
+  /** How long the words may take that were asked for with finish() or end(); 0: they come at once. One that takes its time always answers finish() with nothing(), behind the words. */
+  wordsTakeMs() {
+    return 0;
+  }
+
+  /** ms of sound up to which the words have come, in lines or not; -1: this service doesn't say. */
+  heardTo() {
+    return -1;
   }
 
   /** What this service means by not taking a connection (HTTP status and body), null when it is what everybody means. */
@@ -675,6 +703,100 @@ Inworld.MODEL = 'inworld/inworld-stt-1.5-realtime';
 /** The characters a hint may have: with any other one the whole connection is refused. */
 Inworld.TAKES = /^[\p{L}\p{M}\p{N} .,'():!?;-]+$/u;
 
-Object.assign(LiveSpeech, { Soniox, Scribe, Mai, Inworld, RATE, BYTES_PER_MS, again });
+/**
+ * Speech written down in pieces (pieces.js): not a live service but requests to a model for finished
+ * recordings, one at each pause. Its words come all at once, a moment after the pause, and it always
+ * says up to where it has heard.
+ */
+class Pieces extends LiveSpeech {
+  constructor(clock = Date.now) {
+    super(clock);
+    this.over = false;
+    this.cost = 0;
+    /** The text so far, where its last words end, and up to where it is known that no more were said (ms). */
+    this.text = '';
+    this.said = this.known = 0;
+  }
 
-module.exports = { LiveSpeech, Soniox, Scribe, Mai, Inworld, RATE, BYTES_PER_MS, SONIOX, SCRIBE, MAI, INWORLD, again };
+  service() {
+    return PIECES;
+  }
+
+  /** What the requests really cost. */
+  price() {
+    return dollars(this.cost);
+  }
+
+  audio(pcm, voice) {
+    return Buffer.concat([pcm, Buffer.of(voice ? 1 : 0)]);
+  }
+
+  finish() {
+    return 'finish';
+  }
+
+  hurry() {
+    return 'hurry';
+  }
+
+  apart() {
+    return 'fix';
+  }
+
+  end() {
+    return 'end';
+  }
+
+  quietBehind() {
+    return Math.max(0, this.known - this.said);
+  }
+
+  heardTo() {
+    return this.known;
+  }
+
+  /** Both tries of a request. */
+  wordsTakeMs() {
+    return PATIENCE_MS[0] + PATIENCE_MS[1];
+  }
+
+  finished() {
+    return this.over;
+  }
+
+  read(m, out) {
+    switch (m.type) {
+      case 'text':
+        this.cost += m.cost;
+        if (m.text !== this.text) this.said = m.said;
+        this.known = m.to;
+        this.text = m.text;
+        return out.partial(m.text, '', '', null);
+      case 'cost':
+        this.cost += m.cost;
+        return undefined;
+      case 'line':
+        this.text = '';
+        out.line({ text: m.text, lang: '', voice: '', tr: null, startMs: m.from, endMs: m.to });
+        return out.partial('', '', '', null);
+      case 'quiet':
+        this.known = Math.max(this.known, m.to);
+        return m.done < 0 ? undefined : out.done(m.done);
+      case 'nothing':
+        this.known = Math.max(this.known, m.to);
+        out.done(m.to);
+        return out.nothing();
+      case 'late':
+        return out.late(m.message);
+      case 'finished':
+        this.over = true;
+        return undefined;
+      default:
+        return out.problem(m.code, m.message, m.again);
+    }
+  }
+}
+
+Object.assign(LiveSpeech, { Soniox, Scribe, Mai, Inworld, Pieces, RATE, BYTES_PER_MS, again });
+
+module.exports = { LiveSpeech, Soniox, Scribe, Mai, Inworld, Pieces, RATE, BYTES_PER_MS, SONIOX, SCRIBE, MAI, INWORLD, PIECES, again };

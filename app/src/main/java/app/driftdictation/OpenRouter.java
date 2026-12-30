@@ -90,6 +90,15 @@ final class OpenRouter {
     }
   }
 
+  /** Is it there, and does it take the key? Asked once; throws like a call. */
+  void there(int timeoutMs) throws Exception {
+    try {
+      send("GET", base() + "/key", null, needKey(), timeoutMs, timeoutMs);
+    } catch (Unauthorized ex) {
+      throw new KeyRefused(ex);
+    }
+  }
+
   /** OpenRouter's model catalog (GET /models), for the Text model picker. */
   static JSONObject models() throws Exception {
     try {
@@ -324,7 +333,7 @@ final class OpenRouter {
       try {
         return send("POST", url, body, key, 20000, 120000, attempt, control);
       } catch (Unauthorized ex) {
-        throw new IOException(tr("Your OpenRouter key isn't valid anymore. Change it in Dictate & Delegate's Settings."), ex);
+        throw new KeyRefused(ex);
       } catch (Busy ex) {
         // Some hosts answer 429 or 5xx in bursts; the same request usually passes a moment later.
         // A transcription tries again itself (busyTries 0), so it can switch to another model.
@@ -532,16 +541,30 @@ final class OpenRouter {
         || kind.equals("network unreachable") || kind.equals("no route to host") || kind.equals("connect failed");
   }
 
+  /** It answered with an error, whose message is ready to show. */
+  static class Answered extends IOException {
+    final int status;
+
+    Answered(int status, String message) {
+      super(message);
+      this.status = status;
+    }
+  }
+
+  /** The key has used up the limit set for it. */
+  static final class KeyLimit extends Answered {
+    KeyLimit() {
+      super(402, tr("Your OpenRouter key has reached its spending limit. Raise it on openrouter.ai."));
+    }
+  }
+
   /**
    * The host refused the request as it is (HTTP 400, 415, 422): nothing ran. Its message is ready to
    * show, like any plain IOException here.
    */
-  static final class Refused extends IOException {
-    final int status;
-
+  static final class Refused extends Answered {
     Refused(int status, String message) {
-      super(message);
-      this.status = status;
+      super(status, message);
     }
 
     static boolean is(int status) {
@@ -851,7 +874,7 @@ final class OpenRouter {
       if (status == 401) throw new Unauthorized();
       // Not an empty account: other requests still running, or just done, take up what it lets run at once.
       if (status == 402 && text.contains("in_flight_budget")) throw new Busy(status, describe(status, text), Math.max(5000, retryAfter(c.getHeaderField("retry-after"), System.currentTimeMillis())));
-      if (status == 402 && text.contains("openrouter_key_limit")) throw new IOException(tr("Your OpenRouter key has reached its spending limit. Raise it on openrouter.ai."));
+      if (status == 402 && text.contains("openrouter_key_limit")) throw new KeyLimit();
       if (busyStatus(status)) throw new Busy(status, describe(status, text), retryAfter(c.getHeaderField("retry-after"), System.currentTimeMillis()));
       JSONObject json;
       try {
@@ -887,7 +910,7 @@ final class OpenRouter {
       String message = error == null ? "" : error.optString("message"), words = error(status, message), said = status >= 300 ? describe(status, text) : "";
       String why = words + (!said.isEmpty() && (message.isEmpty() || !words.contains(message) || said.contains(" from ")) ? " [" + said + "]" : "");
       if (Refused.is(refusal)) throw new Refused(refusal, why);
-      throw new IOException(why);
+      throw new Answered(refusal, why);
     } catch (SocketTimeoutException ex) {
       if (control.cancelled()) throw new Cancelled(ex);
       if (NetLog.classify(ex).equals("connect timeout"))
@@ -904,7 +927,7 @@ final class OpenRouter {
       throw new IOException(cloud ? tr("The cloud can't be reached. Check your internet connection, then try again.") :
           tr("No connection to OpenRouter. Check your internet connection, then try again."), ex);
     } catch (IOException ex) {
-      if (ex instanceof SonioxFile.Failed || ex instanceof Cloud.Refused || ex instanceof Unauthorized || ex instanceof Busy || ex instanceof Refused || ex.getClass() == IOException.class && status > 0) throw ex;
+      if (ex instanceof SonioxFile.Failed || ex instanceof Cloud.Refused || ex instanceof Unauthorized || ex instanceof Busy || ex instanceof Answered || ex.getClass() == IOException.class && status > 0) throw ex;
       if (control.cancelled()) {
         net.note("stopped (" + NetLog.size(written[0]) + " of " + NetLog.size(total) + " sent)");
         throw new Cancelled(ex);

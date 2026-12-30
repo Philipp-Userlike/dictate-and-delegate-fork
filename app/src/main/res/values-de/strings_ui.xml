@@ -33,6 +33,7 @@
     <string name="t_07937360" formatted="false">Der Code oder der Link, den du erhalten hast</string>
     <string name="t_07f59b6d" formatted="false">und</string>
     <string name="t_08294947" formatted="false">Das Mikrofon hat aufgehört (Android-Fehler %1$d).</string>
+    <string name="t_083f77f9" formatted="false">Ist sie aufgeschrieben, wartet sie auf dein „Senden“.</string>
     <string name="t_086f21f8" formatted="false">Das Passwort muss mindestens 8 Zeichen lang sein.</string>
     <string name="t_0880ea32" formatted="false">Damit schreibt MAI von Microsoft mit, während du sprichst, über dein Konto bei Vercel. Im Dezember 2026 kostete das 0,54 $ pro Stunde. MAI unterscheidet weder Stimmen noch Sprachen: Beim Übersetzen übernehmen Soniox oder ElevenLabs.</string>
     <string name="t_08db7524" formatted="false">Ab $%1$s / min</string>
@@ -181,6 +182,7 @@
     <string name="t_2c467e9e" formatted="false">Tippen zum Stoppen</string>
     <string name="t_2cb4885b" formatted="false">%1$s schreibt statt %2$s mit: %3$s</string>
     <string name="t_2ce33943" formatted="false">Standard</string>
+    <string name="t_2d8d64a8" formatted="false">• Mit eigenen Schlüsseln geht nichts über einen Server dieser App. Zum Aufschreiben geht deine Aufnahme mit deinem Schlüssel direkt an OpenRouter und von dort an den Anbieter des Sprachmodells. Hast du Vorlagen, geht der Text auf demselben Weg mit den Namen deiner Vorlagen an Jev, ein schnelles Modell, das die genannte Vorlage heraussucht. Gibst du ihn dem eingebauten Assistenten, geht er an das Textmodell, zusammen mit dem, was du Dictate &amp; Delegate über dich gesagt hast, deinen Wörtern, der genannten Vorlage und deinen Anhängen.\n• Ist ein Assistent gewählt, geht der Text auch an Jev, wenn er mit deinem Sendewort endet, um zu prüfen, ob du es so gemeint hast.\n• Während du aufnimmst, geht der Ton an den Live-Dienst: Soniox mit deinem Schlüssel, MAI über Vercel mit deinem Schlüssel oder Inworld, ElevenLabs oder MAI in Pausen über OpenRouter. Fällt der gewählte Dienst aus, geht der Ton an den, der für ihn einspringt (Einstellungen → Spracherkennung). Während du übersetzt, kann Soniox oder ElevenLabs statt Inworld oder MAI mitschreiben, und solange der Ton des Telefons an ist, statt MAI in Pausen. Was übersetzt oder vorgelesen wird, geht über OpenRouter an die Modelle dafür.\n• Mit eigenem Anthropic-Schlüssel geht der eingebaute Assistent stattdessen direkt an Anthropic.</string>
     <string name="t_2d8e320f" formatted="false">Bericht wird gesendet…</string>
     <string name="t_2dc29d4d" formatted="false">Später</string>
     <string name="t_2dd159ed" formatted="false">Kein Browser vorhanden</string>
@@ -245,6 +247,7 @@
     <string name="t_3dc0bb4c" formatted="false">Dein Guthaben beim Anbieter ist aufgebraucht. Lade es dort auf und fahre dann fort.</string>
     <string name="t_3de28b99" formatted="false">Tippe dort auf Dictate &amp; Delegate und aktiviere es. Falls Android meldet, dass die Einstellung eingeschränkt ist: Öffne App-Info → ⋮ → Eingeschränkte Einstellungen zulassen und versuche es erneut.</string>
     <string name="t_3de81731" formatted="false">Aktuelles Passwort</string>
+    <string name="t_3debcef5" formatted="false">MAI in Pausen braucht keine dauerhafte Verbindung, gut also, wenn deine oft abbricht. Es zeigt deine Worte immer dann, wenn du eine Pause machst, nicht Wort für Wort. Inworld und MAI unterscheiden keine Sprachen: Während du übersetzt, schreibt stattdessen Soniox oder ElevenLabs mit. Solange der Ton des Telefons an ist, schreiben sie auch statt MAI in Pausen mit, denn es kann Stimmen nicht unterscheiden.</string>
     <string name="t_3e15b1f4" formatted="false">$%1$s in / $%2$s out pro 1 Mio. Token</string>
     <string name="t_3e5678cd" formatted="false">Am schnellsten</string>
     <string name="t_3f96e9c6" formatted="false">Fortfahren</string>
@@ -377,6 +380,7 @@
     <string name="t_5f0c4367" formatted="false">In der Cloud ist ein Problem aufgetreten (%1$s).</string>
     <string name="t_5f15264b" formatted="false">Dein Verlauf konnte nicht vollständig gelesen werden: %1$s</string>
     <string name="t_5f1cb221" formatted="false">Was du meistens diktierst</string>
+    <string name="t_5f7326e7" formatted="false">Der nächste übernimmt von selbst, und die Aufnahme sagt es. Sind alle aus, wird das Fehlende nach dem Stoppen aufgeschrieben. Inworld, ElevenLabs und MAI in Pausen laufen alle über deinen OpenRouter-Schlüssel: Ist dessen Guthaben aufgebraucht, geht keiner davon.</string>
     <string name="t_5f891f05" formatted="false">Sag dieses Wort mit gewähltem Assistenten am Ende dessen, was du senden willst. Ein kleines Modell prüft, ob du es so gemeint hast. Es sendet nur: Die Aufnahme geht weiter. Mehrere mit Komma trennen.</string>
     <string name="t_5fb826c9" formatted="false">Die Vorlage, die du nennst, wird benutzt, wenn du den Text dem eingebauten Assistenten gibst.</string>
     <string name="t_5fc11a64" formatted="false">Die Anbieter verarbeiten die Daten nach ihren eigenen Richtlinien.</string>
@@ -402,6 +406,7 @@
     <string name="t_63db1307" formatted="false">Kein Assistent ist verbunden.</string>
     <string name="t_63f7db46" formatted="false">Passwort ändern</string>
     <string name="t_644f10ce" formatted="false">%1$s Credits übrig</string>
+    <string name="t_6454319c" formatted="false">MAI in Pausen</string>
     <string name="t_649cbcd2_one" formatted="false">Ohne den Live-Text von %1$d Aufnahme vor Version 5.5</string>
     <string name="t_649cbcd2_other" formatted="false">Ohne den Live-Text von %1$d Aufnahmen vor Version 5.5</string>
     <string name="t_64b0e37a" formatted="false">Eingebauter Assistent: Anthropic-Guthaben ≈%1$s</string>
@@ -642,7 +647,6 @@
     <string name="t_a6a5d215" formatted="false">Öffne Android-Einstellungen → Bedienungshilfen → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Sag etwas. Es wird hier mitgeschrieben.</string>
     <string name="t_a6dd9b86" formatted="false">dein Schlüssel</string>
-    <string name="t_a72cceff" formatted="false">Der nächste übernimmt von selbst, und die Aufnahme sagt es. Sind alle aus, wird das Fehlende nach dem Stoppen aufgeschrieben. Inworld und ElevenLabs laufen beide über deinen OpenRouter-Schlüssel: Ist dessen Guthaben aufgebraucht, geht keiner von beiden.</string>
     <string name="t_a765eb3f" formatted="false">Der Dienst hat deinen Schlüssel abgelehnt. Prüfe ihn unter Einstellungen → Dienste und Schlüssel.</string>
     <string name="t_a8172604" formatted="false">Die Kachel oben am Bildschirm antippen</string>
     <string name="t_a83678c3" formatted="false">Samt den restlichen Credits</string>
@@ -661,6 +665,7 @@
     <string name="t_ad395bc2" formatted="false">Neuen Schlüssel einfügen, um ihn zu ersetzen</string>
     <string name="t_ad62d28d" formatted="false">Über %1$s verbunden mit %2$s</string>
     <string name="t_ad6a7ed6" formatted="false">✓ Gespeichert</string>
+    <string name="t_ad968a86" formatted="false">nur Wörter, in jeder Pause</string>
     <string name="t_ae0fa6f3" formatted="false">Gestoppt. Die Aufnahme ist gespeichert; versuche es dort noch einmal.</string>
     <string name="t_ae292a04" formatted="false">Lautstärke lauter</string>
     <string name="t_ae754c67" formatted="false">Über dich</string>
@@ -811,10 +816,8 @@
     <string name="t_d69287e4" formatted="false">Leiser-Taste halten oder die Kachel oben am Bildschirm antippen</string>
     <string name="t_d6d7613f" formatted="false">Deine Vorlage</string>
     <string name="t_d736d92d" formatted="false">OK</string>
-    <string name="t_d7915f9f" formatted="false">• Mit eigenen Schlüsseln geht nichts über einen Server dieser App. Zum Aufschreiben geht deine Aufnahme mit deinem Schlüssel direkt an OpenRouter und von dort an den Anbieter des Sprachmodells. Hast du Vorlagen, geht der Text auf demselben Weg mit den Namen deiner Vorlagen an Jev, ein schnelles Modell, das die genannte Vorlage heraussucht. Gibst du ihn dem eingebauten Assistenten, geht er an das Textmodell, zusammen mit dem, was du Dictate &amp; Delegate über dich gesagt hast, deinen Wörtern, der genannten Vorlage und deinen Anhängen.\n• Ist ein Assistent gewählt, geht der Text auch an Jev, wenn er mit deinem Sendewort endet, um zu prüfen, ob du es so gemeint hast.\n• Während du aufnimmst, geht der Ton an den Live-Dienst: Soniox mit deinem Schlüssel, MAI über Vercel mit deinem Schlüssel oder Inworld oder ElevenLabs über OpenRouter. Fällt der gewählte Dienst aus, geht der Ton an den, der für ihn einspringt (Einstellungen → Spracherkennung). Was übersetzt oder vorgelesen wird, geht über OpenRouter an die Modelle dafür.\n• Mit eigenem Anthropic-Schlüssel geht der eingebaute Assistent stattdessen direkt an Anthropic.</string>
     <string name="t_d839c2bd" formatted="false">Android hat die App gegen %1$s geschlossen. Was bis dahin gesagt wurde, ist gespeichert.</string>
     <string name="t_d84148b6" formatted="false">Sie geht an %1$s, sobald sie aufgeschrieben ist.</string>
-    <string name="t_083f77f9" formatted="false">Ist sie aufgeschrieben, wartet sie auf dein „Senden“.</string>
     <string name="t_d8427f19" formatted="false">Dein OpenRouter-Schlüssel</string>
     <string name="t_d84993bf" formatted="false">Erstellt einen Einmal-Link</string>
     <string name="t_d8be3272" formatted="false">7 Tage aufgehoben.</string>
@@ -946,7 +949,6 @@
     <string name="t_f73016bd" formatted="false">Mit deinem Anthropic-Schlüssel nutzt der eingebaute Assistent das Claude-Modell, das du hier wählst. Fällt Anthropic aus, geht es über OpenRouter an das OpenRouter-Modell.</string>
     <string name="t_f747e8fc" formatted="false">Aufgeschrieben.</string>
     <string name="t_f7e960db" formatted="false">Nicht an %1$s gesendet</string>
-    <string name="t_f85de12b" formatted="false">Inworld und MAI unterscheiden keine Sprachen: Während du übersetzt, schreibt stattdessen Soniox oder ElevenLabs mit.</string>
     <string name="t_f8a28f83" formatted="false">Schnelleinstellungs-Kachel</string>
     <string name="t_f9250f25" formatted="false">Gelöschte Aufnahmen</string>
     <string name="t_f927dded" formatted="false">%1$s aufgenommen</string>

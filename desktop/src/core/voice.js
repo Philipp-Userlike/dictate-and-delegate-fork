@@ -14,6 +14,7 @@
 //       its first sound is out (durationMs only matters for 'file'); onEnded(true) once all of it
 //       played and the stream is complete, onEnded(false) when it failed. stop(): silent at once.
 //   player.hold(on)                 all of it waits where it is, or goes on
+//   player.softer(on)               all of it is quieter, or as loud as usual again
 //   player.speechPauses             whether hold() works for speak() too
 //   player.speak(text, { onStarted(), onRange(charIndex), onEnded(played), onError(why) }) → { stop(), playing() }
 //       the Mac's voice (speechSynthesis), English.
@@ -789,6 +790,11 @@ class Voice {
     if (!this.paused) return;
     this.paused = false;
     this.player.hold(false);
+  }
+
+  /** Quieter, or as loud as usual again. The system's voice stays as it is. */
+  softer(on) {
+    this.player.softer(on);
   }
 
   /** Stops reading at once; the playback still hears it ended. */

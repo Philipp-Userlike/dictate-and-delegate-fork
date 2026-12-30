@@ -44,6 +44,8 @@ final class ChatAudio {
   }
 
   static final int RATE = 16_000, FRAME = 320; // 20 ms
+  /** A second of sound: none is lost when a slow phone falls behind for a moment. */
+  private static final int MIC_BUFFER = RATE * 2;
   /** The microphone counts as silenced after this many frames of exact zeros (2 s). */
   static final int SILENT_FRAMES = 100;
 
@@ -88,7 +90,7 @@ final class ChatAudio {
     int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
     if (min <= 0) throw new IOException(tr("Microphone does not support 16 kHz audio."));
     try {
-      mic = new AudioRecord(call == null ? MediaRecorder.AudioSource.MIC : MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min * 2, 8192));
+      mic = new AudioRecord(call == null ? MediaRecorder.AudioSource.MIC : MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min * 2, MIC_BUFFER));
     } catch (RuntimeException ex) {
       throw new IOException(tr("Microphone is unavailable."), ex);
     }

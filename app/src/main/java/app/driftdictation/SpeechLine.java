@@ -61,6 +61,9 @@ final class SpeechLine implements Hearing {
     /** code and detail say why (LiveSpeech.Out.problem, "offline" without a connection). */
     void state(State state, String code, String detail);
 
+    /** Words take longer than they should, the connection may be gone: state() is RETRYING until OPEN is told. What is being recognised stays. */
+    void late(String code, String detail);
+
     /** It's back, or connected anew (renew). again: the words left unfinished are heard again. */
     void back(boolean again);
 
@@ -87,6 +90,8 @@ final class SpeechLine implements Hearing {
   private static final int PING_SOUND_MS = 1000;
   /** The service says that someone talks at most this long after they begin. */
   private static final int HEARD_MS = 700;
+  /** A soft sound counts as a voice once somebody may have been speaking for this long without a gap (ms). */
+  private static final int MAY_MS = 100;
   /** Sent along from before that voice. */
   static final int LEAD_MS = 2000;
   /** A connection that held this long and then breaks is tried again at once; one that breaks sooner waits, or a service that keeps breaking would be asked without a pause. */
@@ -106,7 +111,7 @@ final class SpeechLine implements Hearing {
   private final class Connection {
     final int number;
     final LiveSpeech speech;
-    WebSocket socket;
+    Socket socket;
     /** The sound it was sent begins here. */
     long from;
     /** Sent so far, and at the last ping. */
@@ -154,7 +159,7 @@ final class SpeechLine implements Hearing {
 
     /** The service is told how much of its sound surely got there. */
     void arrived() {
-      speech.arrived(socket.ponged - from);
+      speech.arrived(socket.ponged() - from);
     }
 
     /** Closed by the app. */
@@ -174,10 +179,15 @@ final class SpeechLine implements Hearing {
   private final Opener opener;
   private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> daemon(r, "speech-timer"));
 
-  private final ArrayDeque<byte[]> kept = new ArrayDeque<>();
+  /** voice: somebody may speak in it (VoiceNet.perhaps). */
+  private record Chunk(byte[] pcm, boolean voice) {}
+
+  private final ArrayDeque<Chunk> kept = new ArrayDeque<>();
   private long keptFrom;
   private final byte[] chunk = new byte[CHUNK];
   private int filled;
+  /** Somebody may speak in the chunk being filled. */
+  private boolean speaks;
 
   private Connection now;
   private State state = State.CLOSED;
@@ -188,12 +198,18 @@ final class SpeechLine implements Hearing {
   /** Words are open that aren't in a line. */
   private boolean open;
   private boolean draining, closed, wasOpen;
+  /** Words are late (Events.late). */
+  private boolean late;
+  /** The last connection's service said how far it had heard: done is exact. */
+  private boolean exact;
   /** Closed because nobody speaks; not an error. */
   private boolean resting;
   /** Between two connections of its own making (finish), not a break. */
   private boolean turned;
   private final Vad vad = new Vad();
   private int voiced;
+  /** For so many ms in a row somebody may have spoken. */
+  private long mayMs;
   private long lastVoice;
   /** The pieces of the sound with a voice in them. */
   private final java.util.BitSet spoke = new java.util.BitSet();
@@ -217,7 +233,7 @@ final class SpeechLine implements Hearing {
   }
 
   public synchronized State state() {
-    return turned ? State.OPEN : state;
+    return turned ? State.OPEN : late ? State.RETRYING : state;
   }
 
   /** ms of sound with a voice in it that no connection got: what ending at once would lose. */
@@ -255,19 +271,21 @@ final class SpeechLine implements Hearing {
   }
 
   /** 16 kHz mono 16-bit sound, any length. */
-  public void audio(byte[] pcm, int length) {
+  public void audio(byte[] pcm, int length, boolean speaks) {
     boolean wake;
     synchronized (this) {
       if (closed || draining) return;
-      take(pcm, length);
-      vad.add(pcm, length, voice -> voiced = voice ? voiced + 1 : 0);
-      if (voiced >= 3) {
+      take(pcm, length, speaks);
+      vad.add(pcm, length, loud -> voiced = loud ? voiced + 1 : 0);
+      mayMs = speaks ? mayMs + length / LiveSpeech.BYTES_PER_MS : 0;
+      boolean voice = voiced >= 3 || mayMs >= MAY_MS; // A soft one isn't loud, but may be known as one.
+      if (voice) {
         lastVoice = end();
         spoke.set((int) (lastVoice / CHUNK_MS));
       }
       lastAudio = System.currentTimeMillis();
       nudged = false;
-      wake = resting && voiced >= 3;
+      wake = resting && voice;
       if (wake) {
         resting = false;
         done = Math.max(done, end() - LEAD_MS);
@@ -279,9 +297,10 @@ final class SpeechLine implements Hearing {
     }
   }
 
-  private void take(byte[] pcm, int length) {
+  private void take(byte[] pcm, int length, boolean voice) {
     for (int i = 0; i < length; ) {
       int n = Math.min(length - i, CHUNK - filled);
+      speaks |= voice;
       System.arraycopy(pcm, i, chunk, filled, n);
       filled += n;
       i += n;
@@ -292,7 +311,8 @@ final class SpeechLine implements Hearing {
   private void keep() {
     java.util.Arrays.fill(chunk, filled, CHUNK, (byte) 0);
     filled = 0;
-    kept.addLast(chunk.clone());
+    kept.addLast(new Chunk(chunk.clone(), speaks));
+    speaks = false;
     while (kept.size() > KEEP_CHUNKS) {
       kept.removeFirst();
       keptFrom += CHUNK_MS;
@@ -364,6 +384,37 @@ final class SpeechLine implements Hearing {
     events.nothing();
   }
 
+  /** Has the service write down what it has heard so far, without waiting for a pause. */
+  public void hurry() {
+    ask(LiveSpeech::hurry);
+  }
+
+  /** What comes from now on is a line of its own. */
+  public void apart() {
+    ask(LiveSpeech::apart);
+  }
+
+  private synchronized void ask(java.util.function.Function<LiveSpeech, String> what) {
+    String ask = now == null || now.ending ? null : what.apply(now.speech);
+    if (ask == null) return;
+    now.asks.add(ask);
+    notifyAll();
+  }
+
+  public synchronized long quietBehind() {
+    if (now != null) return now.speech.quietBehind();
+    return !exact ? -1 : lastVoice > done ? 0 : end() - done;
+  }
+
+  public synchronized long heardTo() {
+    long to = now == null ? -1 : now.speech.heardTo();
+    return to < 0 ? -1 : now.from + to;
+  }
+
+  public synchronized long wordsTakeMs() {
+    return now == null ? 0 : now.speech.wordsTakeMs();
+  }
+
   /**
    * No more sound: what's there is still sent, also when the connection has to come back first, the
    * last words are waited for, then it closes and drained() is told.
@@ -430,7 +481,7 @@ final class SpeechLine implements Hearing {
       asked = wanted;
       c = new Connection(++numbers, service.speech());
     }
-    WebSocket socket;
+    Socket socket;
     try {
       socket =
           opener.open(
@@ -448,6 +499,9 @@ final class SpeechLine implements Hearing {
               10_000);
       c.socket = socket;
       c.opened();
+      synchronized (this) {
+        nudged = false; // It hears the open words again, so they are asked for again.
+      }
       String hello = c.speech.hello();
       if (hello != null) socket.send(hello);
     } catch (IOException ex) {
@@ -463,7 +517,7 @@ final class SpeechLine implements Hearing {
         return;
       }
       long end = end(), from = done;
-      if (brokenAt >= 0) from = Math.max(from, Math.min(brokenAt, end) - BEFORE_MS);
+      if (brokenAt >= 0 && !exact) from = Math.max(from, Math.min(brokenAt, end) - BEFORE_MS);
       again = !open || Math.max(from, keptFrom) <= done + CHUNK_MS;
       from = Math.min(end, Math.max(from, keptFrom)) / CHUNK_MS * CHUNK_MS;
       c.from = c.at = c.pinged = Math.max(keptFrom, from);
@@ -482,6 +536,7 @@ final class SpeechLine implements Hearing {
       open = false;
       wasOpen = true;
       brokenAt = -1;
+      exact = c.speech.heardTo() >= 0;
       now = c;
       state = State.OPEN;
       renew = asked != wanted;
@@ -508,6 +563,7 @@ final class SpeechLine implements Hearing {
 
   /** What the cloud or the service said to a connection it didn't take: "HTTP 402: {json}". */
   static String[] refusal(IOException ex) {
+    if (ex instanceof Refusal r) return new String[] {r.code, r.getMessage()};
     String m = String.valueOf(ex.getMessage());
     java.util.regex.Matcher h = java.util.regex.Pattern.compile("^HTTP (\\d{3})").matcher(m);
     if (!h.find()) return m.contains("certificate") ? new String[] {"certificate", m} : null;
@@ -622,7 +678,8 @@ final class SpeechLine implements Hearing {
             c.pinged = c.at;
             ping = c.at;
           } else if (i < kept.size() && !c.turning) {
-            what = c.speech.audio(at(i));
+            Chunk next = at(i);
+            what = c.speech.audio(next.pcm, next.voice);
             c.at += CHUNK_MS;
             c.sound += CHUNK_MS;
             c.lastSent = t;
@@ -660,10 +717,10 @@ final class SpeechLine implements Hearing {
     }
   }
 
-  private byte[] at(int index) {
+  private Chunk at(int index) {
     if (index == kept.size() - 1) return kept.peekLast();
     int i = 0;
-    for (byte[] b : kept) if (i++ == index) return b;
+    for (Chunk k : kept) if (i++ == index) return k;
     throw new IndexOutOfBoundsException(index);
   }
 
@@ -674,13 +731,13 @@ final class SpeechLine implements Hearing {
       c = now;
       if (c == null || c.socket == null) return;
       long t = System.currentTimeMillis();
-      if (c.ending && t - c.endedAt > LAST_WORDS_MS) why = ""; // No answer: what is still open is written down from the recording.
-      else if (t - Math.max(c.socket.lastFrameAt, c.lastSent > t - 1000 && c.at < end() ? t : 0) > DEAD_MS) why = "nothing came back for " + DEAD_MS / 1000 + " s";
+      if (c.ending && t - c.endedAt > Math.max(LAST_WORDS_MS, c.speech.wordsTakeMs())) why = ""; // No answer: what is still open is written down from the recording.
+      else if (t - Math.max(c.socket.lastFrameAt(), c.lastSent > t - 1000 && c.at < end() ? t : 0) > DEAD_MS) why = "nothing came back for " + DEAD_MS / 1000 + " s";
     }
     c.count(false);
     boolean nudge;
     synchronized (this) {
-      nudge = why == null && c == now && open && !nudged && !draining && System.currentTimeMillis() - lastAudio > IDLE_MS;
+      nudge = why == null && c == now && (open || unheard(c)) && !nudged && !draining && System.currentTimeMillis() - lastAudio > IDLE_MS;
       nudged |= nudge;
     }
     if (nudge) finish(); // No sound comes any more: the service would wait for the pause behind the last words.
@@ -695,9 +752,15 @@ final class SpeechLine implements Hearing {
     else lost(c, why);
   }
 
+  /** Sound is there that this service hasn't written down yet, and it says so. */
+  private boolean unheard(Connection c) {
+    long to = c.speech.heardTo();
+    return to >= 0 && c.from + to < c.at - 5 * CHUNK_MS;
+  }
+
   private void rest(Connection c) {
     synchronized (this) {
-      if (c != now || draining || open || end() - lastVoice < QUIET_MS && System.currentTimeMillis() - lastAudio < QUIET_MS || c.at < end() - 5 * CHUNK_MS) return;
+      if (c != now || draining || open || unheard(c) || end() - lastVoice < QUIET_MS && System.currentTimeMillis() - lastAudio < QUIET_MS || c.at < end() - 5 * CHUNK_MS) return;
       now = null;
       state = State.CLOSED;
       resting = true;
@@ -719,9 +782,23 @@ final class SpeechLine implements Hearing {
   private void heard(Connection c, String text) {
     if (!current(c)) return;
     if (c.socket != null) c.arrived();
+    boolean wasLate, back;
+    synchronized (this) {
+      wasLate = late;
+      late = false;
+    }
     c.speech.message(
         text,
         new LiveSpeech.Out() {
+          public void late(String detail) {
+            synchronized (SpeechLine.this) {
+              late = true;
+            }
+            if (wasLate) return;
+            events.log("speech: " + detail);
+            events.late("offline", detail);
+          }
+
           public void partial(String t, String lang, String voice, String tr) {
             synchronized (SpeechLine.this) {
               open = !t.isEmpty();
@@ -779,6 +856,10 @@ final class SpeechLine implements Hearing {
             return v == null || v.isEmpty() ? "" : c.number + "." + v;
           }
         });
+    synchronized (this) {
+      back = wasLate && !late && c == now;
+    }
+    if (back) events.state(State.OPEN, "", "");
     if (c.speech.finished() && c.ending) {
       if (c.turning) turned(c);
       else drained(c, true);
@@ -790,6 +871,7 @@ final class SpeechLine implements Hearing {
     synchronized (this) {
       if (closed || c != now) return false;
       now = null;
+      late = false;
       state = State.CLOSED;
       if (brokenAt < 0) brokenAt = c.at;
       notifyAll();
@@ -854,8 +936,39 @@ final class SpeechLine implements Hearing {
     events.drained(complete);
   }
 
+  /** What it needs of a connection; Pieces does without one. Only a WebSocket tells the listener when it is closed. */
+  interface Socket extends AutoCloseable {
+    void send(String text) throws IOException;
+
+    void send(byte[] data, int off, int n) throws IOException;
+
+    /** Asks for a sign of life; number: which one it is (ponged). */
+    void ping(long number) throws IOException;
+
+    /** The number of the last ping that was answered. */
+    long ponged();
+
+    /** When something last came from the other side. */
+    long lastFrameAt();
+
+    boolean open();
+
+    @Override
+    void close();
+  }
+
+  /** A connection that wasn't taken, with its reason in LiveSpeech.Out.problem's words. */
+  static final class Refusal extends IOException {
+    final String code;
+
+    Refusal(String code, String message, Throwable cause) {
+      super(message, cause);
+      this.code = code;
+    }
+  }
+
   /** How a connection is opened (tests open one to a fake service the same way). */
   interface Opener {
-    WebSocket open(String url, java.util.Map<String, String> headers, WebSocket.Listener listener, int timeoutMs) throws java.io.IOException;
+    Socket open(String url, java.util.Map<String, String> headers, WebSocket.Listener listener, int timeoutMs) throws java.io.IOException;
   }
 }

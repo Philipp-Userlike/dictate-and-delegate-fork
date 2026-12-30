@@ -161,6 +161,8 @@ public class SpeechLineTest {
           events.add("state " + state + (code.isEmpty() ? "" : " " + code));
         }
 
+        public void late(String code, String detail) {}
+
         public void back(boolean again) {
           events.add("back " + again);
         }
@@ -248,7 +250,7 @@ public class SpeechLineTest {
         b[i] = (byte) k;
         b[i + 1] = (byte) (k >> 8);
       }
-      line.audio(b, b.length);
+      line.audio(b, b.length, false);
     }
   }
 
@@ -507,7 +509,7 @@ public class SpeechLineTest {
     line.start();
     Got a = connection(1);
     sound(0, 5);
-    line.audio(new byte[100], 100);
+    line.audio(new byte[100], 100, false);
     line.drain();
     until("the end is asked for after the sound", () -> a.texts.size() == 2 && a.pieces.size() == 6);
     assertEquals("", a.texts.get(1));
@@ -607,13 +609,13 @@ public class SpeechLineTest {
     SpeechLine.QUIET_MS = 5000;
     line.start();
     Got first = server.connection(1);
-    for (int i = 0; i < 10; i++) line.audio(sound(i, true), SpeechLine.CHUNK);
-    for (int i = 10; i < 80; i++) line.audio(sound(i, false), SpeechLine.CHUNK);
+    for (int i = 0; i < 10; i++) line.audio(sound(i, true), SpeechLine.CHUNK, false);
+    for (int i = 10; i < 80; i++) line.audio(sound(i, false), SpeechLine.CHUNK, false);
     until("closed", () -> line.state() == SpeechLine.State.CLOSED);
-    for (int i = 80; i < 100; i++) line.audio(sound(i, false), SpeechLine.CHUNK);
+    for (int i = 80; i < 100; i++) line.audio(sound(i, false), SpeechLine.CHUNK, false);
     Thread.sleep(300);
     assertEquals("quiet sound doesn't connect", 1, server.connections.size());
-    line.audio(sound(100, true), SpeechLine.CHUNK);
+    line.audio(sound(100, true), SpeechLine.CHUNK, false);
     Got second = server.connection(2);
     until("the sound before the voice too", () -> second.pieces.contains(100));
     assertEquals(81, (int) second.pieces.get(0));
@@ -628,7 +630,7 @@ public class SpeechLineTest {
     SpeechLine.QUIET_MS = 2000;
     line.start();
     server.connection(1);
-    for (int i = 0; i < 60; i++) line.audio(sound(i, false), SpeechLine.CHUNK);
+    for (int i = 0; i < 60; i++) line.audio(sound(i, false), SpeechLine.CHUNK, false);
     until("closed", () -> line.state() == SpeechLine.State.CLOSED);
     line.drain();
     until("drained", () -> events.contains("drained true"));
@@ -751,13 +753,13 @@ public class SpeechLineTest {
     line.start();
     Got a = connection(1);
     a.say("{\"result\":{\"speechStarted\":{\"startTimeMs\":0}}}");
-    for (int n = 0; n < 10; n++) line.audio(sound(n, true), 3200);
+    for (int n = 0; n < 10; n++) line.audio(sound(n, true), 3200, false);
     until("sent", () -> a.texts.size() == 11);
     line.finish();
     until("asked", () -> a.texts.get(a.texts.size() - 1).equals("{\"endTurn\":{}}"));
     a.say("{\"result\":{\"transcription\":{\"transcript\":\"Hello.\",\"isFinal\":true,\"wordTimestamps\":[{\"word\":\"Hello.\",\"startTimeMs\":100,\"endTimeMs\":900}]}}}");
     until("the line", () -> events.contains("line Hello.  100-900"));
-    for (int n = 10; n < 25; n++) line.audio(sound(n, false), 3200);
+    for (int n = 10; n < 25; n++) line.audio(sound(n, false), 3200, false);
     until("sent", () -> a.texts.size() == 27);
     Thread.sleep(1500);
     assertFalse(events.contains("nothing"));
@@ -770,8 +772,8 @@ public class SpeechLineTest {
   @Test
   public void whatInworldHasNotHeardYetIsNotFinished() throws Exception {
     inworld = true;
-    for (int n = 0; n < 30; n++) line.audio(sound(n, true), 3200);
-    for (int n = 30; n < 40; n++) line.audio(sound(n, false), 3200);
+    for (int n = 0; n < 30; n++) line.audio(sound(n, true), 3200, false);
+    for (int n = 30; n < 40; n++) line.audio(sound(n, false), 3200, false);
     line.start();
     Got a = connection(1);
     until("open", () -> events.contains("state OPEN"));
@@ -869,7 +871,7 @@ public class SpeechLineTest {
   public void neverConnectedForLongIsToldToo() throws Exception {
     server.refuse = "HTTP/1.1 503 Down\r\nContent-Length: 0\r\n\r\n";
     line.start();
-    for (int i = 0; i < 1000; i++) line.audio(sound(i, true), SpeechLine.CHUNK);
+    for (int i = 0; i < 1000; i++) line.audio(sound(i, true), SpeechLine.CHUNK, false);
     server.refuse = null;
     connection(1);
     until("told: " + events, () -> events.contains("lost 0-10000"));

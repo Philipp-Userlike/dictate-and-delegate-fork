@@ -209,6 +209,10 @@ final class Speaker {
     voice.resume();
   }
 
+  void softer(boolean on) {
+    voice.softer(on);
+  }
+
   void close() {
     stop();
     fetching.shutdownNow();

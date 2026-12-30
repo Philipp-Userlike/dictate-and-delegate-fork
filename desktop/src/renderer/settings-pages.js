@@ -407,7 +407,7 @@ function pageService(root) {
   heading(root, 'Speech models', 'What turns your speech into text. A change counts from the next recording on.');
   const pick = (chosen, method, line) => (s) => row({ title: (chosen(s) ? '✓  ' : '') + s.title, sub: s[line], onclick: () => (s.needs ? open(s.needs, { picked: { method, id: s.id } }) : act(() => api(method, s.id))) });
   add(root, [label('While you talk'), card('list', S.services.map(pick((s) => s.on, 'setLiveService', 'line')))]);
-  if (!S.cloud.on) add(root, p('Inworld and MAI don’t tell languages apart: while you translate, Soniox or ElevenLabs writes instead.', 'muted small gap-8'));
+  if (!S.cloud.on) add(root, p('MAI at pauses needs no lasting connection, which helps where yours often drops. It shows your words whenever you pause, not word by word. Inworld and MAI don’t tell languages apart: while you translate, Soniox or ElevenLabs writes instead. While the computer’s sound is on, they write in place of MAI at pauses too, as it can’t tell voices apart.', 'muted small gap-8'));
   if (!S.cloud.on) {
     const others = S.services.filter((s) => !s.on).sort((a, b) => a.place - b.place), can = others.filter((s) => !s.needs);
     add(root, [
@@ -421,7 +421,7 @@ function pageService(root) {
             switchEl(s.backup, (on) => act(() => api('setLiveBackup', s.id, on)), s.title)),
         })),
         others.filter((s) => s.needs).map((s) => row({ title: s.title, sub: s.short, onclick: () => open(s.needs, { picked: { method: 'setLiveBackup', id: s.id } }) }))),
-      p('The next one takes over by itself, and the recording says so. If all are off, what was missed is written down after you stop. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works.', 'muted small gap-8'),
+      p('The next one takes over by itself, and the recording says so. If all are off, what was missed is written down after you stop. Inworld, ElevenLabs and MAI at pauses all run on your OpenRouter key: when its credit is used up, none of them works.', 'muted small gap-8'),
     ]);
   }
   add(root, [label('Afterwards, from the recording'), card('list', row({ title: S.labels.speech, sub: 'Writes down what was missed live, for example after a lost connection', onclick: () => open('models') })),

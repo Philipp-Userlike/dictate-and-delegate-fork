@@ -61,6 +61,9 @@ public class LostTest {
   /** Android's error instead of sound, 0 none. */
   volatile int micError;
   volatile boolean quiet;
+  /** Samples read so far: Robolectric makes a new source for every read. */
+  volatile int read;
+  private static final java.nio.ByteBuffer VOICE = java.nio.ByteBuffer.wrap(MadeVoice.voice(4)).order(java.nio.ByteOrder.LITTLE_ENDIAN);
 
   @Before
   public void start() throws Exception {
@@ -88,13 +91,12 @@ public class LostTest {
     t.start();
     ShadowAudioRecord.setSourceProvider(r -> new ShadowAudioRecord.AudioRecordSource() {
       long due = System.nanoTime();
-      int at;
 
       public int readInShortArray(short[] b, int from, int size, boolean blocking) {
         due += size * 1_000_000_000L / 16000;
         if (due > System.nanoTime()) LockSupport.parkNanos(due - System.nanoTime());
         if (micError != 0) return micError;
-        for (int i = 0; i < size; i++, at++) b[from + i] = (short) ((at / 40 % 2 == 0 ? 1 : -1) * (quiet ? 20 : 4000 + at % 1000));
+        for (int i = 0; i < size; i++, read++) b[from + i] = (short) (quiet ? read / 40 % 2 == 0 ? 20 : -20 : VOICE.getShort(2 * (read % (VOICE.capacity() / 2))));
         return size;
       }
     });
@@ -856,5 +858,70 @@ public class LostTest {
     StringBuilder b = new StringBuilder();
     for (Chat.Item i : hub.of(id).chat().items) b.append(i.who + " '" + i.text + "' " + i.sent + "; ");
     assertTrue("kept " + kept + ": " + b, b.toString().contains("The answer from the link."));
+  }
+
+  // ------------------------------------------------------------------ written down in pieces
+
+  /** Starts recording with MAI at pauses, into silence. */
+  String inPieces() throws Exception {
+    prefs.edit().putString("talkService", TalkAccess.PIECES).commit();
+    quiet = true;
+    Intent i = new Intent(app, ChatService.class).setAction(ChatService.START).putExtra("assistant", Chat.NOBODY).putExtra("goOn", "");
+    service = Robolectric.buildService(ChatService.class, i).create().get();
+    service.onStartCommand(i, 0, 1);
+    until("it writes", 5000, () -> hub.now != null && hub.now.session.view().line() == SpeechLine.State.OPEN);
+    pump(1000);
+    return hub.now.id;
+  }
+
+  void speak(long ms) {
+    quiet = false;
+    pump(ms);
+    quiet = true;
+  }
+
+  @Test
+  public void inPiecesTheWordsComeAtThePauseAndTheLastOnesAfterStop() throws Exception {
+    says = "In pieces.";
+    String id = inPieces();
+    speak(1500);
+    until("the words, while it goes on", 3000, () -> hub.now.session.view().live() != null);
+    assertEquals("In pieces.", hub.now.session.view().live().text());
+    assertEquals("no live service was asked", 0, live.connections.size());
+    says = "In pieces, and the rest.";
+    speak(1200);
+    hub.stop("");
+    over();
+    assertTrue(told(id), text(id).contains("In pieces, and the rest."));
+    assertEquals(told(id), 1, hub.of(id).chat().items.size());
+    assertTrue(DictationService.load(app, id).liveCost(TalkAccess.PIECES).signum() > 0);
+  }
+
+  @Test
+  public void inPiecesRefusedAnotherServiceTakesOverWithTheSoundSoFar() throws Exception {
+    modelsAway = true;
+    inPieces();
+    speak(1500);
+    live.connection(1);
+    until("the sound so far", 3000, () -> ear().pieces.size() >= 15);
+    until("it says who writes", 3000, () -> hub.of(hub.now.id).instead().contains("Soniox"));
+    hub.stop("");
+    over();
+  }
+
+  @Test
+  public void withThePhonesSoundAServiceThatTellsVoicesWritesInsteadOfPieces() throws Exception {
+    inPieces();
+    assertEquals(0, live.connections.size());
+    hub.now.session.phone(true);
+    live.connection(1);
+    pump(200);
+    assertEquals("as it was set: nothing is wrong", "", hub.of(hub.now.id).instead());
+    hub.now.session.phone(false);
+    pump(500);
+    speak(1500);
+    until("in pieces again", 3000, () -> hub.now.session.view().live() != null && hub.now.session.view().live().text().equals(says));
+    hub.stop("");
+    over();
   }
 }
