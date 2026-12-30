@@ -155,9 +155,14 @@ final class HistoryEntry {
     return number(json, "cloudCost").add(cloudLive());
   }
 
-  /** The part of cost() for writing down sound that was recorded, not live. */
+  /** The part of cost() for writing down with Soniox what OpenRouter couldn't (SonioxFile), at list price. */
+  BigDecimal sonioxCost() {
+    return number(json, "sonioxCost");
+  }
+
+  /** The part of cost() for writing down sound that was recorded, not live, with OpenRouter. */
   BigDecimal speechCost() {
-    return reported().subtract(textCost()).subtract(routeCost()).subtract(jevCost()).subtract(voiceCost()).subtract(translateCost());
+    return reported().subtract(sonioxCost()).subtract(textCost()).subtract(routeCost()).subtract(jevCost()).subtract(voiceCost()).subtract(translateCost());
   }
 
   /** The part of cost() for translating line by line. */

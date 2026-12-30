@@ -377,6 +377,71 @@ public class LostTest {
     until("written down now", 9000, () -> text(id).contains(FROM_SOUND));
   }
 
+  /** A recording that couldn't be written down, days ago, as it lies there. */
+  String left(long ago) throws Exception {
+    String id = java.util.UUID.randomUUID().toString();
+    long at = System.currentTimeMillis() - ago;
+    HistoryEntry e = HistoryEntry.create(id, Profile.DEFAULT_MODEL, 2);
+    e.json.put("status", "needs attention").put("created", at).put("chat", new Chat().json());
+    NoteFlow.wantSent(e.json, 0, at);
+    NoteFlow.speechFailed(e.json, "No connection.", at);
+    try (HistoryStore h = new HistoryStore(app)) {
+      h.save(e);
+    }
+    byte[] pcm = new byte[64_000];
+    for (int i = 0; i < pcm.length; i += 2) pcm[i + 1] = (byte) (i / 80 % 2 == 0 ? 16 : -16);
+    DictationService.recordings(app).mkdirs();
+    Files.write(DictationService.recording(app, id).toPath(), pcm);
+    return id;
+  }
+
+  /** It's written down once that works, without a tap, and goes to nobody by itself. */
+  @Test
+  public void whatFailedLongAgoIsWrittenDownByItself() throws Exception {
+    String first = left(36L * 86_400_000), second = left(5L * 86_400_000);
+    ChatHub.networkChanged();
+    until("both are written down", 15000, () -> status(first).equals("complete") && status(second).equals("complete"));
+    HistoryEntry e = DictationService.load(app, first);
+    assertEquals(FROM_SOUND, e.text());
+    assertTrue(e.json.toString(), e.json.toString().contains("tried again by itself"));
+    assertFalse(e.json.toString(), e.json.toString().contains("the app was stopped"));
+    assertEquals(NoteFlow.Delivery.NEEDS_OK, NoteFlow.delivery(e.json, System.currentTimeMillis()));
+    assertEquals(List.of(), DictationService.unfinished(app));
+  }
+
+  /** The app was stopped in the middle of such a try: it's tried again by itself all the same, once it's time. */
+  @Test
+  public void aTryThatWasCutOffGoesOnLater() throws Exception {
+    String id = left(5L * 86_400_000);
+    DictationService.update(app, id, e -> {
+      NoteFlow.speechBegins(e.json);
+      e.json.put("status", "pending");
+    });
+    assertEquals(List.of(id), DictationService.markOrphans(app));
+    HistoryEntry cut = DictationService.load(app, id);
+    assertEquals("No connection.", cut.json.optString("transcribeFailed"));
+    ChatHub.networkChanged();
+    pump(4000);
+    assertEquals("not before its time", "needs attention", status(id));
+    DictationService.update(app, id, e -> e.json.put("speechLastTry", 1));
+    ChatHub.networkChanged();
+    until("written down", 9000, () -> status(id).equals("complete"));
+  }
+
+  /** It still doesn't work: the sound stays, and it waits longer. */
+  @Test
+  public void itStillFailsAndTheSoundStays() throws Exception {
+    modelsAway = true;
+    String id = left(5L * 86_400_000);
+    ChatHub.networkChanged();
+    until("tried", 15000, () -> DictationService.load(app, id).json.optInt("speechTries") == 2 && !DictationService.transcribing(id));
+    HistoryEntry e = DictationService.load(app, id);
+    assertEquals("needs attention", e.json.optString("status"));
+    assertTrue(e.json.optString("transcribeFailed"), e.json.optString("transcribeFailed").contains("Soniox"));
+    assertTrue(DictationService.recording(app, id).exists());
+    assertTrue(NoteFlow.againAt(e.json) > System.currentTimeMillis() + 60_000);
+  }
+
   // ------------------------------------------------------------------ it can't be saved
 
   @Test

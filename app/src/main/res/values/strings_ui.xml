@@ -75,6 +75,7 @@
     <string name="t_13af50f0" formatted="false">From the next recording on, what you say then goes to MAI through the Vercel account this key belongs to. Go on only if it is yours.</string>
     <string name="t_13f11ba3" formatted="false">Off</string>
     <string name="t_1430f124" formatted="false">Load settings from a file</string>
+    <string name="t_14984566" formatted="false">It\'s tried again by itself.</string>
     <string name="t_14abf2c9" formatted="false">Forget this link?</string>
     <string name="t_14b224ad" formatted="false">Writing down what was missed</string>
     <string name="t_1515cfb6" formatted="false">Nothing matches.</string>
@@ -676,7 +677,9 @@
     <string name="t_afc8f31b" formatted="false">This phone has no app to choose a file with.</string>
     <string name="t_b01f4f95" formatted="false">Done</string>
     <string name="t_b0ad5840" formatted="false">No templates yet.</string>
+    <string name="t_b0aeebfa" formatted="false">What fails is tried again by itself.</string>
     <string name="t_b0c515f3" formatted="false">✓  On</string>
+    <string name="t_b0c84606" formatted="false">If OpenRouter can\'t do it at all, Soniox does, as long as it\'s on above. What fails is tried again by itself.</string>
     <string name="t_b1513f45" formatted="false">The voice models run through OpenRouter with your key; what they cost shows in each recording\'s details and under Costs. Android\'s voice works offline, and takes over when OpenRouter fails. When a voice model fails, the window says why.</string>
     <string name="t_b214280c" formatted="false">Delete template</string>
     <string name="t_b23526a1" formatted="false">%1$s can\'t be reached. Check your internet connection, then try again.</string>
@@ -935,6 +938,7 @@
     <string name="t_f23a5730" formatted="false">Add your OpenRouter key in Dictate &amp; Delegate\'s Settings first.</string>
     <string name="t_f23c50ef" formatted="false">Reading aloud doesn\'t work right now: the voice doesn\'t answer, and this phone has no own voice.</string>
     <string name="t_f2afb313" formatted="false">While you record, a small window stays on top of other apps: stop there, then insert the text or give it to an assistant. To allow it, Android shows a list of apps: tap Dictate &amp; Delegate, switch it on, and come back.</string>
+    <string name="t_f2b58923" formatted="false">Soniox couldn\'t do it either: %1$s</string>
     <string name="t_f31297cb" formatted="false">Your Soniox key</string>
     <string name="t_f31daf2d" formatted="false">Cost %1$s so far</string>
     <string name="t_f33f0653" formatted="false">You don\'t have enough credits left for this. Ask whoever invited you for more, or use your own keys (Settings → Services and keys).</string>

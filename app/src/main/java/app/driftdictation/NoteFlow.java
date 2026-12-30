@@ -250,11 +250,44 @@ final class NoteFlow {
   static void speechFailed(JSONObject n, String why, long now) throws Exception {
     n.put("transcribeFailed", why).put("speechFailedAt", n.optLong("speechFailedAt", now)).put("speechLastTry", now);
     n.put("speechTries", n.optInt("speechTries") + 1);
+    n.remove("speechCut");
+  }
+
+  /** A try begins: the last failure stops showing, and is kept in case this try is cut off. */
+  static void speechBegins(JSONObject n) throws Exception {
+    if (n.has("transcribeFailed")) n.put("speechBefore", n.remove("transcribeFailed"));
+    n.remove("speechCut");
+  }
+
+  /** The app was stopped in the middle of a try: it counts as a failed one, so it's tried again by itself, and later each time should it be what stops the app. */
+  static void speechCut(JSONObject n, long now) throws Exception {
+    speechFailed(n, n.optString("speechBefore", tr("The app was closed before it was done.")), now);
+    n.put("speechCut", true);
+  }
+
+  /** The waits before a recording that couldn't be written down is tried again by itself; the last one again and again. */
+  private static final long[] AGAIN_MS = {60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000, 6 * 60 * 60_000};
+
+  /**
+   * When a recording that couldn't be written down is tried again by itself; -1: only when the user
+   * says so (it didn't fail, they stopped it, or it was cut off without Stop). Its age doesn't matter:
+   * it's only written down. Whether it's sent then is another question (fresh).
+   */
+  static long againAt(JSONObject n) {
+    int tries = n.optInt("speechTries");
+    if (!n.optString("status").equals("needs attention") || !n.has("transcribeFailed") || tries < 1 || n.has("stoppedAt") || n.optBoolean("interrupted")) return -1;
+    return n.optLong("speechLastTry") + againMs(tries);
+  }
+
+  /** The wait after so many failed tries. */
+  static long againMs(int tries) {
+    return AGAIN_MS[Math.max(1, Math.min(tries, AGAIN_MS.length)) - 1];
   }
 
   /** It's written down: the failure goes (the log keeps it). */
   static void speechDone(JSONObject n) {
     n.remove("transcribeFailed");
+    n.remove("speechBefore");
   }
 
   // ------------------------------------------------------------------ the note's log

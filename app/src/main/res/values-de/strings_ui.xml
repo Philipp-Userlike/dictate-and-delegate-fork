@@ -75,6 +75,7 @@
     <string name="t_13af50f0" formatted="false">Ab der nächsten Aufnahme geht das, was du sagst, dann über das Vercel-Konto, zu dem dieser Schlüssel gehört, an MAI. Mach nur weiter, wenn es deins ist.</string>
     <string name="t_13f11ba3" formatted="false">Aus</string>
     <string name="t_1430f124" formatted="false">Einstellungen aus einer Datei laden</string>
+    <string name="t_14984566" formatted="false">Es wird von selbst noch einmal versucht.</string>
     <string name="t_14abf2c9" formatted="false">Diesen Link vergessen?</string>
     <string name="t_14b224ad" formatted="false">Aufschreiben, was gefehlt hat</string>
     <string name="t_1515cfb6" formatted="false">Keine Treffer.</string>
@@ -670,7 +671,9 @@
     <string name="t_afc8f31b" formatted="false">Auf diesem Handy gibt es keine App, mit der sich eine Datei auswählen lässt.</string>
     <string name="t_b01f4f95" formatted="false">Fertig</string>
     <string name="t_b0ad5840" formatted="false">Noch keine Vorlagen vorhanden.</string>
+    <string name="t_b0aeebfa" formatted="false">Was nicht klappt, wird von selbst noch einmal versucht.</string>
     <string name="t_b0c515f3" formatted="false">✓  An</string>
+    <string name="t_b0c84606" formatted="false">Wenn OpenRouter es gar nicht kann, macht es Soniox, solange es oben eingeschaltet ist. Was nicht klappt, wird von selbst noch einmal versucht.</string>
     <string name="t_b1513f45" formatted="false">Die Stimmen laufen mit deinem Schlüssel über OpenRouter; was sie kosten, steht in den Details jeder Aufnahme und unter Kosten. Androids Stimme geht ohne Internet und springt ein, wenn OpenRouter ausfällt. Fällt eine Stimme aus, sagt das Fenster, warum.</string>
     <string name="t_b214280c" formatted="false">Vorlage löschen</string>
     <string name="t_b23526a1" formatted="false">%1$s ist nicht erreichbar. Prüf deine Internetverbindung und versuch es noch einmal.</string>
@@ -925,6 +928,7 @@
     <string name="t_f23a5730" formatted="false">Hinterlege zuerst deinen OpenRouter-Key in den Einstellungen von Dictate &amp; Delegate.</string>
     <string name="t_f23c50ef" formatted="false">Vorlesen geht gerade nicht: Die Stimme antwortet nicht, und dieses Handy hat keine eigene.</string>
     <string name="t_f2afb313" formatted="false">Während du aufnimmst, bleibt ein kleines Fenster über anderen Apps: Stoppe dort, füge den Text ein oder gib ihn einem Assistenten. Zum Erlauben zeigt Android eine Liste von Apps: Tippe auf Dictate &amp; Delegate, schalte es ein und komm zurück.</string>
+    <string name="t_f2b58923" formatted="false">Soniox konnte es auch nicht: %1$s</string>
     <string name="t_f31297cb" formatted="false">Dein Soniox-Schlüssel</string>
     <string name="t_f31daf2d" formatted="false">Kosten bisher %1$s</string>
     <string name="t_f33f0653" formatted="false">Deine Credits reichen dafür nicht mehr. Bitte die Person, die dich eingeladen hat, um mehr oder nutze eigene Schlüssel (Einstellungen → Dienste und Schlüssel).</string>

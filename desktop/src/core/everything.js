@@ -31,6 +31,14 @@ const RECORDING_MAX = 90_000_000;
 /** Not taken there, however often it's sent. */
 class NotTaken extends Error {}
 
+/** When it was recorded and why it isn't written down: an old one still lying there isn't today's failure. */
+function recorded({ created, why }) {
+  if (!created) return '';
+  const said = String(why || '').replace(/\s+/g, ' ');
+  const at = new Date(created).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return ', recorded ' + at + (said ? ', last error: ' + (said.length > 200 ? said.slice(0, 200) + '…' : said) : '');
+}
+
 const length = (r) => elapsed((r.bytes * 1000) / BYTES_PER_SECOND);
 
 /** The fields of a note that say how it went; a list, so no text slips in with a new field. */
@@ -121,7 +129,7 @@ class Everything {
     try {
       r = await this.recording();
       if (!r) return; // Written down or discarded meanwhile.
-      name = 'recording-' + tag(r.id) + '.flac (' + length(r) + ')';
+      name = 'recording-' + tag(r.id) + '.flac (' + length(r) + recorded(r) + ')';
       small = r.bytes > LONGEST ? null : await flac.encodeInBackground(await r.read());
     } catch (ex) {
       about.push(name + ": couldn't be read (" + telemetryError(ex) + '), so it stays in the app');

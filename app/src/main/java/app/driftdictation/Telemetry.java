@@ -78,7 +78,7 @@ final class Telemetry {
 
   /** A request's name here from the network log's ("OpenRouter transcribe x/y" → "transcribe"); null: left out. */
   static String what(String logged) {
-    if (logged.startsWith("OpenRouter transcribe")) return "transcribe";
+    if (logged.startsWith("OpenRouter transcribe") || logged.startsWith("Soniox transcribe")) return "transcribe";
     if (logged.startsWith("OpenRouter chat") || logged.startsWith("Anthropic")) return "refine";
     if (logged.startsWith("Jev")) return "jev";
     if (logged.startsWith("TTS")) return "tts";

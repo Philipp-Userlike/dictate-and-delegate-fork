@@ -72,6 +72,18 @@ final class Everything {
     return out;
   }
 
+  private static String id(File recording) {
+    return recording.getName().replaceFirst("\\.pcm$", "");
+  }
+
+  /** When it was recorded and why it isn't written down: an old one still lying there isn't today's failure. */
+  static String recorded(HistoryEntry e) {
+    if (e == null) return "";
+    String why = e.json.optString("transcribeFailed").replaceAll("\\s+", " ");
+    return ", recorded " + java.time.Instant.ofEpochMilli(e.json.optLong("created")).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", java.util.Locale.ENGLISH))
+        + (why.isEmpty() ? "" : ", last error: " + (why.length() > 200 ? why.substring(0, 200) + "…" : why));
+  }
+
   static byte[] gzip(String text) throws IOException {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     try (GZIPOutputStream z = new GZIPOutputStream(out)) {
@@ -94,6 +106,7 @@ final class Everything {
       if (audio)
         for (File f : recordings(c)) {
           String name = "recording-" + Telemetry.tag(f.getName()) + ".flac";
+          String when = recorded(DictationService.load(c, id(f)));
           String length = AudioFiles.elapsed(f.length() * 1000L / AudioFiles.BYTES_PER_SECOND);
           byte[] flac = null;
           if (fits(f) && total < TOTAL_MAX) {
@@ -101,13 +114,13 @@ final class Everything {
             flac = Flac.encode(pcm, 0, pcm.length);
           }
           if (flac == null || flac.length > RECORDING_MAX) {
-            about.add(name + " (" + length + "): too big to go along, it's still in the app");
+            about.add(name + " (" + length + when + "): too big to go along, it's still in the app");
             left.add(tr("a recording of %1$s", length));
             continue;
           }
           write(dir, name, flac);
           total += flac.length;
-          about.add(name + " (" + length + "): couldn't be written down");
+          about.add(name + " (" + length + when + "): couldn't be written down");
         }
       prefs(c).edit().putString(REQUEST, LinkClient.newId()).putLong(ASKED, System.currentTimeMillis()).putString(ABOUT, String.join("\n", about)).putString(LEFT, String.join("; ", left)).remove(ERROR).remove(TRIES).remove(NEXT).commit();
     }

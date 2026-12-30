@@ -49,6 +49,8 @@ final class ChatHub {
   }
 
   private volatile long networkAt = System.nanoTime();
+  /** The same on the clock; 0: it hasn't changed since the app's start. */
+  private volatile long networkSince;
 
   static void networkChanged() {
     ChatHub h;
@@ -59,6 +61,7 @@ final class ChatHub {
     Recording r = h.now;
     if (r != null) r.session.networkChanged();
     h.networkAt = System.nanoTime();
+    h.networkSince = System.currentTimeMillis();
     h.later(3000, h::fillAll);
   }
 
@@ -100,6 +103,8 @@ final class ChatHub {
   private final java.util.Map<String, End> unsaved = new java.util.concurrent.ConcurrentHashMap<>();
   /** Whose chat couldn't take over what was written down, or that it wasn't: why. */
   private final java.util.Map<String, String> unwritten = new java.util.concurrent.ConcurrentHashMap<>();
+  /** Of these the outcome waits to be saved: which look at it counts, the last one's. */
+  private final java.util.Map<String, Object> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
   /** What couldn't be saved is tried again after this. Lowered by tests. */
   private static volatile long SAVE_AGAIN_MS = 20_000;
   /** Those with a try to come, and those that were told of after the app's start. On the chats' thread. */
@@ -200,7 +205,7 @@ final class ChatHub {
     Chat c = chat(e);
     boolean writing = DictationService.transcribing(id) || e.json.optString("status").equals("pending");
     String why = e.json.optString("transcribeFailed"), problem = "";
-    if (!writing && e.json.optString("status").equals("needs attention")) problem = why.isEmpty() ? tr("Not written down yet.") : why;
+    if (!writing && e.json.optString("status").equals("needs attention")) problem = (why.isEmpty() ? tr("Not written down yet.") : why) + (NoteFlow.againAt(e.json) < 0 ? "" : " " + tr("It's tried again by itself."));
     else if (e.json.optString("status").equals("recording")) problem = stillKept(tr("What was recorded when the app was closed isn't saved yet."));
     else if (e.json.optString("status").equals("no speech")) problem = e.json.optString("silent", "");
     else if (e.json.has("finalFailed")) problem = tr("This is the live text; writing it down more accurately failed: %1$s", e.json.optString("finalFailed"));
@@ -612,7 +617,7 @@ final class ChatHub {
           () -> {
             String text = null, why = null;
             try {
-              text = transcribe(pcm, from, to, control, c -> charge("", c), model, hints);
+              text = transcribe(pcm, from, to, control, c -> charge("", c), model, hints, "");
             } catch (Exception ex) {
               why = DictationService.friendly(ex);
             }
@@ -1194,7 +1199,7 @@ final class ChatHub {
           String text = null;
           if (a >= 0 && b > a && OpenRouter.ready(app))
             try {
-              text = transcribe(pcm, a, b, new OpenRouter.Control(30_000), c -> cost(id, c));
+              text = transcribe(pcm, a, b, new OpenRouter.Control(30_000), c -> cost(id, c), "");
             } catch (Exception ex) {
               log("chat: its end wasn't written down once more, the live text stays: " + ex.getMessage());
             }
@@ -1250,6 +1255,7 @@ final class ChatHub {
 
   private boolean written(String id, String failed, boolean again) {
     waiting.remove(id);
+    outcomes.remove(id);
     HistoryEntry e = DictationService.load(app, id);
     if (again && (e == null || DictationService.transcribing(id) || failed == null && e.json.optString("status").equals("pending"))) { // Deleted, or being written down anew.
       unwritten.remove(id);
@@ -1290,7 +1296,10 @@ final class ChatHub {
                 keepSound(id, 0, sound);
                 java.nio.file.Files.deleteIfExists(sound.toPath());
               }
-            } else if (x.json.optString("status").equals("pending")) x.json.put("status", "needs attention").put("transcribeFailed", failed); // Its job couldn't save that.
+            } else if (x.json.optString("status").equals("pending")) { // Its job couldn't save that.
+              x.json.put("status", "needs attention");
+              NoteFlow.speechFailed(x.json, failed, now);
+            }
           });
     } catch (Exception ex) {
       log("chat: what was written down couldn't be saved: " + ex.getMessage());
@@ -1300,7 +1309,11 @@ final class ChatHub {
       }
       unwritten.put(id, unsavedWhy(ex));
       changed();
-      later(SAVE_AGAIN_MS, () -> written(id, failed, true));
+      Object token = new Object(); // A later try's outcome takes this one's place.
+      outcomes.put(id, token);
+      later(SAVE_AGAIN_MS, () -> {
+        if (outcomes.get(id) == token) written(id, failed, true);
+      });
       return true;
     }
     unwritten.remove(id);
@@ -1881,12 +1894,13 @@ final class ChatHub {
   // ------------------------------------------------------------------ stretches that aren't written down
 
   /** A stretch of a recording's sound, by the accurate model. "" when it's only silence. */
-  private String transcribe(File pcm, long from, long to, OpenRouter.Control control, Consumer<BigDecimal> cost) throws Exception {
+  private String transcribe(File pcm, long from, long to, OpenRouter.Control control, Consumer<BigDecimal> cost, String soniox) throws Exception {
     Profile profile = new Profile(prefs);
-    return transcribe(pcm, from, to, control, cost, profile.fixedModel(), profile.hintWords());
+    return transcribe(pcm, from, to, control, cost, profile.fixedModel(), profile.hintWords(), soniox);
   }
 
-  private String transcribe(File pcm, long from, long to, OpenRouter.Control control, Consumer<BigDecimal> cost, String model, List<String> hints)
+  /** soniox: the recording on which it's noted when the user's own key for Soniox does what OpenRouter can't (SonioxFile); "": it doesn't. */
+  private String transcribe(File pcm, long from, long to, OpenRouter.Control control, Consumer<BigDecimal> cost, String model, List<String> hints, String soniox)
       throws Exception {
     File part = File.createTempFile("part", ".pcm", app.getCacheDir());
     try {
@@ -1906,7 +1920,30 @@ final class ChatHub {
       StringBuilder text = new StringBuilder();
       for (long at = 0; at < (part.length() & ~1L); ) {
         AudioFiles.Chunk chunk = AudioFiles.readChunk(part, at);
-        OpenRouter.Result r = openRouter.transcribe(chunk.wav(), model, hints, control);
+        OpenRouter.Result r;
+        long began = System.currentTimeMillis();
+        try {
+          r = openRouter.transcribe(chunk.wav(), model, hints, control);
+        } catch (Exception ex) {
+          if (soniox.isEmpty() || ex instanceof OpenRouter.Cancelled || control.cancelled() || !SonioxFile.ready(app)) throw ex;
+          log("chat: OpenRouter couldn't write a part down, now with Soniox: " + ex.getMessage());
+          String why = DictationService.withDetail(DictationService.friendly(ex), ex);
+          long then = System.currentTimeMillis();
+          try {
+            r = SonioxFile.transcribe(app, chunk.wav(), hints, control);
+          } catch (Exception no) {
+            if (no instanceof OpenRouter.Cancelled) throw no;
+            throw new IOException(SonioxFile.both(why, no), ex);
+          }
+          // It says which service had the sound, and what that cost.
+          BigDecimal paid = r.cost();
+          note(soniox, e -> {
+            NoteFlow.log(e.json, began, "speech", model + " · a stretch", then - began, why);
+            NoteFlow.log(e.json, then, "speech", SonioxFile.MODEL + " · a stretch", System.currentTimeMillis() - then, null);
+            e.json.put("fallbackUsed", SonioxFile.MODEL);
+            e.addCost("sonioxCost", paid);
+          });
+        }
         cost.accept(r.cost());
         if (!r.text().isBlank()) text.append(text.length() == 0 ? "" : " ").append(r.text().trim());
         at = chunk.nextOffset();
@@ -1944,7 +1981,7 @@ final class ChatHub {
                 () -> {
                   String text = null, why = "";
                   try {
-                    text = transcribe(pcm, from, to, new OpenRouter.Control(60_000), c -> cost(id, c));
+                    text = transcribe(pcm, from, to, new OpenRouter.Control(60_000), c -> cost(id, c), id);
                   } catch (Exception ex) {
                     why = DictationService.withDetail(DictationService.friendly(ex), ex);
                   }
@@ -1974,11 +2011,26 @@ final class ChatHub {
                         ask(id);
                         // The network changed while this was still trying over the old one.
                         if (got == null && networkAt - began > 0) fill(id);
+                        else if (got == null) fillLater(id);
+                        else fillTries.remove(id);
                       });
                 });
           }
           if (!any) settleSound(id);
         });
+  }
+
+  /** How often stretches of a recording failed since the app's start, and those that are looked at again. On the chats' thread. */
+  private final java.util.Map<String, Integer> fillTries = new java.util.HashMap<>();
+  private final Set<String> fillWaits = new HashSet<>();
+
+  /** What failed is tried again by itself, later each time, also when the network stays the same. */
+  private void fillLater(String id) {
+    if (!fillWaits.add(id)) return;
+    later(NoteFlow.againMs(fillTries.merge(id, 1, Integer::sum)), () -> {
+      fillWaits.remove(id);
+      fill(id);
+    });
   }
 
   private static String key(String id, Chat.Item g) {
@@ -2006,7 +2058,69 @@ final class ChatHub {
     }
   }
 
+  /** When a recording that couldn't be written down is looked at again. On the chats' thread. */
+  private java.util.concurrent.ScheduledFuture<?> again;
+
+  /** The last try by itself of each recording since the app's start, and how many it had: also when its note can't be saved (a full disk). */
+  private record Tried(long at, int tries) {}
+
+  private final java.util.Map<String, Tried> tried = new java.util.HashMap<>();
+
+  /**
+   * Recordings that couldn't be written down are tried again by themselves, one after the other, the
+   * newest first: when it's time (NoteFlow.againAt), which is looked at from the app's start on, and
+   * at once when the network changed since the last try. Only written down: what is old goes to no assistant by itself.
+   * Not while something is being recorded, and not without a network. notBefore: ms from now.
+   */
+  void writeAgain(long notBefore) {
+    run(
+        () -> {
+          if (again != null) again.cancel(false);
+          again = null;
+          if (notBefore > 0) {
+            lookAgain(notBefore);
+            return;
+          }
+          if (!DictationService.JOBS.isEmpty()) return; // Its end comes here.
+          long at = System.currentTimeMillis(), next = Long.MAX_VALUE;
+          for (String id : DictationService.unfinished(app)) {
+            HistoryEntry e = DictationService.load(app, id);
+            long due = e == null ? -1 : NoteFlow.againAt(e.json);
+            if (due < 0) continue;
+            long last = e.json.optLong("speechLastTry");
+            Tried t = tried.get(id);
+            if (t != null && t.at > last) due = (last = t.at) + NoteFlow.againMs(t.tries); // How it went couldn't be saved.
+            // The network is another one, or the clock was set back. Not what the app was stopped in: it may be why.
+            if (last > at || last < networkSince && !e.json.optBoolean("speechCut")) due = at;
+            long wait = due - at;
+            if (wait > 0) {
+              next = Math.min(next, wait);
+              continue;
+            }
+            if (now != null) {
+              next = Math.min(next, 60_000);
+              break;
+            }
+            if (NetState.describe(app).equals("offline") || !OpenRouter.ready(app)) return; // The network's return comes here, and the next start.
+            tried.put(id, new Tried(at, Math.max(t == null ? 0 : t.tries, e.json.optInt("speechTries")) + 1));
+            try {
+              DictationService.write(app, id, true);
+            } catch (RuntimeException ex) {
+              log("chat: a recording isn't tried again now: " + ex.getMessage()); // Android lets no service start from the background.
+              lookAgain(15 * 60_000);
+            }
+            return;
+          }
+          if (next < Long.MAX_VALUE) lookAgain(next);
+        });
+  }
+
+  private void lookAgain(long ms) {
+    again = line.schedule(() -> guarded(() -> writeAgain(0)), ms, TimeUnit.MILLISECONDS);
+  }
+
   private void fillAll() {
+    writeAgain(0);
     Set<String> ids = new HashSet<>();
     for (File f : files(app)) ids.add(f.getName().substring(0, Math.max(0, f.getName().indexOf('.'))));
     for (String id : ids) fill(id);

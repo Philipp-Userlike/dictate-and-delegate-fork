@@ -1404,6 +1404,7 @@ public final class MainActivity extends Activity {
               m[0] += e.duration();
               m[1] += speech.doubleValue();
             }
+            spent(byModel, modelName(SonioxFile.MODEL), true, e.sonioxCost());
             spent(byModel, tr("Reading aloud") + " · " + voiceName(e.json.optString("voiceModel")), HistoryEntry.number(e.json, "voiceApprox").signum() > 0, e.voiceCost());
             spent(byModel, textModelName(e.json.optString("textModel", TextModel.MODEL)), false, e.textCost());
             spent(byModel, textModelName(LEGACY_CHECK), false, e.routeCost());
@@ -1490,6 +1491,7 @@ public final class MainActivity extends Activity {
       boolean own = false;
       for (int i = 0; all != null && i < all.length(); i++) own |= all.optJSONObject(i) != null && (all.optJSONObject(i).optString("kind").equals("speech") || all.optJSONObject(i).optString("kind").equals("jev"));
       if (!own && speech.signum() > 0) ui.add(card, ui.text(modelName(e.model()) + " · " + MonthCard.part(e, speech), 13, Ui.BODY), gap);
+      if (!own && e.sonioxCost().signum() > 0) ui.add(card, ui.text(modelName(SonioxFile.MODEL) + " · ≈" + dollarsExact(e.sonioxCost()), 13, Ui.BODY), gap);
       if (!own && e.jevCost().signum() > 0) ui.add(card, ui.text("Jev · " + MonthCard.part(e, e.jevCost()), 13, Ui.BODY), gap);
     }
     if (e.translateCost().signum() > 0) ui.add(card, ui.text(tr("Translating") + " · " + MonthCard.part(e, e.translateCost()), 13, Ui.BODY), gap);
@@ -2950,6 +2952,7 @@ public final class MainActivity extends Activity {
     }
     LinearLayout after = group(tr("Afterwards, from the recording"));
     entry(after, modelName(profile.fixedModel()), tr("Writes down what was missed live, for example after a lost connection"), () -> open("models"));
+    ui.add(content, ui.text(SonioxFile.ready(this) ? tr("If OpenRouter can't do it at all, Soniox does, as long as it's on above. What fails is tried again by itself.") : tr("What fails is tried again by itself."), 13, Ui.MUTED), 8);
   }
 
   /** One that takes over: its place, a tap to be tried earlier, and whether it is on. */

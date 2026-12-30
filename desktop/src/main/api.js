@@ -356,6 +356,7 @@ function createMethods(ctx, shell) {
         robotColors: robots.COLORS,
         languages: languages.ALL.map((l) => ({ code: l.code, name: l.name, english: l.english })),
         services: services(),
+        sonioxAfter: require('../core/soniox-file').ready(ctx),
         sendWord: hub.sendWords()[0] || '',
         settings: {
           mine: hub.mine(),

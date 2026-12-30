@@ -613,7 +613,10 @@ final class OpenRouter {
     StringBuilder s = new StringBuilder("HTTP ").append(status).append(NetLog.statusName(status));
     JSONObject error = null;
     try {
-      error = new JSONObject(body).optJSONObject("error");
+      JSONObject answer = new JSONObject(body);
+      error = answer.optJSONObject("error");
+      // Soniox says it at the top: {"status_code": 402, "message": "…"}.
+      if (error == null && answer.opt("message") instanceof String said && !said.isBlank()) error = new JSONObject().put("message", said.replaceAll("\\s+", " ").trim());
     } catch (JSONException ignored) {
       /* Not JSON: the text itself. */
     }
@@ -747,9 +750,19 @@ final class OpenRouter {
   private static JSONObject exchange(
       String method, String url, JSONObject body, String key, int connectMs, int readMs, NetLog.Call net, Control control)
       throws Exception {
+    return exchange(method, url, body == null ? null : body.toString().getBytes(StandardCharsets.UTF_8), "application/json", key, connectMs, readMs, net, control, false);
+  }
+
+  /** One request to another service (SonioxFile) with the same care for uploads that hang. Its errors are SonioxFile.Failed or the connection's own. */
+  static JSONObject other(String what, String method, String url, byte[] payload, String type, String key, Control control) throws Exception {
+    return NetLog.request(what, method, url, net -> exchange(method, url, payload, type, key, 20000, 30000, net, control, true));
+  }
+
+  private static JSONObject exchange(
+      String method, String url, byte[] payload, String type, String key, int connectMs, int readMs, NetLog.Call net, Control control, boolean other)
+      throws Exception {
     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-    boolean cloud = Cloud.mine(url);
-    byte[] payload = body == null ? null : body.toString().getBytes(StandardCharsets.UTF_8);
+    boolean cloud = !other && Cloud.mine(url);
     // An upload (a recording, a file) gets a connection of its own, see SmallSendBuffer; small
     // requests (Jev, a text) keep sharing kept-alive ones, which saves a round trip.
     boolean own = c instanceof javax.net.ssl.HttpsURLConnection && payload != null && payload.length > SEND_BUFFER;
@@ -781,12 +794,12 @@ final class OpenRouter {
       c.setInstanceFollowRedirects(false);
       c.setRequestMethod(method);
       if (!key.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + key);
-      c.setRequestProperty("X-Title", "Dictate & Delegate"); // OpenRouter's app attribution
+      if (!other) c.setRequestProperty("X-Title", "Dictate & Delegate"); // OpenRouter's app attribution
       if (cloud) c.setRequestProperty("X-DD-Kind", control.kind.isEmpty() ? kind(url) : control.kind);
       if (payload != null) {
         total = payload.length;
         c.setDoOutput(true);
-        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Content-Type", type);
         c.setFixedLengthStreamingMode(payload.length);
         net.sent(payload.length);
         long[] progressAt = {System.nanoTime()};
@@ -832,6 +845,7 @@ final class OpenRouter {
         for (String h : new String[] {"retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-generation-id", "cf-ray"})
           net.header(h, c.getHeaderField(h));
       }
+      if (other && status >= 400) throw new SonioxFile.Failed(describe(status, text));
       String refused = cloud && status >= 400 ? Cloud.codeOf(text) : "";
       if (Cloud.fatal(refused)) throw new Cloud.Refused(refused, new JSONObject(text).getJSONObject("error").optString("message"));
       if (status == 401) throw new Unauthorized();
@@ -890,7 +904,7 @@ final class OpenRouter {
       throw new IOException(cloud ? tr("The cloud can't be reached. Check your internet connection, then try again.") :
           tr("No connection to OpenRouter. Check your internet connection, then try again."), ex);
     } catch (IOException ex) {
-      if (ex instanceof Cloud.Refused || ex instanceof Unauthorized || ex instanceof Busy || ex instanceof Refused || ex.getClass() == IOException.class && status > 0) throw ex;
+      if (ex instanceof SonioxFile.Failed || ex instanceof Cloud.Refused || ex instanceof Unauthorized || ex instanceof Busy || ex instanceof Refused || ex.getClass() == IOException.class && status > 0) throw ex;
       if (control.cancelled()) {
         net.note("stopped (" + NetLog.size(written[0]) + " of " + NetLog.size(total) + " sent)");
         throw new Cancelled(ex);

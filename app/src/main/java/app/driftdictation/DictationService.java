@@ -43,11 +43,25 @@ public final class DictationService extends Service {
     return new File(context.getNoBackupFilesDir(), "pending.pcm");
   }
 
+  /** Asked to be written down while the service wasn't there yet: they weren't cut off (markOrphans). */
+  private static final java.util.Set<String> ASKED = ConcurrentHashMap.newKeySet();
+
   /** Writes a kept recording down (again), in the background. */
   static void write(Context c, String noteId) {
-    Intent i = new Intent(c, DictationService.class).setAction(RETRY).putExtra("noteId", noteId);
-    if (instance == null) c.startForegroundService(i);
-    else c.startService(i);
+    write(c, noteId, false);
+  }
+
+  /** byItself: nobody tapped Retry, it's due (NoteFlow.againAt). */
+  static void write(Context c, String noteId, boolean byItself) {
+    Intent i = new Intent(c, DictationService.class).setAction(RETRY).putExtra("noteId", noteId).putExtra("byItself", byItself);
+    ASKED.add(noteId);
+    try {
+      if (instance == null) c.startForegroundService(i);
+      else c.startService(i);
+    } catch (RuntimeException ex) {
+      ASKED.remove(noteId);
+      throw ex;
+    }
   }
 
   @Override
@@ -114,8 +128,9 @@ public final class DictationService extends Service {
         adoptLeftover();
         String id = intent.getStringExtra("noteId");
         if (id == null || id.isEmpty()) throw new IOException(tr("Open the recording you want to retry and tap Retry there."));
+        ASKED.remove(id); // From here on it's a job, or its failure is said.
         requireKey(this);
-        retryNote(id);
+        retryNote(id, intent.getBooleanExtra("byItself", false));
       } else if (DISCARD.equals(action)) {
         String id = intent.getStringExtra("noteId");
         for (String i : id == null || id.isEmpty() ? unfinished(this) : java.util.List.of(id)) discard(this, i);
@@ -420,6 +435,8 @@ public final class DictationService extends Service {
     /** When you tapped stop (or Retry: again), and how many requests it took, for the technical data. */
     final long since = SystemClock.elapsedRealtime();
     volatile boolean again;
+    /** Tried again without a tap: that it failed once more is on the note, and told nobody again. */
+    volatile boolean byItself;
     volatile int parts, tries;
     volatile String used = "";
 
@@ -557,10 +574,11 @@ public final class DictationService extends Service {
     synchronized (NOTES) {
       try (HistoryStore history = new HistoryStore(context)) {
         for (String id : ids) {
-          HistoryEntry e = JOBS.containsKey(id) ? null : history.get(id);
+          HistoryEntry e = JOBS.containsKey(id) || ASKED.contains(id) ? null : history.get(id);
           if (e != null && e.json.optString("status").equals("pending")) {
             e.json.put("status", "needs attention");
             NoteFlow.event(e.json, System.currentTimeMillis(), "writing it down was cut off (the app was stopped)");
+            NoteFlow.speechCut(e.json, System.currentTimeMillis());
             history.save(e);
             cut.add(id);
           }
@@ -577,6 +595,10 @@ public final class DictationService extends Service {
    * written down.
    */
   private void retryNote(String id) throws IOException {
+    retryNote(id, false);
+  }
+
+  private void retryNote(String id, boolean byItself) throws IOException {
     if (JOBS.containsKey(id)) return;
     if (!recording(this, id).exists()) throw new IOException(tr("Its sound is gone. The text so far is in the history."));
     HistoryEntry e = load(this, id);
@@ -590,13 +612,14 @@ public final class DictationService extends Service {
             id,
             n -> {
               n.json.remove("stoppedAt"); // Retry goes on from a Stop trying
-              NoteFlow.event(n.json, now, "retry");
+              NoteFlow.event(n.json, now, byItself ? "tried again by itself" : "retry");
             });
       } catch (Exception ignored) {
         /* The retry still runs. */
       }
     Job job = new Job(id, e.recordingId());
     job.again = again;
+    job.byItself = byItself;
     if (JOBS.putIfAbsent(id, job) != null) return;
     startJob(job);
   }
@@ -716,7 +739,7 @@ public final class DictationService extends Service {
         save(history, entry);
       }
       if (entry.json.optString("status").equals("needs attention")) entry.json.put("status", "pending");
-      entry.json.remove("transcribeFailed");
+      NoteFlow.speechBegins(entry.json);
       entry.json.remove("speechAskedAt");
       // Meant for an assistant: should Android stop the app mid-way, the outbox's look in a few minutes says so.
       if (NoteFlow.meantForAssistant(entry.json)) Outbox.soon(this, 5 * 60_000L);
@@ -729,13 +752,15 @@ public final class DictationService extends Service {
       String[] plan = OpenRouter.busyPlan(model, new Profile(prefs).fallbackModel(model));
       NetLog.forNote(id);
       int chunks = 0;
+      boolean away = false; // OpenRouter couldn't write a part down, Soniox could: it gets the rest.
       while (entry.offset() < (pcm.length() & ~1L)) {
         if (job.control.cancelled() || !alive) throw new OpenRouter.Cancelled(null);
         AudioFiles.Chunk chunk = AudioFiles.readChunk(pcm, entry.offset());
         chunks++;
         OpenRouter.Result result = null;
         long firstTry = System.currentTimeMillis();
-        for (int round = 0; result == null; round++) {
+        Exception given = null;
+        for (int round = 0; result == null && !away; round++) {
           String use = plan[2 * round];
           entry.beginRequest();
           save(history, entry); // A lost response leaves an explicit unknown charge.
@@ -753,9 +778,11 @@ public final class DictationService extends Service {
             entry.step("speech", use, ms, null, busy.getMessage());
             NoteFlow.log(entry.json, at, "speech", target + " · try " + (round + 1), ms, busy.getMessage());
             save(history, entry);
-            if (2 * (round + 1) >= plan.length)
-              throw new IOException(
+            if (2 * (round + 1) >= plan.length) {
+              given = new IOException(
                   tr("Tried %1$d times over %2$d s (%3$s), all busy. Last answer: %4$s", round + 1, (System.currentTimeMillis() - firstTry + 999) / 1000, models(plan), busy.getMessage()), busy);
+              break;
+            }
             String next = plan[2 * (round + 1)];
             long pause = Math.max(Long.parseLong(plan[2 * (round + 1) + 1]), next.equals(use) ? Math.min(busy.retryAfterMs, 60_000) : 0);
             plan[2 * (round + 1) + 1] = Long.toString(pause);
@@ -769,7 +796,9 @@ public final class DictationService extends Service {
             entry.step("speech", use, ms, null, why);
             NoteFlow.log(entry.json, at, "speech", target + " · try " + (round + 1), ms, why);
             save(history, entry);
-            throw failure;
+            if (failure instanceof OpenRouter.Cancelled || job.control.cancelled() || !alive) throw failure;
+            given = failure;
+            break;
           }
           long ms = SystemClock.elapsedRealtime() - asked;
           if (!job.control.formatNote.isEmpty()) NoteFlow.event(entry.json, at, job.control.formatNote);
@@ -779,6 +808,38 @@ public final class DictationService extends Service {
           if (!use.equals(model)) entry.json.put("fallbackUsed", use);
           save(history, entry); // Text, cost, and resume offset commit together.
         }
+        if (result != null) continue;
+        // Not with OpenRouter: the user's own key for Soniox, which is another account.
+        if (!away && !SonioxFile.ready(this)) throw given;
+        if (!away) job.control.retrying(1, 0, tr("now with %1$s", "Soniox"));
+        entry.beginRequest();
+        save(history, entry);
+        job.parts = chunks;
+        job.tries++;
+        job.used = SonioxFile.MODEL;
+        long asked = SystemClock.elapsedRealtime(), at = System.currentTimeMillis();
+        String target = SonioxFile.MODEL + " · part " + chunks + " · " + AudioFiles.elapsed((chunk.nextOffset() - entry.offset()) * 1000 / AudioFiles.BYTES_PER_SECOND);
+        try {
+          result = SonioxFile.transcribe(this, chunk.wav(), words, job.control);
+        } catch (Exception ex) {
+          long ms = SystemClock.elapsedRealtime() - asked;
+          String why = SonioxFile.why(ex);
+          entry.json.put("unconfirmed", Math.max(0, entry.json.optInt("unconfirmed") - 1));
+          entry.step("speech", SonioxFile.MODEL, ms, null, why);
+          NoteFlow.log(entry.json, at, "speech", target, ms, why);
+          save(history, entry);
+          if (ex instanceof OpenRouter.Cancelled || job.control.cancelled() || !alive) throw ex;
+          if (given == null) throw new IOException(tr("Soniox couldn't do it either: %1$s", why), ex);
+          throw new IOException(SonioxFile.both(withDetail(friendly(given), given), ex), given);
+        }
+        away = true;
+        long ms = SystemClock.elapsedRealtime() - asked;
+        entry.accept(result, chunk.nextOffset());
+        entry.addCost("sonioxCost", result.cost());
+        entry.step("speech", SonioxFile.MODEL, ms, result.cost(), null);
+        NoteFlow.log(entry.json, at, "speech", target, ms, null);
+        entry.json.put("fallbackUsed", SonioxFile.MODEL);
+        save(history, entry);
       }
       empty = entry.text().isBlank();
       if (!empty && !entry.json.has("raw")) {
@@ -834,7 +895,7 @@ public final class DictationService extends Service {
       }
       Telemetry.dictation(id, job.used, job.control.format, pcm.length() * 1000 / AudioFiles.BYTES_PER_SECOND, SystemClock.elapsedRealtime() - job.since, job.parts, job.tries, job.again, cancelled ? "stopped" : "failed", cancelled ? null : ex);
       // For the next failure report: the recording is kept for Retry. Stop trying is yours.
-      if (!cancelled)
+      if (!cancelled && !job.byItself)
         Outbox.failure(this, "recording:" + id, "recording", "Recording (writing it down)", failed, ex, Outbox.NONE);
     } finally {
       NetLog.forNote(null);
@@ -904,8 +965,10 @@ public final class DictationService extends Service {
           /* Deleted meanwhile. */
         }
         Toast.makeText(this, tr("Redo failed: %1$s The text is unchanged; you can try again.", failed), Toast.LENGTH_LONG).show();
-      } else if (e != null) Problems.notWritten(this, e, failed); // Fail loudly, until it's written down or discarded.
+      } else if (e != null && !job.byItself) Problems.notWritten(this, e, failed); // Fail loudly, until it's written down or discarded.
     }
+    // The next one that waits follows at once when this one worked; else the service may still be away.
+    ChatHub.get(this).writeAgain(failed == null ? 0 : 60_000);
     finishIdle();
   }
 

@@ -75,6 +75,7 @@
     <string name="t_13af50f0" formatted="false">A partir de la próxima grabación, lo que digas irá a MAI a través de la cuenta de Vercel a la que pertenece esta clave. Continúa solo si es la tuya.</string>
     <string name="t_13f11ba3" formatted="false">Desactivado</string>
     <string name="t_1430f124" formatted="false">Cargar los ajustes de un archivo</string>
+    <string name="t_14984566" formatted="false">Se vuelve a intentar automáticamente.</string>
     <string name="t_14abf2c9" formatted="false">¿Olvidar este enlace?</string>
     <string name="t_14b224ad" formatted="false">Escribir lo que faltó</string>
     <string name="t_1515cfb6" formatted="false">No hay coincidencias.</string>
@@ -673,7 +674,9 @@
     <string name="t_afc8f31b" formatted="false">Este teléfono no tiene ninguna aplicación para elegir un archivo.</string>
     <string name="t_b01f4f95" formatted="false">Listo</string>
     <string name="t_b0ad5840" formatted="false">Aún no hay plantillas.</string>
+    <string name="t_b0aeebfa" formatted="false">Lo que falla se vuelve a intentar automáticamente.</string>
     <string name="t_b0c515f3" formatted="false">✓  Activado</string>
+    <string name="t_b0c84606" formatted="false">Si OpenRouter no puede hacerlo, lo hace Soniox, siempre que esté activado arriba. Lo que falla se vuelve a intentar automáticamente.</string>
     <string name="t_b1513f45" formatted="false">Las voces funcionan por OpenRouter con tu clave; lo que cuestan está en los detalles de cada grabación y en Costes. La voz de Android funciona sin internet y entra cuando falla OpenRouter. Si falla una voz, la ventana dice por qué.</string>
     <string name="t_b214280c" formatted="false">Eliminar plantilla</string>
     <string name="t_b23526a1" formatted="false">No se puede contactar con %1$s. Comprueba tu conexión a internet e inténtalo de nuevo.</string>
@@ -930,6 +933,7 @@
     <string name="t_f23a5730" formatted="false">Añade primero tu clave de OpenRouter en los ajustes de Dictate &amp; Delegate.</string>
     <string name="t_f23c50ef" formatted="false">Leer en voz alta no funciona ahora: la voz no responde y este teléfono no tiene una propia.</string>
     <string name="t_f2afb313" formatted="false">Mientras grabas, una ventana pequeña queda sobre las demás aplicaciones: para ahí, luego inserta el texto o dáselo a un asistente. Para permitirlo, Android muestra una lista de aplicaciones: toca Dictate &amp; Delegate, actívalo y vuelve.</string>
+    <string name="t_f2b58923" formatted="false">Soniox tampoco ha podido: %1$s</string>
     <string name="t_f31297cb" formatted="false">Tu clave de Soniox</string>
     <string name="t_f31daf2d" formatted="false">Coste hasta ahora %1$s</string>
     <string name="t_f33f0653" formatted="false">No te quedan créditos suficientes para esto. Pide más a quien te invitó o usa tus propias claves (Ajustes → Servicios y claves).</string>

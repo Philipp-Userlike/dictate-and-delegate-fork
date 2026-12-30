@@ -75,6 +75,7 @@
     <string name="t_13af50f0" formatted="false">Od następnego nagrania to, co mówisz, trafi do MAI przez konto Vercel, do którego należy ten klucz. Kontynuuj tylko, jeśli jest Twoje.</string>
     <string name="t_13f11ba3" formatted="false">Wył.</string>
     <string name="t_1430f124" formatted="false">Wczytaj ustawienia z pliku</string>
+    <string name="t_14984566" formatted="false">Kolejna próba nastąpi sama.</string>
     <string name="t_14abf2c9" formatted="false">Zapomnieć ten link?</string>
     <string name="t_14b224ad" formatted="false">Zapisywanie tego, co umknęło</string>
     <string name="t_1515cfb6" formatted="false">Brak wyników.</string>
@@ -676,7 +677,9 @@
     <string name="t_afc8f31b" formatted="false">Ten telefon nie ma aplikacji do wybrania pliku.</string>
     <string name="t_b01f4f95" formatted="false">Gotowe</string>
     <string name="t_b0ad5840" formatted="false">Brak szablonów.</string>
+    <string name="t_b0aeebfa" formatted="false">Co się nie uda, jest ponawiane samo.</string>
     <string name="t_b0c515f3" formatted="false">✓  Włączone</string>
+    <string name="t_b0c84606" formatted="false">Jeśli OpenRouter w ogóle nie da rady, zrobi to Soniox, o ile jest włączony powyżej. Co się nie uda, jest ponawiane samo.</string>
     <string name="t_b1513f45" formatted="false">Głosy działają przez OpenRouter z twoim kluczem; ich koszt jest w szczegółach każdego nagrania i w Kosztach. Głos Androida działa bez internetu i zastępuje je, gdy OpenRouter zawiedzie. Gdy głos zawiedzie, okno mówi dlaczego.</string>
     <string name="t_b214280c" formatted="false">Usuń szablon</string>
     <string name="t_b23526a1" formatted="false">Nie można połączyć się z %1$s. Sprawdź połączenie z internetem i spróbuj ponownie.</string>
@@ -935,6 +938,7 @@
     <string name="t_f23a5730" formatted="false">Najpierw dodaj swój klucz OpenRouter w Ustawieniach Dictate &amp; Delegate.</string>
     <string name="t_f23c50ef" formatted="false">Czytanie na głos teraz nie działa: głos nie odpowiada, a ten telefon nie ma własnego.</string>
     <string name="t_f2afb313" formatted="false">Podczas nagrywania małe okno zostaje nad innymi aplikacjami: tam zatrzymaj, potem wstaw tekst lub daj go asystentowi. Aby na to zezwolić, Android pokazuje listę aplikacji: dotknij Dictate &amp; Delegate, włącz i wróć.</string>
+    <string name="t_f2b58923" formatted="false">Soniox też nie dał rady: %1$s</string>
     <string name="t_f31297cb" formatted="false">Twój klucz Soniox</string>
     <string name="t_f31daf2d" formatted="false">Koszt do tej pory %1$s</string>
     <string name="t_f33f0653" formatted="false">Masz za mało kredytów na to. Poproś o więcej osobę, która Cię zaprosiła, lub użyj własnych kluczy (Ustawienia → Usługi i klucze).</string>
