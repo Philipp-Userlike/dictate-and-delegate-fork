@@ -7,7 +7,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
-const { Everything, steps, TECHNICAL, CALLS } = require('../src/core/everything');
+const { Everything, steps, concerns, TECHNICAL, CALLS } = require('../src/core/everything');
+const { wantSent } = require('../src/core/note-flow');
 const flac = require('../src/core/flac');
 const { MemoryPrefs } = require('../src/core/store');
 const { FileRefused: Refused } = require('../src/core/link-client');
@@ -26,7 +27,7 @@ function make(t, over = {}) {
   x.options = {
     dir,
     state: x.state,
-    link: {
+    link: (to) => ({
       configured: () => true,
       accepts: (what) => x.accepts.includes(what),
       who: () => 'Henry',
@@ -36,12 +37,12 @@ function make(t, over = {}) {
       },
       send: async ({ t, id, text, files }) => {
         assert.equal(t, 'report');
-        x.sent.push({ said: text, request: id, files: files.map((f) => ({ name: f.name, data: x.up.get(f.file) })) });
+        x.sent.push({ to, said: text, request: id, files: files.map((f) => ({ name: f.name, data: x.up.get(f.file) })) });
         if (x.gate) await x.gate;
         if (x.fail) throw new Error(x.fail);
         return x.report || {};
       },
-    },
+    }),
     technical: () => 'the technical part',
     calls: () => 'you: hello',
     recording: async () => ({ id: 'abcdefgh-1234', bytes: 64000, read: async () => Buffer.alloc(64000, 1) }),
@@ -56,13 +57,13 @@ function make(t, over = {}) {
 
 test('onlyWhatWasTickedGoesAlong', async (t) => {
   const x = make(t);
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   assert.equal(await x.e.send(true), null);
   assert.deepEqual(x.sent[0].files.map((f) => f.name), [TECHNICAL]);
   assert.equal(zlib.gunzipSync(x.sent[0].files[0].data).toString(), 'the technical part');
   assert.match(x.sent[0].said, /^\[app data\] I tapped "Send everything" in Dictate & Delegate/);
   assert.ok(!x.sent[0].said.includes('recording'));
-  await x.e.prepare({ calls: true, audio: true });
+  await x.e.prepare({ to: 0, calls: true, audio: true });
   await x.e.send(true);
   const files = x.sent[1].files;
   assert.deepEqual(files.map((f) => f.name), [CALLS, TECHNICAL, 'recording-abcdefgh.flac']);
@@ -72,14 +73,82 @@ test('onlyWhatWasTickedGoesAlong', async (t) => {
   assert.equal(x.e.line(), 'Sent just now.');
 });
 
+test('itGoesToTheAssistantYouChose', async (t) => {
+  const parts = [];
+  const x = make(t, { technical: (to) => (parts.push(to), 'the technical part') });
+  x.fail = 'offline';
+  await x.e.prepare({ to: 1 });
+  await x.e.send(true);
+  // The app was quit: the next run still knows whom it was for.
+  x.fail = null;
+  const later = new Everything(x.options);
+  assert.equal(later.to(), 1);
+  await later.send(true);
+  assert.deepEqual(x.sent.map((s) => s.to), [1, 1]);
+  assert.deepEqual(parts, [1]);
+  // One for the other assistant, taken back: "Sent …" is still about the one that went.
+  await later.prepare({ to: 0 });
+  assert.equal(later.to(), 0);
+  later.drop();
+  assert.equal(later.to(), 1);
+  assert.equal(later.line(), 'Sent just now.');
+});
+
+test('whatWaitsForARemovedAssistantIsNeverSent', async (t) => {
+  const x = make(t);
+  x.fail = 'offline';
+  await x.e.prepare({ to: 1 });
+  await x.e.send(true);
+  x.e.forgetAssistant(0);
+  assert.equal(x.e.waiting(), true);
+  x.e.forgetAssistant(1);
+  assert.equal(x.e.waiting(), false);
+  assert.ok(!fs.existsSync(x.dir));
+  x.fail = null;
+  await x.e.prepare({ to: 1 });
+  await x.e.send(true);
+  assert.equal(x.e.line(), 'Sent just now.');
+  x.e.forgetAssistant(1);
+  assert.equal(x.e.line(), '');
+});
+
+test('anAssistantRemovedWhileItsReportIsMadeOrSentLeavesNothing', async (t) => {
+  let made;
+  const x = make(t, { recording: () => new Promise((r) => (made = () => r(null))) });
+  const p = x.e.prepare({ to: 1, audio: true });
+  x.e.forgetAssistant(1);
+  made();
+  await assert.rejects(p, /Cancelled/);
+  assert.equal(x.e.waiting(), false);
+  await x.e.prepare({ to: 1 });
+  let open;
+  x.gate = new Promise((r) => (open = r));
+  const going = x.e.send(true);
+  await until(() => x.sent.length > 0);
+  x.e.forgetAssistant(1);
+  open();
+  assert.equal(await going, '');
+  assert.equal(x.e.line(), '');
+});
+
+test('onlyACallWithTheOneItGoesToHoldsItUp', async (t) => {
+  const asked = [];
+  const x = make(t, { inCall: (a) => a === 0, recording: async (to) => (asked.push(to), null) });
+  await x.e.offer(1);
+  await x.e.prepare({ to: 1, audio: true });
+  assert.equal(await x.e.send(), null);
+  assert.ok(!x.sent[0].said.includes('in a call'));
+  assert.deepEqual(asked, [1, 1]);
+});
+
 test('withoutANetworkItWaitsAndKeepsItsRequest', async (t) => {
   const x = make(t);
   x.fail = "service.example can't be reached.";
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   assert.equal(await x.e.send(true), x.fail);
   assert.equal(x.e.line(), "Not sent yet: service.example can't be reached. It goes by itself when it can.");
   assert.deepEqual(x.due.map((d) => d.ms), [15_000]);
-  await assert.rejects(x.e.prepare({}), /still on its way/);
+  await assert.rejects(x.e.prepare({ to: 0 }), /still on its way/);
   // The app was quit: another run finds it and sends the same request.
   x.fail = null;
   const later = new Everything(x.options);
@@ -93,7 +162,7 @@ test('withoutANetworkItWaitsAndKeepsItsRequest', async (t) => {
 
 test('killedInTheMiddleOfASendCountsAsATry', async (t) => {
   const x = make(t);
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   x.gate = new Promise(() => {}); // Killed here.
   x.e.send(true);
   await until(() => x.sent.length === 1);
@@ -105,7 +174,7 @@ test('killedInTheMiddleOfASendCountsAsATry', async (t) => {
 
 test('cancelledWhileItIsSentANewOneStillGoes', async (t) => {
   const x = make(t);
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   let open;
   x.gate = new Promise((r) => (open = r));
   const first = x.e.send(true);
@@ -113,7 +182,7 @@ test('cancelledWhileItIsSentANewOneStillGoes', async (t) => {
   x.fail = 'gone';
   x.e.drop();
   assert.equal(x.e.line(), '');
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   const second = x.e.send(true);
   open();
   assert.equal(await first, ''); // Cancelled: neither sent nor a failure.
@@ -125,7 +194,7 @@ test('cancelledWhileItIsSentANewOneStillGoes', async (t) => {
 test('cancelledWhileItIsPutTogetherNothingWaits', async (t) => {
   let open;
   const x = make(t, { recording: () => new Promise((r) => (open = () => r(null))) });
-  const p = x.e.prepare({ audio: true });
+  const p = x.e.prepare({ to: 0, audio: true });
   x.e.forget();
   open();
   await assert.rejects(p, /Cancelled/);
@@ -135,7 +204,7 @@ test('cancelledWhileItIsPutTogetherNothingWaits', async (t) => {
 
 test('aFailureWhilePuttingItTogetherLeavesNothing', async (t) => {
   const x = make(t, { technical: () => { throw new Error('disk full'); } });
-  await assert.rejects(x.e.prepare({}), /disk full/);
+  await assert.rejects(x.e.prepare({ to: 0 }), /disk full/);
   assert.equal(x.e.waiting(), false);
   assert.ok(!fs.existsSync(x.dir));
 });
@@ -143,7 +212,7 @@ test('aFailureWhilePuttingItTogetherLeavesNothing', async (t) => {
 test('aFileItDoesntTakeIsNamedAndTheRestGoes', async (t) => {
   const x = await make(t);
   x.report = { failed: [TECHNICAL + ' (HTTP 413)'] };
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   assert.equal(await x.e.send(true), null);
   assert.equal(x.e.line(), `Sent just now. Couldn't go along: ${TECHNICAL} (HTTP 413)`);
 });
@@ -151,7 +220,7 @@ test('aFileItDoesntTakeIsNamedAndTheRestGoes', async (t) => {
 test('aServiceThatTakesNoReportsIsSaid', async (t) => {
   const x = make(t);
   x.accepts = [];
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   assert.equal(await x.e.send(true), "Henry doesn't take what an app sends about itself.");
   assert.equal(x.e.waiting(), true);
 });
@@ -159,7 +228,7 @@ test('aServiceThatTakesNoReportsIsSaid', async (t) => {
 test('aClockSetBackWaitsAQuarterHourAtMost', async (t) => {
   const x = make(t);
   x.fail = 'offline';
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   await x.e.send(true);
   x.now -= 30 * 86400_000;
   await x.e.send();
@@ -173,13 +242,19 @@ test('aNotesStepsHoldNoText', () => {
   assert.deepEqual(JSON.parse(s), { id: 'a', processingMs: 5, status: 'complete', log: [{ at: 1, text: 'sent' }] });
 });
 
+test('aReportHasNoNoteOfAnotherAssistant', () => {
+  const dictated = { id: 'a', status: 'needs attention' }, second = { id: 'b' }, old = { id: 'c', chiefThread: 't' }; // The last from before there were two.
+  wantSent(second, 1, NOW);
+  assert.deepEqual([dictated, second, old].map((n) => [concerns(n, 0), concerns(n, 1)]), [[true, true], [false, true], [true, false]]);
+});
+
 test('aRecordingOverFiveMinutesIsNeitherReadNorHidden', async (t) => {
   let read = 0;
   const x = make(t, { recording: async () => ({ id: 'abcdefgh', bytes: 32000 * 301, read: async () => read++ }) });
   const o = await x.e.offer();
   assert.equal(o.recording, '');
   assert.match(o.stays, /\(05:01\) is longer than 5 minutes and stays here/);
-  await x.e.prepare({ audio: true });
+  await x.e.prepare({ to: 0, audio: true });
   await x.e.send(true);
   assert.equal(read, 0);
   assert.equal(x.e.missing(), " Couldn't go along: a recording of 05:01");
@@ -188,7 +263,7 @@ test('aRecordingOverFiveMinutesIsNeitherReadNorHidden', async (t) => {
 test('anUnreadableRecordingIsSaidAndTheRestGoes', async (t) => {
   const gone = Object.assign(new Error('x'), { code: 'EACCES' });
   const x = make(t, { recording: async () => ({ id: 'abcdefgh', bytes: 32000, read: async () => { throw gone; } }) });
-  await x.e.prepare({ audio: true });
+  await x.e.prepare({ to: 0, audio: true });
   assert.equal(await x.e.send(true), null);
   assert.match(x.sent[0].said, /couldn't be read \(EACCES/);
   assert.equal(x.e.missing(), " Couldn't go along: a recording of 00:01, it couldn't be read");
@@ -199,7 +274,7 @@ test('anUnreadableRecordingIsSaidAndTheRestGoes', async (t) => {
 test('duringACallOnlyTheUserSends', async (t) => {
   let call = true;
   const x = make(t, { inCall: () => call });
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   x.e.kick();
   await x.e.sending.done;
   assert.equal(x.sent.length, 0);
@@ -209,13 +284,13 @@ test('duringACallOnlyTheUserSends', async (t) => {
   await x.e.sending.done;
   assert.equal(x.sent.length, 1);
   call = true;
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   assert.equal(await x.e.send(true), null); // Tapped.
 });
 
 test('everythingDeletedWhileOneIsSentLeavesNothing', async (t) => {
   const x = make(t);
-  await x.e.prepare({});
+  await x.e.prepare({ to: 0 });
   let open;
   x.gate = new Promise((r) => (open = r));
   const going = x.e.send(true);

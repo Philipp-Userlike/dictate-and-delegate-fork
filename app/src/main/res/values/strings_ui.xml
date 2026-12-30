@@ -10,7 +10,6 @@
     <string name="t_01ae3989" formatted="false">%1$s wasn\'t taken: HTTP %2$d</string>
     <string name="t_01e4f1a8" formatted="false">Delete everything</string>
     <string name="t_01ec5bfb" formatted="false">Not sent to %1$s: waits for you</string>
-    <string name="t_0204f23e" formatted="false">Send a full report?</string>
     <string name="t_0255636d" formatted="false">OpenRouter key</string>
     <string name="t_02986d74" formatted="false">For example: Apartment application</string>
     <string name="t_02ddb365" formatted="false">As of %1$s: %2$s</string>
@@ -44,6 +43,7 @@
     <string name="t_09d59b20" formatted="false">Smaller</string>
     <string name="t_09ea3edd" formatted="false">The app was stopped while it was being written down.</string>
     <string name="t_0a02afc6" formatted="false">Every request of the last days: when, what, the result, how long, sizes, and the body of error answers. No keys or what you said.</string>
+    <string name="t_0a0b5f3e" formatted="false">Send %1$s a full report?</string>
     <string name="t_0a7ebfef" formatted="false">Added</string>
     <string name="t_0abc2614" formatted="false">Android didn\'t hand it over</string>
     <string name="t_0ae539d0" formatted="false">Your words</string>

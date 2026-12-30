@@ -10,7 +10,6 @@
     <string name="t_01ae3989" formatted="false">%1$s nie został przyjęty: HTTP %2$d</string>
     <string name="t_01e4f1a8" formatted="false">Usuń wszystko</string>
     <string name="t_01ec5bfb" formatted="false">Nie wysłano do: %1$s – czeka na Ciebie</string>
-    <string name="t_0204f23e" formatted="false">Wysłać pełny raport?</string>
     <string name="t_0255636d" formatted="false">Klucz OpenRouter</string>
     <string name="t_02986d74" formatted="false">Na przykład: Zgłoszenie o mieszkanie</string>
     <string name="t_02ddb365" formatted="false">Stan na %1$s: %2$s</string>
@@ -44,6 +43,7 @@
     <string name="t_09d59b20" formatted="false">Mniejsze</string>
     <string name="t_09ea3edd" formatted="false">Aplikacja została zatrzymana w trakcie transkrypcji.</string>
     <string name="t_0a02afc6" formatted="false">Każde żądanie z ostatnich dni: kiedy, co, wynik, jak długo, rozmiary i treść odpowiedzi z błędem. Bez kluczy i bez tego, co powiedziałeś.</string>
+    <string name="t_0a0b5f3e" formatted="false">Wysłać pełny raport: %1$s?</string>
     <string name="t_0a7ebfef" formatted="false">Dodano</string>
     <string name="t_0abc2614" formatted="false">Android go nie przekazał</string>
     <string name="t_0ae539d0" formatted="false">Twoje słowa</string>

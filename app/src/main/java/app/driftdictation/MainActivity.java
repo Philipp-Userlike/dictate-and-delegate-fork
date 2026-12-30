@@ -1499,7 +1499,8 @@ public final class MainActivity extends Activity {
       ui.add(card, ui.text(tr("Reading aloud") + " · " + voiceName(e.json.optString("voiceModel")) + " · " + (HistoryEntry.number(e.json, "voiceApprox").signum() > 0 ? "≈" : "") + MonthCard.part(e, e.voiceCost()), 13, Ui.BODY), gap);
   }
 
-  private TextView everythingLine;
+  /** One for each assistant, null without a row. */
+  private final TextView[] everythingLines = new TextView[Assistants.COUNT];
 
   /** Settings → When something goes wrong: what goes to the assistant's address by itself, and everything on a tap. */
   private void problemsCard() {
@@ -1507,7 +1508,22 @@ public final class MainActivity extends Activity {
     entry(card, tr("What the app did"), tr("Each dictation and chat, step by step: how long it took, what failed"), () -> open("activity"));
     entry(card, tr("Connections"), tr("Each one over the internet: when, to whom, how long, what failed"), () -> open("netlog"));
     entry(card, tr("Report a problem"), tr("In public, on GitHub"), () -> openUrl(SOURCE_URL + "/issues"));
-    if (!Link.ready(this, 0) && !Everything.waiting(this)) return;
+    if (Link.ready(this, 0)) telemetryRows(card);
+    java.util.Arrays.fill(everythingLines, null);
+    for (int a = 0; a < Assistants.COUNT; a++) {
+      if (!Link.ready(this, a) && !(Everything.waiting(this) && Everything.to(this) == a)) continue;
+      int to = a;
+      card.addView(ui.divider());
+      LinearLayout all = ui.row(tr("Send %1$s a full report now", Assistants.name(this, a)), " ", null, v -> sendEverything(to));
+      everythingLines[a] = (TextView) ((LinearLayout) all.getChildAt(0)).getChildAt(1);
+      everythingLines[a].setMaxLines(8);
+      card.addView(all);
+    }
+    renderEverything();
+  }
+
+  /** What the first assistant is told by itself. */
+  private void telemetryRows(LinearLayout card) {
     String who = Assistants.name(this, 0);
     card.addView(ui.divider());
     Switch on = ui.toggle(Telemetry.on(this));
@@ -1533,27 +1549,21 @@ public final class MainActivity extends Activity {
                         tr("For each request: when, how long it took, how much was sent, the kind of network, the model, and the error if it failed. For each recording: how long it was, how long it took and whether it worked.\n\nNever what you said, recordings, names, keys or addresses. It goes only to the address of your link, and waits here while there's no network."))
                     .setPositiveButton(tr("OK"), null)
                     .show()));
-    card.addView(ui.divider());
-    LinearLayout all = ui.row(tr("Send %1$s a full report now", who), " ", null, v -> sendEverything());
-    everythingLine = (TextView) ((LinearLayout) all.getChildAt(0)).getChildAt(1);
-    everythingLine.setMaxLines(8);
-    card.addView(all);
-    renderEverything();
   }
 
   private void renderEverything() {
-    if (everythingLine == null) return;
     String state = Everything.line(this);
-    everythingLine.setText(state.isEmpty() ? tr("When something is slow or doesn't work") : state);
+    for (int a = 0; a < everythingLines.length; a++)
+      if (everythingLines[a] != null) everythingLines[a].setText(state.isEmpty() || Everything.to(this) != a ? tr("When something is slow or doesn't work") : state);
   }
 
   /** What goes along is chosen here; recordings only with their box ticked. */
-  private void sendEverything() {
+  private void sendEverything(int to) {
     if (Everything.waiting(this)) {
       new AlertDialog.Builder(this)
           .setTitle(tr("One is still on its way."))
-          .setMessage(Everything.line(this))
-          .setPositiveButton(tr("Try now"), (d, w) -> pushEverything(null))
+          .setMessage(Assistants.name(this, Everything.to(this)) + ": " + Everything.line(this))
+          .setPositiveButton(tr("Try now"), (d, w) -> pushEverything(Everything.to(this), null))
           .setNegativeButton(tr("Don't send it"), (d, w) -> {
             boolean going = Everything.sending;
             Everything.drop(this);
@@ -1563,7 +1573,7 @@ public final class MainActivity extends Activity {
           .show();
       return;
     }
-    List<File> all = Everything.recordings(this);
+    List<File> all = Everything.recordings(this, to);
     long ms = 0;
     int fit = 0;
     for (File f : all)
@@ -1580,7 +1590,7 @@ public final class MainActivity extends Activity {
     boolean[] ticked = new boolean[choices.size()];
     ticked[0] = true;
     new AlertDialog.Builder(this)
-        .setTitle(tr("Send a full report?"))
+        .setTitle(tr("Send %1$s a full report?", Assistants.name(this, to)))
         .setMultiChoiceItems(
             choices.toArray(new String[0]),
             ticked,
@@ -1592,7 +1602,7 @@ public final class MainActivity extends Activity {
             tr("Send"),
             (d, w) -> {
               boolean audio = ticked.length > 1 && ticked[1];
-              pushEverything(() -> Everything.prepare(getApplicationContext(), audio));
+              pushEverything(to, () -> Everything.prepare(getApplicationContext(), to, audio));
             })
         .setNegativeButton(tr("Cancel"), null)
         .show();
@@ -1602,19 +1612,21 @@ public final class MainActivity extends Activity {
     void run() throws Exception;
   }
 
-  private void pushEverything(Prepare first) {
-    if (everythingLine != null) everythingLine.setText(tr("Sending…"));
+  private void pushEverything(int to, Prepare first) {
+    if (everythingLines[to] != null) everythingLines[to].setText(tr("Sending…"));
     android.content.Context app = getApplicationContext();
     new Thread(
             () -> {
               String why;
+              boolean ready = first == null;
               try {
                 if (first != null) first.run();
+                ready = true;
                 why = Everything.send(app, true);
               } catch (Exception ex) {
                 why = DictationService.friendly(ex);
               }
-              String said = why == null ? tr("Sent.") + Everything.missing(app) : Everything.waiting(app) ? Everything.line(app) : why;
+              String said = why == null ? tr("Sent.") + Everything.missing(app) : ready && Everything.waiting(app) ? Everything.line(app) : why;
               main.post(
                   () -> {
                     if (isDestroyed()) return;

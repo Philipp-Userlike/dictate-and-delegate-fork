@@ -370,7 +370,7 @@ function createMethods(ctx, shell) {
           autostart: machine.autostart.ok && platform.autostart.get() === true,
         },
         telemetry: { on: ctx.telemetry.on(), line: ctx.telemetry.line() },
-        everything: { waiting: ctx.everything.waiting(), line: ctx.everything.line() },
+        everything: { waiting: ctx.everything.waiting(), line: ctx.everything.line(), to: ctx.everything.to() },
       };
     },
 
@@ -622,7 +622,10 @@ function createMethods(ctx, shell) {
 
     connectLink: (n, text) => said(async () => {
       notInCall(n);
-      return tr('✓  Connected to %1$s.', (await link().connect(ctx, Number(n), String(text || ''))) || assistants.name(ctx, Number(n)));
+      const before = link().host(ctx, Number(n));
+      const name = await link().connect(ctx, Number(n), String(text || ''));
+      if (before && before !== link().host(ctx, Number(n))) ctx.everything.forgetAssistant(Number(n));
+      return tr('✓  Connected to %1$s.', name || assistants.name(ctx, Number(n)));
     }),
     /** Is it there, and does it take the key? */
     testLink: (n) => said(async () => {
@@ -632,6 +635,7 @@ function createMethods(ctx, shell) {
     forgetLink: (n) => said(async () => {
       notInCall(n);
       await link().forget(ctx, Number(n));
+      ctx.everything.forgetAssistant(Number(n));
       await flush();
       ctx.telemetry.linkChanged();
       ctx.emit('settings', 'link');
@@ -909,14 +913,14 @@ function createMethods(ctx, shell) {
       ctx.telemetry.turn(on === true);
       return ctx.telemetry.line();
     },
-    everythingOffer: () => ctx.everything.offer(),
+    everythingOffer: (to) => ctx.everything.offer(assistants.clamp(to)),
     /** Puts it together as it is now and sends it; without a network it waits and goes by itself. */
-    async sendEverything({ calls = false, audio = false } = {}) {
-      await ctx.everything.prepare({ calls: calls === true, audio: audio === true });
+    async sendEverything({ to, calls = false, audio = false } = {}) {
+      await ctx.everything.prepare({ to: assistants.clamp(to), calls: calls === true, audio: audio === true });
       return methods.retryEverything();
     },
     async retryEverything() {
-      return (await ctx.everything.send(true)) === null ? tr('Sent to %1$s.', assistants.name(ctx, 0)) + ctx.everything.missing() : ctx.everything.line();
+      return (await ctx.everything.send(true)) === null ? tr('Sent to %1$s.', assistants.name(ctx, ctx.everything.to())) + ctx.everything.missing() : ctx.everything.line();
     },
     dropEverything() {
       ctx.everything.drop();

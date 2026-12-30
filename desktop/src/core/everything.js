@@ -14,6 +14,7 @@ const { tr, appName } = require('./util');
 const flac = require('./flac');
 const { BYTES_PER_SECOND, elapsed } = require('./audio-files');
 const { delayMs } = require('./outbox');
+const flow = require('./note-flow');
 /** Said when a call is on: it isn't talked about there. */
 const IN_CALL = " I'm in a call with you right now: nothing about this in the call.";
 const CallWait = require('./call-wait');
@@ -46,19 +47,22 @@ function steps(note) {
   return JSON.stringify(out);
 }
 
+/** All notes but those meant for another assistant: they aren't this one's business. */
+const concerns = (note, to) => (note.assistant === undefined && !flow.meantForAssistant(note)) || flow.assistant(note) === to;
+
 class Everything {
   /**
-   * dir: the folder that holds what waits; state: a small store of its own (FilePrefs); link: the
-   * Link; technical() → the technical part's text; calls() → the call log's; recording() → {
-   * id, bytes, read() } of the recording that couldn't be written down (read() → its audio), or null;
-   * inCall(): a call with the assistant is on; callWait(since, longest): how long what waits since
+   * dir: the folder that holds what waits; state: a small store of its own (FilePrefs); link(to): the
+   * Link of that assistant; technical(to) → the technical part's text; calls() → the call log's; recording(to) → {
+   * id, bytes, read() } of the recording for it that couldn't be written down (read() → its audio), or null;
+   * inCall(to): a call with that assistant is on; callWait(since, longest, to): how long what waits since
    * then still waits for it (CallWait; 0: it goes); onChange(): line() changed.
    */
-  constructor({ dir, state, link, technical, calls = () => '', recording = async () => null, inCall = () => false, callWait = () => (inCall() ? CallWait.AGAIN_MS : 0), requestId, onChange = () => {}, log = () => {}, clock = () => Date.now(), timers = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (t) => clearTimeout(t) } }) {
+  constructor({ dir, state, link, technical, calls = () => '', recording = async () => null, inCall = () => false, callWait = (since, longest, to) => (inCall(to) ? CallWait.AGAIN_MS : 0), requestId, onChange = () => {}, log = () => {}, clock = () => Date.now(), timers = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (t) => clearTimeout(t) } }) {
     Object.assign(this, { dir, state, link, technical, calls, recording, inCall, callWait, requestId, onChange, log, clock, timers });
     this.timer = null;
     this.sending = null;
-    this.preparing = false;
+    this.preparing = null; // Whom one is being put together for: { to }.
     this.forgotten = 0;
     this.dropped = 0; // Counts Cancels: one put together meanwhile isn't sent after it.
   }
@@ -68,12 +72,17 @@ class Everything {
     return this.state.get('request', '') !== '';
   }
 
+  /** Which assistant the one that waits goes to, or the last one went to. */
+  to() {
+    return this.state.get(this.waiting() ? 'to' : 'sentTo', 0);
+  }
+
   /** What could go along: { waiting, line, recording: "01:23" or "", stays: why the recording can't, or "" }. */
-  async offer() {
+  async offer(to) {
     let recording = '';
     let stays = '';
     try {
-      const r = await this.recording();
+      const r = await this.recording(to);
       if (r && r.bytes > LONGEST) stays = tr("The recording that couldn't be written down (%1$s) is longer than 5 minutes and stays here.", length(r));
       else if (r) recording = length(r);
     } catch {
@@ -83,9 +92,9 @@ class Everything {
   }
 
   /** Puts it together as it is now. */
-  async prepare({ calls = false, audio = false } = {}) {
+  async prepare({ to, calls = false, audio = false }) {
     if (this.waiting() || this.preparing) throw new Error(tr('One is still on its way.'));
-    this.preparing = true;
+    this.preparing = { to };
     const dropped = this.dropped;
     try {
       this.empty();
@@ -93,14 +102,15 @@ class Everything {
       const about = [];
       const left = []; // What was asked for and stays here: told to the user too, once the rest went.
       const write = (name, data) => fs.writeFileSync(path.join(this.dir, name), data, { mode: 0o600 });
-      write(TECHNICAL, zlib.gzipSync(this.technical()));
+      write(TECHNICAL, zlib.gzipSync(this.technical(to)));
       about.push(TECHNICAL + ": network log, the recent notes' steps without their text, the technical data that hasn't gone yet, settings that matter");
       if (calls) {
         write(CALLS, zlib.gzipSync(String(this.calls())));
         about.push(CALLS + ': what the calls heard and did, with what was said');
       }
-      if (audio) await this.addRecording(write, about, left);
+      if (audio) await this.addRecording(to, write, about, left);
       if (dropped !== this.dropped) throw new Error(tr('Cancelled.'));
+      this.state.set('to', to);
       this.state.set('about', about.join('\n'));
       this.state.set('left', left.join('; '));
       for (const k of ['error', 'tries', 'next', 'missing']) this.state.remove(k);
@@ -110,16 +120,16 @@ class Everything {
       this.empty();
       throw ex;
     } finally {
-      this.preparing = false;
+      this.preparing = null;
     }
   }
 
-  async addRecording(write, about, left) {
+  async addRecording(to, write, about, left) {
     let small = null;
     let r = null;
     let name = 'recording';
     try {
-      r = await this.recording();
+      r = await this.recording(to);
       if (!r) return; // Written down or discarded meanwhile.
       name = 'recording-' + tag(r.id) + '.flac (' + length(r) + ')';
       small = r.bytes > LONGEST ? null : await flac.encodeInBackground(await r.read());
@@ -151,6 +161,16 @@ class Everything {
     this.onChange();
   }
 
+  /** An assistant's link was removed, or another service took its place: what waits for the old one never goes to a new one. */
+  forgetAssistant(a) {
+    const { state } = this;
+    if (this.preparing ? this.preparing.to === a : this.waiting() && state.get('to', 0) === a) {
+      this.forgotten++;
+      this.drop();
+    }
+    if (state.get('sentTo', 0) === a) for (const k of ['sent', 'sentTo', 'missing']) state.remove(k);
+  }
+
   /** Delete local data: also when the last one went. */
   forget() {
     this.forgotten++;
@@ -173,7 +193,9 @@ class Everything {
   }
 
   async sendNow(now) {
-    const { state, link } = this;
+    const { state } = this;
+    const to = this.to();
+    const link = this.link(to);
     const request = state.get('request', '');
     if (!request) return '';
     // At most delayMs ahead: with the clock set back it isn't waited for longer.
@@ -183,7 +205,7 @@ class Everything {
       return state.get('error', '');
     }
     // A call with the assistant is on (it would read it out): once it's quiet, or this waited long enough.
-    const wait = now ? 0 : this.callWait(state.get('asked', 0), CallWait.MESSAGE_MS);
+    const wait = now ? 0 : this.callWait(state.get('asked', 0), CallWait.MESSAGE_MS, to);
     if (wait > 0) {
       state.set('next', this.clock() + wait);
       this.schedule(wait);
@@ -206,11 +228,12 @@ class Everything {
           if (!(ex instanceof NotTaken)) throw ex;
           missing.unshift(name + ' (' + ex.message + ')');
         }
-      const said = '[app data] I tapped "Send everything" in ' + appName() + ': what it knows about its problems. Look into what went wrong or was slow.' + (this.inCall() ? IN_CALL : '') + '\n\n' + state.get('about', '');
+      const said = '[app data] I tapped "Send everything" in ' + appName() + ': what it knows about its problems. Look into what went wrong or was slow.' + (this.inCall(to) ? IN_CALL : '') + '\n\n' + state.get('about', '');
       const there = await link.send({ t: 'report', id: request, text: said, files });
       missing.push(...((there && there.failed) || []));
       if (forgotten !== this.forgotten) return ''; // Everything was deleted meanwhile.
       this.drop(request);
+      state.set('sentTo', to);
       state.set('sent', this.clock());
       state.set('missing', missing.join('; '));
       this.onChange();
@@ -266,4 +289,4 @@ class Everything {
   }
 }
 
-module.exports = { Everything, steps, TECHNICAL, CALLS, LONGEST, RECORDING_MAX, FIELDS };
+module.exports = { Everything, steps, concerns, TECHNICAL, CALLS, LONGEST, RECORDING_MAX, FIELDS };

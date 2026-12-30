@@ -116,6 +116,8 @@ public class ScreensTest {
     prefs.edit().putString("accessMode", "keys").putString(Link.HOST, "example.org").putString(Link.NAME, "Robin").commit();
     whole(a, "settings", "12-keys-settings");
     whole(a, "access", "12-keys-access");
+    prefs.edit().putString(Assistants.key(1, Link.HOST), "two.example.org").putString(Assistants.key(1, Link.NAME), "Kim").commit();
+    whole(a, "settings", "12-two-assistants-settings");
   }
 
   @Test

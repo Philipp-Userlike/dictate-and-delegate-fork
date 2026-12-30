@@ -383,7 +383,7 @@ async function sendReport(ctx, assistant, force) {
   let id = String(prefs.get(k(REPORT_ID), '') || '');
   if (id.length < 8) prefs.set(k(REPORT_ID), (id = newId()));
   // Only this assistant's part of the network log: lines with the other's address aren't its business.
-  const text = report(appLine(ctx), list, ownLines(netLog.read(), otherHosts(ctx, assistant)), now, Intl.DateTimeFormat().resolvedOptions().timeZone || 'local');
+  const text = report(appLine(ctx), list, ownLog(ctx, assistant), now, Intl.DateTimeFormat().resolvedOptions().timeZone || 'local');
   try {
     await link().need(ctx, assistant).report(id, text, []);
   } catch (ex) {
@@ -405,6 +405,9 @@ const appLine = (ctx) => appName() + ' ' + (ctx.version || '?') + ' (' + ({ darw
 
 /** A report's next try, never further off than the longest wait: a clock set back doesn't hold it up. */
 const reportNext = (ctx, a, now) => Math.min(Number(ctx.prefs.get(assistants.key(a, REPORT_NEXT), 0)) || 0, now + delayMs(99));
+
+/** This assistant's part of the network log. */
+const ownLog = (ctx, assistant) => ownLines(netLog.read(), otherHosts(ctx, assistant));
 
 /** The other assistants' hosts, when they differ from this one's. */
 function otherHosts(ctx, assistant) {
@@ -478,4 +481,4 @@ const API = { failure, resolved, forget, delivered, dataLost, letGo, asked, fail
 /** The same functions with ctx filled in: outbox.failure(key, …). */
 const bound = (ctx) => Object.fromEntries(Object.entries(API).map(([name, fn]) => [name, (...args) => fn(ctx, ...args)]));
 
-module.exports = { ...API, bound, FAILURES_MAX, LOG_LINES, NONE, ALL, DUE, DATA, delayMs, addFailure, resolve, forAssistant, firstFailure, report, excerpt, toReport, withoutDelivered, ownLines };
+module.exports = { ...API, ownLog, bound, FAILURES_MAX, LOG_LINES, NONE, ALL, DUE, DATA, delayMs, addFailure, resolve, forAssistant, firstFailure, report, excerpt, toReport, withoutDelivered, ownLines };
