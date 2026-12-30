@@ -17,6 +17,8 @@ android {
         buildConfigField 'String', 'CLOUD_HOST', "\"${project.findProperty('cloudHost') ?: ''}\""
         // The translator's live services. Tests: -PsonioxUrl=ws://127.0.0.1:8801 -PscribeUrl=ws://127.0.0.1:8801/realtime
         buildConfigField 'String', 'SONIOX_URL', "\"${project.findProperty('sonioxUrl') ?: 'wss://stt-rt.soniox.com/transcribe-websocket'}\""
+        // Writing a file down with the user's Soniox key. Tests: -PsonioxApi=http://127.0.0.1:8803
+        buildConfigField 'String', 'SONIOX_API', "\"${project.findProperty('sonioxApi') ?: (project.findProperty('sonioxUrl') ? 'http://127.0.0.1:9' : 'https://api.soniox.com')}\""
         buildConfigField 'String', 'MAI_URL', "\"${project.findProperty('maiUrl') ?: 'wss://ai-gateway.vercel.sh/v4/ai/transcription-model'}\""
         buildConfigField 'String', 'SCRIBE_URL', "\"${project.findProperty('scribeUrl') ?: 'wss://openrouter.ai/api/alpha/realtime'}\""
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'

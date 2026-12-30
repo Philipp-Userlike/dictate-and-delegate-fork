@@ -156,10 +156,15 @@ class HistoryEntry {
     return decimal.toNumber(decimal.add(dec(this.json.cloudCost), dec(this.json.cloudLive)));
   }
 
-  /** The part of cost() for writing down sound that was recorded, not live. */
+  /** The part of cost() for writing down with Soniox what OpenRouter couldn't (soniox-file.js), at list price. */
+  sonioxCost() {
+    return decimal.toNumber(dec(this.json.sonioxCost));
+  }
+
+  /** The part of cost() for writing down sound that was recorded, not live, with OpenRouter. */
   speechCost() {
     let left = this.reported();
-    for (const k of ['textCost', 'routeCost', 'jevCost', 'voiceCost', 'translateCost']) left = decimal.add(left, minus(dec(this.json[k])));
+    for (const k of ['sonioxCost', 'textCost', 'routeCost', 'jevCost', 'voiceCost', 'translateCost']) left = decimal.add(left, minus(dec(this.json[k])));
     return decimal.toNumber(left);
   }
 

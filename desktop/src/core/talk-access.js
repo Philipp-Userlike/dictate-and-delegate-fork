@@ -235,6 +235,7 @@ module.exports = {
   INWORLD,
   hasKey,
   sonioxKey,
+  sonioxApi,
   vercelKey,
   which,
   order,

@@ -154,6 +154,7 @@ public final class ChatActivity extends Activity implements ChatRow.Host {
   protected void onResume() {
     super.onResume();
     hub.listen(changed);
+    hub.opened();
     render();
   }
 

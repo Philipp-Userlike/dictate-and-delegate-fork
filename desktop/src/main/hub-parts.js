@@ -70,6 +70,7 @@ function hubParts(ctx, { audio, microphone, problem, resolved }) {
   const soundFile = require('../core/sound-file');
   const tone = require('../core/tone');
   const { Voice } = require('../core/voice');
+  const sonioxFile = require('../core/soniox-file');
   const access = bound(talkAccess, ctx);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-parts-'));
   app.on('quit', () => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -91,6 +92,7 @@ function hubParts(ctx, { audio, microphone, problem, resolved }) {
     links: require('../core/link').bound(ctx),
     access: { ...access, title: talkAccess.title, words: refused, why: left, socket: undefined },
     openRouter: Object.assign(openrouter.forKind(ctx, 'chat'), { ready: () => openrouter.ready(ctx) }),
+    soniox: { ready: () => sonioxFile.ready(ctx), transcribe: (wav, words, control) => sonioxFile.transcribe(ctx, wav, words, control), both: sonioxFile.both, MODEL: sonioxFile.MODEL },
     judge: (before, word) => jev.meant(ctx.openRouter, before, word),
     builtIn: (chat, request, aloud, names) => builtIn.ask(ctx, chat, request, aloud, names),
     generation: (id) => new Voice({ vault: ctx.vault, prefs: ctx.prefs, fetch: ctx.fetch }).generation(id),

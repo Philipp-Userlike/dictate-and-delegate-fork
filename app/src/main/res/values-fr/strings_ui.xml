@@ -75,6 +75,7 @@
     <string name="t_13af50f0" formatted="false">Dès le prochain enregistrement, ce que tu dis ira à MAI via le compte Vercel auquel appartient cette clé. Ne continue que si c’est le tien.</string>
     <string name="t_13f11ba3" formatted="false">Désactivé</string>
     <string name="t_1430f124" formatted="false">Charger les réglages d’un fichier</string>
+    <string name="t_14984566" formatted="false">Un nouvel essai se fait tout seul.</string>
     <string name="t_14abf2c9" formatted="false">Oublier ce lien ?</string>
     <string name="t_14b224ad" formatted="false">Écrire ce qui a manqué</string>
     <string name="t_1515cfb6" formatted="false">Aucun résultat.</string>
@@ -673,7 +674,9 @@
     <string name="t_afc8f31b" formatted="false">Ce téléphone n\'a pas d\'application pour choisir un fichier.</string>
     <string name="t_b01f4f95" formatted="false">Terminé</string>
     <string name="t_b0ad5840" formatted="false">Aucun modèle pour l\'instant.</string>
+    <string name="t_b0aeebfa" formatted="false">Ce qui échoue est réessayé tout seul.</string>
     <string name="t_b0c515f3" formatted="false">✓  Activé</string>
+    <string name="t_b0c84606" formatted="false">Si OpenRouter n\'y arrive pas du tout, Soniox s\'en charge, tant qu\'il est activé ci-dessus. Ce qui échoue est réessayé tout seul.</string>
     <string name="t_b1513f45" formatted="false">Les voix passent par OpenRouter avec ta clé ; leur coût est dans les détails de chaque enregistrement et sous Coûts. La voix d’Android marche sans internet et prend le relais si OpenRouter échoue. Si une voix échoue, la fenêtre dit pourquoi.</string>
     <string name="t_b214280c" formatted="false">Supprimer le modèle</string>
     <string name="t_b23526a1" formatted="false">%1$s est injoignable. Vérifie ta connexion internet, puis réessaie.</string>
@@ -816,6 +819,7 @@
     <string name="t_d7915f9f" formatted="false">• Avec tes propres clés, rien ne passe par un serveur de cette application. Pour être transcrit, ton enregistrement va directement à OpenRouter avec ta clé, puis au fournisseur du modèle vocal. Si tu as des modèles de texte, le texte va par le même chemin à Jev, un modèle rapide qui choisit le modèle que tu as nommé, avec les noms de tes modèles. Quand tu le donnes à l\'assistant intégré, il va au modèle de texte, avec ce que tu as dit de toi à Dictate &amp; Delegate, tes mots, le modèle nommé et tes pièces jointes.\n• Quand un assistant est choisi, le texte va aussi à Jev s\'il finit par ton mot d\'envoi, pour savoir si tu le pensais.\n• Pendant l\'enregistrement, le son va au service en direct : Soniox avec ta clé, MAI via Vercel avec ta clé ou Inworld ou ElevenLabs par OpenRouter. Si celui que tu as choisi ne fonctionne pas, il va à celui qui prend le relais (Modèles de transcription). Ce qui est traduit ou lu à voix haute passe par OpenRouter vers les modèles concernés.\n• Avec ta propre clé Anthropic, l\'assistant intégré va directement à Anthropic.</string>
     <string name="t_d839c2bd" formatted="false">Android a fermé l\'application vers %1$s. Ce qui a été dit jusque-là est conservé.</string>
     <string name="t_d84148b6" formatted="false">Il part à %1$s dès qu\'il est transcrit.</string>
+    <string name="t_083f77f9" formatted="false">Une fois transcrit, il attend que tu touches « Envoyer ».</string>
     <string name="t_d8427f19" formatted="false">Ta clé OpenRouter</string>
     <string name="t_d84993bf" formatted="false">Génère un lien à usage unique</string>
     <string name="t_d8be3272" formatted="false">Gardé 7 jours.</string>
@@ -930,6 +934,7 @@
     <string name="t_f23a5730" formatted="false">Ajoute d\'abord ta clé OpenRouter dans les paramètres de Dictate &amp; Delegate.</string>
     <string name="t_f23c50ef" formatted="false">La lecture à voix haute ne marche pas en ce moment : la voix ne répond pas, et ce téléphone n\'en a pas.</string>
     <string name="t_f2afb313" formatted="false">Pendant l\'enregistrement, une petite fenêtre reste au-dessus des autres applications : arrête là, puis insère le texte ou donne-le à un assistant. Pour l\'autoriser, Android montre une liste d\'applications : touche Dictate &amp; Delegate, active-le et reviens.</string>
+    <string name="t_f2b58923" formatted="false">Soniox n\'y est pas arrivé non plus : %1$s</string>
     <string name="t_f31297cb" formatted="false">Ta clé Soniox</string>
     <string name="t_f31daf2d" formatted="false">Coût jusqu\'ici %1$s</string>
     <string name="t_f33f0653" formatted="false">Il ne te reste pas assez de crédits pour cela. Demande-en d\'autres à la personne qui t\'a invité, ou utilise tes propres clés (Paramètres → Services et clés).</string>

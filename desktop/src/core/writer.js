@@ -21,6 +21,7 @@ const assistants = require('./assistants');
 const cloud = require('./cloud');
 const problems = require('./problems');
 const { HistoryEntry } = require('./history-entry');
+const sonioxFile = require('./soniox-file');
 const { busyPlan, notRun, Control, Cancelled, LIMITS } = require('./openrouter');
 const { newId } = require('./link-client');
 
@@ -252,6 +253,9 @@ const recording = (ctx, id) => path.join(recordings(ctx), id + '.pcm');
 /** The note (or a redo of it) is being written down right now. */
 const transcribing = (ctx, id) => [...app(ctx).jobs.values()].some((j) => j.id === id || j.recordingId === id);
 
+/** Something is being written down right now. */
+const busy = (ctx) => app(ctx).jobs.size > 0;
+
 /** The recordings kept to retry: audio waiting, nothing writing it down. Newest first. */
 function unfinished(ctx) {
   let names = [];
@@ -276,6 +280,7 @@ function markOrphans(ctx) {
       if (!e || e.json.status !== 'pending') continue;
       e.json.status = 'needs attention';
       flow.event(e.json, Date.now(), 'writing it down was cut off (the app was stopped)');
+      flow.speechCut(e.json, Date.now());
       save(ctx, e);
       cut.push(id);
     } catch (ex) {
@@ -284,8 +289,8 @@ function markOrphans(ctx) {
   return cut;
 }
 
-/** Writes a kept recording down (again), in the background. What the note is meant for goes on then. Throws when it can't begin. */
-function write(ctx, id) {
+/** Writes a kept recording down (again), in the background. What the note is meant for goes on then. byItself: nobody clicked Retry, it's due (note-flow's againAt). Throws when it can't begin. */
+function write(ctx, id, byItself = false) {
   const { jobs } = app(ctx);
   if (jobs.has(id)) return;
   requireKey(ctx);
@@ -297,13 +302,14 @@ function write(ctx, id) {
     try {
       update(ctx, id, ({ json: n }) => {
         delete n.stoppedAt; // Retry goes on from a Stop trying.
-        flow.event(n, Date.now(), 'retry');
+        flow.event(n, Date.now(), byItself ? 'tried again by itself' : 'retry');
       });
     } catch (ex) {
       ctx.log('retry not noted: ' + ex.message); // It still runs.
     }
   const job = new Job(id, e.recordingId());
   job.again = again;
+  job.byItself = byItself; // That it failed once more is on the note, and told nobody again.
   jobs.set(id, job);
   job.control.onRetry((attempt, waitMs, why) => ctx.hub && ctx.hub.writing(id, why));
   changed(ctx, id);
@@ -449,7 +455,7 @@ async function transcribe(ctx, job) {
       saveJob(ctx, entry);
     }
     if (n.status === 'needs attention') n.status = 'pending';
-    delete n.transcribeFailed;
+    flow.speechBegins(n);
     delete n.speechAskedAt;
     // Meant for an assistant: should this be cut off, the outbox's look in a few minutes says so.
     if (flow.meantForAssistant(n)) outbox().soon(ctx, 5 * 60_000);
@@ -482,6 +488,7 @@ async function transcribe(ctx, job) {
         if (e && !['complete', 'no speech'].includes(e.json.status)) {
           e.json.status = 'needs attention';
           if (cancelled) {
+            e.json.stoppedAt = Date.now(); // From here on only your Retry goes on with it.
             e.json.transcribeFailed = failed;
             flow.event(e.json, Date.now(), 'writing it down stopped: ' + failed);
           } else flow.speechFailed(e.json, failed, Date.now());
@@ -492,7 +499,7 @@ async function transcribe(ctx, job) {
       }
       telemetry.dictation({ ...took(job), audioMs: Math.max(0, size(pcm) * 1000) / BYTES_PER_SECOND, result: cancelled ? 'stopped' : 'failed', why: cancelled ? null : ex });
       // For the next failure report: the recording is kept for Retry. Stop trying is yours.
-      if (!cancelled) outbox().failure(ctx, 'recording:' + id, 'recording', 'Recording (writing it down)', failed, ex);
+      if (!cancelled && !job.byItself) outbox().failure(ctx, 'recording:' + id, 'recording', 'Recording (writing it down)', failed, ex);
     }
   }
   s.jobs.delete(id);
@@ -517,10 +524,13 @@ async function writeAll(ctx, job, entry, pcm, end) {
   // Busy answers (429, 5xx) are tried again here, switching to the fallback model, not inside the call.
   control.busyTries = 0;
   const plan = busyPlan(first, ctx.profile.fallbackModel(first));
+  let away = false; // OpenRouter couldn't write a part down, Soniox could: it gets the rest.
   for (let part = 1; entry.offset() < end; part++) {
     const chunk = audioFiles.readChunk(pcm, entry.offset()),
       firstTry = Date.now();
-    for (let round = 0; ; round++) {
+    let given = null,
+      done = false;
+    for (let round = 0; !away; round++) {
       if (control.cancelled() || !app(ctx).alive) throw new Cancelled();
       const use = plan[round][0];
       entry.beginRequest();
@@ -542,15 +552,19 @@ async function writeAll(ctx, job, entry, pcm, end) {
           entry.step('speech', use, ms, null, why);
           flow.log(n, at, 'speech', target, ms, why);
           saveJob(ctx, entry);
-          throw ex;
+          if (ex instanceof Cancelled || control.cancelled()) throw ex;
+          given = ex;
+          break;
         }
         // Nothing was written down; a 429 or 503 wasn't run, so it wasn't charged either.
         if (notRun(ex.status)) n.unconfirmed = Math.max(0, (Number(n.unconfirmed) || 0) - 1);
         entry.step('speech', use, ms, null, ex.message);
         flow.log(n, at, 'speech', target, ms, ex.message);
         saveJob(ctx, entry);
-        if (round + 1 >= plan.length)
-          throw new Error(tr('Tried %1$d times over %2$d s (%3$s), all busy. Last answer: %4$s', round + 1, Math.ceil((Date.now() - firstTry) / 1000), models(plan), ex.message), { cause: ex });
+        if (round + 1 >= plan.length) {
+          given = new Error(tr('Tried %1$d times over %2$d s (%3$s), all busy. Last answer: %4$s', round + 1, Math.ceil((Date.now() - firstTry) / 1000), models(plan), ex.message), { cause: ex });
+          break;
+        }
         const next = plan[round + 1][0],
           pause = Math.max(plan[round + 1][1], next === use ? Math.min(ex.retryAfterMs || 0, 60_000) : 0);
         plan[round + 1] = [next, pause];
@@ -565,8 +579,44 @@ async function writeAll(ctx, job, entry, pcm, end) {
       flow.log(n, at, 'speech', target, ms, null);
       if (use !== first) n.fallbackUsed = use;
       saveJob(ctx, entry); // Text, cost and resume offset commit together.
+      done = true;
       break;
     }
+    if (done) continue;
+    // Not with OpenRouter: your own key for Soniox, which is another account.
+    if (!away && !sonioxFile.ready(ctx)) throw given;
+    if (control.cancelled() || !app(ctx).alive) throw new Cancelled();
+    if (!away) control.retrying(1, 0, tr('now with %1$s', 'Soniox'));
+    entry.beginRequest();
+    saveJob(ctx, entry);
+    const at = Date.now(),
+      use = sonioxFile.MODEL,
+      target = use + ' · part ' + part + ' · ' + audioFiles.elapsed(((chunk.nextOffset - entry.offset()) * 1000) / BYTES_PER_SECOND);
+    job.parts = part;
+    job.tries++;
+    job.used = use;
+    let result;
+    try {
+      result = await sonioxFile.transcribe(ctx, chunk.wav, words, control);
+    } catch (ex) {
+      const ms = Date.now() - at,
+        why = sonioxFile.why(ex);
+      n.unconfirmed = Math.max(0, (Number(n.unconfirmed) || 0) - 1);
+      entry.step('speech', use, ms, null, why);
+      flow.log(n, at, 'speech', target, ms, why);
+      saveJob(ctx, entry);
+      if (ex instanceof Cancelled || control.cancelled()) throw ex;
+      if (!given) throw new Error(tr("Soniox couldn't do it either: %1$s", why), { cause: ex });
+      throw new Error(sonioxFile.both(withDetail(friendly(given), given), ex), { cause: given });
+    }
+    away = true;
+    const ms = Date.now() - at;
+    entry.accept(result, chunk.nextOffset);
+    entry.addCost('sonioxCost', result.cost);
+    entry.step('speech', use, ms, result.cost, null);
+    flow.log(n, at, 'speech', target, ms, null);
+    n.fallbackUsed = use;
+    saveJob(ctx, entry);
   }
 }
 
@@ -595,8 +645,10 @@ function finished(ctx, job, failed, cancelled, empty, another) {
       fs.rmSync(recording(ctx, id), { force: true });
       if (e) update(ctx, id, (x) => Object.assign(x.json, { status: 'redo failed', transcribeFailed: failed }));
       notice(tr('Redo failed: %1$s The text is unchanged; you can try again.', failed));
-    } else if (e) problems.notWritten(ctx, e, failed); // Fail loudly, until it's written down or discarded.
+    } else if (e && !job.byItself) problems.notWritten(ctx, e, failed); // Fail loudly, until it's written down or discarded.
   }
+  // The next one that waits follows at once when this one worked; else the service may still be away.
+  if (ctx.hub && ctx.hub.writeAgain) ctx.hub.writeAgain(failed === null ? 0 : 60_000);
 }
 
 // ------------------------------------------------------------------ in words
@@ -650,7 +702,7 @@ async function stop(ctx) {
 }
 
 const API = {
-  update, changeByRequest, save, load, exists, recent, versions, delete: remove, model, hintWords, requireKey, sendNote, recordings, recording, transcribing, unfinished, markOrphans, write, redo, stopTrying, discard, settleNothing, start, stop,
+  update, changeByRequest, save, load, exists, recent, versions, delete: remove, model, hintWords, requireKey, sendNote, recordings, recording, transcribing, busy, unfinished, markOrphans, write, redo, stopTrying, discard, settleNothing, start, stop,
 };
 
 /** The same functions with ctx filled in: writer.load(id), writer.update(id, change)… */

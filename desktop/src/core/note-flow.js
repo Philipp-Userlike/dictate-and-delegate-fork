@@ -263,10 +263,42 @@ function speechFailed(n, why, now) {
   if (!has(n, 'speechFailedAt')) n.speechFailedAt = now;
   n.speechLastTry = now;
   n.speechTries = num(n.speechTries) + 1;
+  delete n.speechCut;
 }
+
+/** A try begins: the last failure stops showing, and is kept in case this try is cut off. */
+function speechBegins(n) {
+  if (has(n, 'transcribeFailed')) n.speechBefore = n.transcribeFailed;
+  delete n.transcribeFailed;
+  delete n.speechCut;
+}
+
+/** The app was stopped in the middle of a try: it counts as a failed one, so it's tried again by itself, and later each time should it be what stops the app. */
+function speechCut(n, now) {
+  speechFailed(n, n.speechBefore || tr('The app was closed before it was done.'), now);
+  n.speechCut = true;
+}
+
+/** The waits before a recording that couldn't be written down is tried again by itself; the last one again and again. */
+const AGAIN_MS = [60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000, 6 * 60 * 60_000];
+
+/**
+ * When a recording that couldn't be written down is tried again by itself; -1: only when you say so (it
+ * didn't fail, you stopped it, or it was cut off without Stop). Its age doesn't matter: it's only written
+ * down. Whether it's sent then is another question (fresh).
+ */
+function againAt(n) {
+  const tries = num(n.speechTries);
+  if (n.status !== 'needs attention' || !has(n, 'transcribeFailed') || tries < 1 || has(n, 'stoppedAt') || n.interrupted) return -1;
+  return num(n.speechLastTry) + againMs(tries);
+}
+
+/** The wait after so many failed tries. */
+const againMs = (tries) => AGAIN_MS[Math.max(1, Math.min(tries, AGAIN_MS.length)) - 1];
 
 function speechDone(n) {
   delete n.transcribeFailed;
+  delete n.speechBefore;
 }
 
 // ------------------------------------------------------------------ the note's log
@@ -365,7 +397,7 @@ function status(n, now, transcribing, audioKept, to) {
           (tries > 1
             ? tr('not written down (%1$d rounds of tries, last at %2$s): %3$s The audio is kept.', tries, clock(num(n.speechLastTry)), failed)
             : tr('not written down: %1$s The audio is kept.', failed)) +
-          (forAssistant ? ' ' + tr("It goes to %1$s once it's written down.", to) : ''),
+          (!forAssistant ? '' : ' ' + (fresh(n, now) ? tr("It goes to %1$s once it's written down.", to) : tr("Once it's written down it waits for your Send."))),
         problem: true,
       };
     }
@@ -521,6 +553,7 @@ module.exports = {
   unanswered,
   settle,
   speechFailed,
+  againAt, againMs, speechBegins, speechCut,
   speechDone,
   log,
   event,

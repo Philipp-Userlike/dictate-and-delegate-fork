@@ -76,7 +76,7 @@ function net(described) {
 function what(logged) {
   const is = (start) => String(logged).startsWith(start);
   if (is('link data')) return null; // Its own deliveries would never end.
-  if (is('OpenRouter transcribe')) return 'transcribe';
+  if (is('OpenRouter transcribe') || is('Soniox transcribe')) return 'transcribe';
   if (is('OpenRouter chat') || is('Anthropic')) return 'refine';
   if (is('Jev')) return 'jev';
   if (is('TTS')) return 'tts';

@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { Hub } = require('../../src/core/hub');
 const writer = require('../../src/core/writer');
+const sonioxFile = require('../../src/core/soniox-file');
 
 /** ctx: from app(). Gives ctx its hub, and ctx.told: what was told as a problem. */
 function hubOn(ctx, { ready = true } = {}) {
@@ -23,6 +24,7 @@ function hubOn(ctx, { ready = true } = {}) {
     links: { quietly: () => null, warm() {}, cool() {} },
     access: { missing: () => '', models: () => null },
     openRouter: ctx.openRouter,
+    soniox: { ready: () => sonioxFile.ready(ctx), transcribe: (...a) => sonioxFile.transcribe(ctx, ...a), both: sonioxFile.both, MODEL: sonioxFile.MODEL },
     attachments: ctx.attachments,
     archive: ctx.archive,
     assistantName: () => 'Ada',

@@ -22,6 +22,12 @@ const FINAL_MS = 4000;
 const person = (i) => i.who === 'ME' || i.who === 'OTHER';
 const sentence = (why) => require('./places').sentence(why);
 
+/** Without a word because there was none: not when writing it down or saving it failed. */
+function heardNothing(s) {
+  const status = (s.entry && s.entry.json.status) || '';
+  return status === 'no speech' || !s.problem;
+}
+
 class Board extends EventEmitter {
   constructor({ hub, shell, over = false, now = () => Date.now() }) {
     super();
@@ -162,7 +168,7 @@ class Board extends EventEmitter {
       if (s.view.line === 'CONNECTING') return tr("Connecting… it's recording already.");
       return this.over ? tr("Say something. It's written down here.") : tr("Say something. It's written down here.\n\nClick a robot to have it do something with what you say: it gets it when you click Send or Stop.");
     }
-    return s.writing ? tr('Writing it down…') : tr('No speech recognized.');
+    return s.writing ? tr('Writing it down…') : s.entry && s.entry.json.status === 'audio discarded' ? tr('You discarded the audio; nothing was written down or sent.') : heardNothing(s) ? tr('No speech recognized.') : tr('No text yet');
   }
 
   // ---------------------------------------------------------------- the app's window: above the chat

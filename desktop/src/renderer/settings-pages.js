@@ -424,7 +424,8 @@ function pageService(root) {
       p('The next one takes over by itself, and the recording says so. If all are off, what was missed is written down after you stop. Inworld and ElevenLabs both run on your OpenRouter key: when its credit is used up, neither works.', 'muted small gap-8'),
     ]);
   }
-  add(root, [label('Afterwards, from the recording'), card('list', row({ title: S.labels.speech, sub: 'Writes down what was missed live, for example after a lost connection', onclick: () => open('models') }))]);
+  add(root, [label('Afterwards, from the recording'), card('list', row({ title: S.labels.speech, sub: 'Writes down what was missed live, for example after a lost connection', onclick: () => open('models') })),
+    p((S.sonioxAfter ? 'If OpenRouter can’t do it at all, Soniox does, as long as it’s on above. ' : '') + 'What fails is tried again by itself.', 'muted small gap-8')]);
 }
 
 const KEY_PAGES = {

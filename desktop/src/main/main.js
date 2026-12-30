@@ -506,7 +506,7 @@ function start() {
         const e = ctx.history.list(100, 0).find((n) => n.json.status === 'needs attention' && concerns(n.json, to) && fs.existsSync(require('../core/writer').recording(ctx, n.id())));
         if (!e) return null;
         const file = require('../core/writer').recording(ctx, e.id());
-        return { id: e.id(), bytes: fs.statSync(file).size, read: () => fs.promises.readFile(file) };
+        return { id: e.id(), created: e.json.created, why: e.json.transcribeFailed, bytes: fs.statSync(file).size, read: () => fs.promises.readFile(file) };
       },
       inCall: (to) => !!hub && hub.callWith() === to,
       onChange: () => ctx.emit('settings', 'everything'),

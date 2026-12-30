@@ -204,8 +204,42 @@ public class NoteFlowTest {
     assertTrue(s.line(), s.line().startsWith("For Personal: not written down"));
     assertTrue(s.line(), s.line().contains("HTTP 429"));
     assertTrue(s.line(), s.line().contains("goes to Personal once it's written down"));
+    // Too old to go by itself: it doesn't say it will.
+    s = NoteFlow.status(n, T + 60 * MIN, false, true, "Personal", BERLIN);
+    assertTrue(s.line(), s.line().contains("waits for your Send") && !s.line().contains("It goes to"));
     assertEquals("Personal · failed: writing down", NoteFlow.badge(n, T + 300_000, false, true, "Personal"));
     assertEquals("writing down", NoteFlow.badge(n, T + 300_000, true, true, "Personal"));
+  }
+
+  @Test
+  public void onlyWhatFailedIsTriedAgainByItselfAndLaterEachTime() throws Exception {
+    JSONObject n = note(T, 180).put("status", "needs attention");
+    assertEquals("not tried yet", -1, NoteFlow.againAt(n));
+    NoteFlow.speechFailed(n, "No connection.", T);
+    assertEquals(T + MIN, NoteFlow.againAt(n));
+    NoteFlow.speechFailed(n, "No connection.", T + MIN);
+    assertEquals(T + 3 * MIN, NoteFlow.againAt(n));
+    n.put("speechTries", 50);
+    assertEquals(T + 361 * MIN, NoteFlow.againAt(n));
+    for (String[] no : new String[][] {{"stoppedAt", "5"}, {"interrupted", "true"}, {"status", "complete"}}) assertEquals(-1, NoteFlow.againAt(new JSONObject(n.toString()).put(no[0], no[1])));
+  }
+
+  @Test
+  public void aTryTheAppWasStoppedInCountsAsAFailedOneAndTheReasonStays() throws Exception {
+    JSONObject n = note(T, 180).put("status", "needs attention");
+    NoteFlow.speechFailed(n, "No connection.", T);
+    NoteFlow.speechBegins(n);
+    assertFalse(n.has("transcribeFailed"));
+    NoteFlow.speechCut(n, T + MIN);
+    assertEquals("No connection.", n.getString("transcribeFailed"));
+    assertTrue(n.getBoolean("speechCut"));
+    assertEquals(T + 3 * MIN, NoteFlow.againAt(n));
+    NoteFlow.speechBegins(n);
+    NoteFlow.speechDone(n);
+    assertFalse(n.has("speechBefore") || n.has("speechCut") || n.has("transcribeFailed"));
+    JSONObject first = note(T, 180).put("status", "needs attention");
+    NoteFlow.speechCut(first, T);
+    assertEquals(T + MIN, NoteFlow.againAt(first));
   }
 
   @Test

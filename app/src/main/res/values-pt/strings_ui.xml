@@ -75,6 +75,7 @@
     <string name="t_13af50f0" formatted="false">A partir da próxima gravação, o que disseres irá para o MAI através da conta da Vercel a que esta chave pertence. Continua só se for a tua.</string>
     <string name="t_13f11ba3" formatted="false">Desligado</string>
     <string name="t_1430f124" formatted="false">Carregar as definições de um ficheiro</string>
+    <string name="t_14984566" formatted="false">É tentado de novo automaticamente.</string>
     <string name="t_14abf2c9" formatted="false">Esquecer este link?</string>
     <string name="t_14b224ad" formatted="false">Escrever o que faltou</string>
     <string name="t_1515cfb6" formatted="false">Sem resultados.</string>
@@ -673,7 +674,9 @@
     <string name="t_afc8f31b" formatted="false">Este telemóvel não tem nenhuma aplicação para escolher um ficheiro.</string>
     <string name="t_b01f4f95" formatted="false">Concluído</string>
     <string name="t_b0ad5840" formatted="false">Ainda sem modelos.</string>
+    <string name="t_b0aeebfa" formatted="false">O que falha é tentado de novo automaticamente.</string>
     <string name="t_b0c515f3" formatted="false">✓  Ativado</string>
+    <string name="t_b0c84606" formatted="false">Se o OpenRouter não conseguir, a Soniox fá-lo, desde que esteja ativada acima. O que falha é tentado de novo automaticamente.</string>
     <string name="t_b1513f45" formatted="false">As vozes passam pela OpenRouter com a tua chave; o que custam está nos detalhes de cada gravação e em Custos. A voz do Android funciona sem internet e entra quando a OpenRouter falha. Quando uma voz falha, a janela diz porquê.</string>
     <string name="t_b214280c" formatted="false">Eliminar modelo</string>
     <string name="t_b23526a1" formatted="false">Não foi possível contactar %1$s. Verifica a tua ligação à internet e tenta de novo.</string>
@@ -816,6 +819,7 @@
     <string name="t_d7915f9f" formatted="false">• Com as tuas próprias chaves nada passa por um servidor desta app. Para escrever o que disseste, a gravação vai diretamente para o OpenRouter com a tua chave e daí para o fornecedor do modelo de voz. Se tiveres modelos de texto, o texto vai pelo mesmo caminho para o Jev, um modelo rápido que escolhe o que nomeaste, com os nomes dos teus modelos. Quando o dás ao assistente integrado, vai para o modelo de texto, com o que contaste de ti ao Dictate &amp; Delegate, as tuas palavras, o modelo que nomeaste e o que anexaste.\n• Com um assistente escolhido, o texto também vai para o Jev quando termina com a tua palavra de envio, para saber se era essa a intenção.\n• Enquanto gravas, o som vai para o serviço em direto: Soniox com a tua chave, MAI pela Vercel com a tua chave ou Inworld ou ElevenLabs pelo OpenRouter. Se o que escolheste não funcionar, vai para o que o substitui (Modelos de transcrição). O que é traduzido ou lido em voz alta vai pelo OpenRouter para os modelos que o fazem.\n• Com a tua própria chave Anthropic, o assistente integrado vai diretamente para a Anthropic.</string>
     <string name="t_d839c2bd" formatted="false">O Android fechou a app por volta das %1$s. O que foi dito até então está guardado.</string>
     <string name="t_d84148b6" formatted="false">Vai para %1$s assim que estiver transcrita.</string>
+    <string name="t_083f77f9" formatted="false">Depois de transcrita, espera pelo teu «Enviar».</string>
     <string name="t_d8427f19" formatted="false">A tua chave do OpenRouter</string>
     <string name="t_d84993bf" formatted="false">Gera um link de utilização única</string>
     <string name="t_d8be3272" formatted="false">Guardado por 7 dias.</string>
@@ -930,6 +934,7 @@
     <string name="t_f23a5730" formatted="false">Adiciona primeiro a tua chave OpenRouter nas Definições do Dictate &amp; Delegate.</string>
     <string name="t_f23c50ef" formatted="false">Ler em voz alta não funciona agora: a voz não responde e este telemóvel não tem voz própria.</string>
     <string name="t_f2afb313" formatted="false">Enquanto gravas, uma pequena janela fica sobre as outras apps: para aí, depois insere o texto ou dá-o a um assistente. Para a permitir, o Android mostra uma lista de apps: toca em Dictate &amp; Delegate, liga-a e volta.</string>
+    <string name="t_f2b58923" formatted="false">A Soniox também não conseguiu: %1$s</string>
     <string name="t_f31297cb" formatted="false">A tua chave Soniox</string>
     <string name="t_f31daf2d" formatted="false">Custo até agora %1$s</string>
     <string name="t_f33f0653" formatted="false">Não tens créditos suficientes para isto. Pede mais a quem te convidou ou usa as tuas próprias chaves (Definições → Serviços e chaves).</string>

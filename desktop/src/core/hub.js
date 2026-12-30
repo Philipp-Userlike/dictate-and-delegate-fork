@@ -17,6 +17,7 @@
 //   problem({id, title, text}), resolved(id), credits(left, low)
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
@@ -47,6 +48,8 @@ const NO_CREDIT_LEFT = 16 * 1024 * 1024;
 
 const person = (i) => i.who === 'ME' || i.who === 'OTHER';
 const blank = (t) => !String(t || '').trim();
+/** No address but this computer's own. */
+const offline = () => !Object.values(os.networkInterfaces()).flat().some((a) => a && !a.internal && !a.address.startsWith('fe80'));
 
 class Hub extends EventEmitter {
   constructor(parts) {
@@ -68,6 +71,12 @@ class Hub extends EventEmitter {
     this.sends = new SerialQueue();
     this.prices = new SerialQueue();
     this.networkAt = 0;
+    this.networks = 0; // How often it changed: the clock may be set back.
+    /** How often stretches of a recording failed since the app's start, and those that are looked at again. */
+    this.fillTries = new Map();
+    this.fillWaits = new Set();
+    /** The last try by itself of each recording since the app's start, { at, tries }: also when its note can't be saved (a full disk). */
+    this.tried = new Map();
     this.names = (x) => this.name(x);
   }
 
@@ -117,6 +126,7 @@ class Hub extends EventEmitter {
   networkChanged() {
     if (this.now) this.now.session.networkChanged();
     this.networkAt = Date.now();
+    this.networks++;
     this.later(3000, () => this.fillAll());
   }
 
@@ -139,7 +149,7 @@ class Hub extends EventEmitter {
     const writing = this.writer.transcribing(id) || status === 'pending';
     let problem = '';
     if (unsaved) problem = tr('Not saved yet. Its sound is kept, and saving is tried again.');
-    else if (!writing && status === 'needs attention') problem = j.transcribeFailed || tr('Not written down yet.');
+    else if (!writing && status === 'needs attention') problem = (j.transcribeFailed || tr('Not written down yet.')) + (flow.againAt(j) < 0 ? '' : ' ' + tr("It's tried again by itself."));
     else if (status === 'no speech') problem = j.silent || '';
     else if ('finalFailed' in j) problem = tr('This is the live text; writing it down more accurately failed: %1$s', j.finalFailed);
     const again = (status === 'needs attention' && fs.existsSync(this.writer.recording(id))) || 'finalFailed' in j;
@@ -551,6 +561,9 @@ class Hub extends EventEmitter {
             this.archive.retain(id, sound);
             fs.rmSync(sound, { force: true });
           }
+        } else if (x.json.status === 'pending') {
+          x.json.status = 'needs attention'; // Its job couldn't save that.
+          flow.speechFailed(x.json, failed, now);
         }
       });
     } catch (ex) {
@@ -995,8 +1008,8 @@ class Hub extends EventEmitter {
 
   // ---------------------------------------------------------------- stretches that aren't written down
 
-  /** A stretch of a recording's sound, by the accurate model. "" when it's only silence. */
-  async transcribe(pcm, from, to, maxMs, cost, signal, model = this.writer.model(), hints = this.writer.hintWords()) {
+  /** A stretch of a recording's sound, by the accurate model. "" when it's only silence. soniox: the recording on which it's noted when your own key for Soniox does what OpenRouter can't; '': it doesn't. */
+  async transcribe(pcm, from, to, maxMs, cost, signal, model = this.writer.model(), hints = this.writer.hintWords(), soniox = '') {
     const part = path.join(this.tmp, `part-${crypto.randomUUID()}.pcm`);
     try {
       cut(pcm, part, from * BYTES_PER_MS, to * BYTES_PER_MS);
@@ -1005,7 +1018,28 @@ class Hub extends EventEmitter {
       const text = [], budget = this.openRouter.control(maxMs, signal);
       for (let at = 0; at < size - (size % 2); ) {
         const chunk = audioFiles.readChunk(part, at);
-        const r = await this.openRouter.transcribe(chunk.wav, model, hints, budget);
+        let r;
+        const began = Date.now();
+        try {
+          r = await this.openRouter.transcribe(chunk.wav, model, hints, budget);
+        } catch (ex) {
+          if (!soniox || ex.name === 'Cancelled' || budget.cancelled() || !this.soniox || !this.soniox.ready()) throw ex;
+          this.log("chat: OpenRouter couldn't write a part down, now with Soniox: " + ex.message);
+          const why = this.writer.withDetail(this.writer.friendly(ex), ex), then = Date.now();
+          try {
+            r = await this.soniox.transcribe(chunk.wav, hints, budget);
+          } catch (no) {
+            if (no.name === 'Cancelled') throw no;
+            throw new Error(this.soniox.both(why, no), { cause: ex });
+          }
+          // It says which service had the sound, and what that cost.
+          this.note(soniox, (e) => {
+            flow.log(e.json, began, 'speech', model + ' · a stretch', then - began, why);
+            flow.log(e.json, then, 'speech', this.soniox.MODEL + ' · a stretch', Date.now() - then, null);
+            e.json.fallbackUsed = this.soniox.MODEL;
+            e.addCost('sonioxCost', r.cost);
+          });
+        }
         cost(r.cost);
         if (!blank(r.text)) text.push(r.text.trim());
         at = chunk.nextOffset;
@@ -1029,12 +1063,12 @@ class Hub extends EventEmitter {
       if (!fs.existsSync(pcm) || this.fillingNow.has(key)) continue;
       this.fillingNow.add(key);
       this.hold(id);
-      const { from, to, part } = g, began = Date.now();
+      const { from, to, part } = g, { networks } = this;
       this.work(async () => {
         let text = null, why = '';
         try {
           if (!this.openRouter.ready()) throw new Error(tr('Writing it down afterwards needs an OpenRouter key or the cloud.'));
-          text = await this.transcribe(pcm, from, to, 60_000, (c) => this.cost(id, c));
+          text = await this.transcribe(pcm, from, to, 60_000, (c) => this.cost(id, c), undefined, undefined, undefined, id);
         } catch (ex) {
           why = this.writer.withDetail(this.writer.friendly(ex), ex);
         }
@@ -1054,10 +1088,23 @@ class Hub extends EventEmitter {
         this.settleSound(id);
         this.ask(id);
         // The network changed while this was still trying over the old one.
-        if (text === null && this.networkAt > began) this.fill(id);
+        if (text === null && this.networks !== networks) this.fill(id);
+        else if (text === null) this.fillLater(id);
+        else this.fillTries.delete(id);
       });
     }
     if (!any) this.settleSound(id);
+  }
+
+  /** What failed is tried again by itself, later each time, also when the network stays the same. */
+  fillLater(id) {
+    if (this.fillWaits.has(id)) return;
+    this.fillWaits.add(id);
+    this.fillTries.set(id, (this.fillTries.get(id) || 0) + 1);
+    this.later(flow.againMs(this.fillTries.get(id)), () => {
+      this.fillWaits.delete(id);
+      this.fill(id);
+    });
   }
 
   /** The recording's own file goes once everything in it is written down. */
@@ -1100,7 +1147,55 @@ class Hub extends EventEmitter {
     this.later(20_000, () => this.saveAgain(id));
   }
 
+  /**
+   * Recordings that couldn't be written down are tried again by themselves, one after the other, the newest
+   * first: when it's time (note-flow's againAt), which is looked at from the app's start on, and at once when
+   * the network changed since the last try. Only written down: what is old goes to no assistant by itself. Not while
+   * something is being recorded, and not without a network. notBefore: ms from now.
+   */
+  writeAgain(notBefore = 0) {
+    clearTimeout(this.again);
+    this.again = null;
+    const look = (ms) => (this.again = this.later(ms, () => this.writeAgain()));
+    if (notBefore > 0) return void look(notBefore);
+    const waits = this.writer.unfinished();
+    if (this.writer.busy()) return; // Its end comes here.
+    let next = Infinity;
+    for (const id of waits) {
+      const e = this.writer.load(id), at = Date.now(), t = this.tried.get(id);
+      let due = e ? flow.againAt(e.json) : -1;
+      if (due < 0) continue;
+      let last = Number(e.json.speechLastTry) || 0;
+      if (t && t.at > last) due = (last = t.at) + flow.againMs(t.tries); // How it went couldn't be saved.
+      this.networkAt = Math.min(this.networkAt, at); // Once for each change, also with the clock set back since.
+      // The network is another one, or the clock was set back. Not what the app was stopped in: it may be why.
+      if (last > at || (last < this.networkAt && !e.json.speechCut)) due = at;
+      const wait = due - at;
+      if (wait > 0) {
+        next = Math.min(next, wait);
+        continue;
+      }
+      if (this.now) {
+        next = Math.min(next, 60_000);
+        break;
+      }
+      if (offline() || !this.openRouter.ready()) return; // The network's return comes here, and the next start.
+      this.tried.set(id, { at, tries: Math.max(t ? t.tries : 0, Number(e.json.speechTries) || 0) + 1 });
+      try {
+        this.writer.write(id, true);
+      } catch (ex) {
+        if (t) this.tried.set(id, t); // That was no try.
+        else this.tried.delete(id);
+        this.log("chat: a recording isn't tried again now: " + ex.message);
+        look(15 * 60_000);
+      }
+      return;
+    }
+    if (next < Infinity) look(next);
+  }
+
   fillAll() {
+    this.writeAgain();
     for (const id of new Set(this.files().map((f) => path.basename(f).split('.')[0]))) {
       this.saveAgain(id);
       this.fill(id);

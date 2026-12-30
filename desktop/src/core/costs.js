@@ -7,6 +7,7 @@ const { tr } = require('./util');
 const { credits: creditWords } = require('./money');
 const { Spending, Price } = require('./spending');
 const talkAccess = require('./talk-access');
+const { MODEL: SONIOX_FILE } = require('./soniox-file');
 
 const DAYS = 14, DAY = 86_400_000, FRESH_MS = 60_000;
 /** What a service said last, and when: shown at once, and still there when it can't be asked. */
@@ -220,6 +221,7 @@ function usage(ctx, entries, monthsAgo, names) {
     }
     // What was written down live never went to the model for recordings.
     if (e.speechCost() > 0 || (!e.json.chat && e.duration() > 0)) spent(names.speech(e.model()), false, e.speechCost(), false, e.duration());
+    spent(names.speech(SONIOX_FILE), true, e.sonioxCost());
     spent(tr('Reading aloud') + ' · ' + names.voice(String(e.json.voiceModel || '')), Number(e.json.voiceApprox) > 0, e.voiceCost());
     spent(names.text(String(e.json.textModel || '')), false, e.textCost());
     spent(tr('Request check of earlier versions'), false, e.routeCost());
@@ -261,6 +263,7 @@ function behind(ctx, versions, names, stepLine) {
     if (e.cloudLive() > 0) parts.push(tr('Live text · %1$s', tr('cloud')) + ' · ≈' + credits(e.cloudLive()));
     if ('parts' in e.json && !kinds.has('speech') && !kinds.has('jev')) {
       if (e.speechCost() > 0) parts.push(names.speech(e.model()) + ' · ' + part(ctx, e, e.speechCost()));
+      if (e.sonioxCost() > 0) parts.push(names.speech(SONIOX_FILE) + ' · ≈' + exact(e.sonioxCost()));
       if (e.jevCost() > 0) parts.push('Jev · ' + part(ctx, e, e.jevCost()));
     }
     if (e.translateCost() > 0) parts.push(tr('Translating') + ' · ' + part(ctx, e, e.translateCost()));
