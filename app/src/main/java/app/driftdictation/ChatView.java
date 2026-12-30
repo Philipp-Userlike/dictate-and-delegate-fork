@@ -171,6 +171,7 @@ final class ChatView extends FrameLayout {
     View was = from;
     from = begin == null ? null : begin.view;
     if (from != was && (few || atEnd && !still.on)) toEnd(); // While somebody reads along, Still knows when to move.
+    if (still.on) scroll.requestLayout(); // A word that fits its line changes no height, but may be the one to move on for.
     empty.setText(hint);
     empty.setVisibility(order.isEmpty() && !hint.isEmpty() ? VISIBLE : GONE);
   }

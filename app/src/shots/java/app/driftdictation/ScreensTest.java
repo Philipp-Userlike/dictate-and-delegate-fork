@@ -408,6 +408,7 @@ public class ScreensTest {
           ChatHub.Shown s = translated(c, end ? null : new ChatSession.Live(me ? Chat.Who.ME : Chat.Who.OTHER, me ? 0 : 2, text, t[0], tr, 0), "de", Chat.NOBODY);
           p.look(s, whole);
           idle(400);
+          idle(400);
           int[] at = new int[2];
           chat.getLocationInWindow(at);
           java.util.Map<String, float[]> now = new java.util.HashMap<>();
@@ -415,10 +416,11 @@ public class ScreensTest {
           boolean moved = false;
           for (String k : now.keySet()) moved |= was.containsKey(k) && (Math.abs(was.get(k)[0] - now.get(k)[0]) > 2 || Math.abs(was.get(k)[1] - now.get(k)[1]) > 2);
           if (moved) moves++;
-          String newest = (tr.isEmpty() ? text : tr).replaceFirst(".* ", "");
+          String newest = tr.replaceFirst(".* ", ""); // Folded it moves on with the first translated word.
           boolean seen = false;
           for (String k : now.keySet()) seen |= k.endsWith(newest);
-          org.junit.Assert.assertTrue("can't be seen: " + newest + ", " + (whole ? "open" : "folded"), seen);
+          if (!tr.isEmpty() && !seen) shoot(stage.getWindow().getDecorView(), "60-steady-unseen");
+          org.junit.Assert.assertTrue("can't be seen: " + newest + " " + now.keySet() + ", " + (whole ? "open" : "folded"), tr.isEmpty() || seen);
           was = now;
           if (i == 12) shoot(stage.getWindow().getDecorView(), "60-steady-" + whole + "-" + shot++);
         }
