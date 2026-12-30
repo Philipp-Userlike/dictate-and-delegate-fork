@@ -107,6 +107,7 @@
     <string name="t_1a703323" formatted="false">Ce n\'est pas un lien complet : il commence par https:// et se termine par un # et une clé.</string>
     <string name="t_1aa15922" formatted="false">Cela déconnecte aussi ce téléphone du cloud. Le compte cloud reste actif avec ses crédits ; supprime-le depuis sa propre page.</string>
     <string name="t_1ab3fffc" formatted="false">%1$s pas encore transcrites. %2$s Touche pour réessayer.</string>
+    <string name="t_1b47ae2e" formatted="false">Masquer le texte</string>
     <string name="t_1b75a437" formatted="false">Ça t\'attend : ouvre-le pour le lire, puis envoie-le.</string>
     <string name="t_1b81f4cf" formatted="false">Plus tard ›</string>
     <string name="t_1ba75742" formatted="false">Tes derniers mots dans un appel ne sont pas arrivés à %1$s. Ouvre-le pour les lire et les envoyer.</string>
@@ -720,6 +721,7 @@
     <string name="t_b95f3f58" formatted="false">Celui du téléphone, ou d’un casque Bluetooth pendant la lecture des réponses</string>
     <string name="t_b99de9e8" formatted="false">Aucune clé Anthropic configurée.</string>
     <string name="t_b9ab862c" formatted="false">Comme au téléphone. Pour les casques.</string>
+    <string name="t_b9bde03c" formatted="false">À l’écoute</string>
     <string name="t_ba9e20d4" formatted="false">Le son n\'existe plus. Le texte obtenu jusque-là est dans l\'historique.</string>
     <string name="t_bb72c083" formatted="false">Connecter</string>
     <string name="t_bbb4c248" formatted="false">Autre chose que Dictate &amp; Delegate devrait savoir ?</string>
@@ -810,6 +812,7 @@
     <string name="t_d2be91b6" formatted="false">Transcription, puis envoi à %1$s</string>
     <string name="t_d2c0aec0" formatted="false">Fermer</string>
     <string name="t_d320ee21" formatted="false">Quand tu parles</string>
+    <string name="t_d3562da9" formatted="false">Afficher le texte</string>
     <string name="t_d3753cb2" formatted="false">Ouvrir l’AI Gateway de Vercel</string>
     <string name="t_d427e0ec" formatted="false">%1$d min</string>
     <string name="t_d45dc655" formatted="false">Supprimer le son gardé</string>

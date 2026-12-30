@@ -27,7 +27,9 @@ import java.util.concurrent.Executors;
 
 /**
  * The small window over other apps: one row of buttons and the last lines of the chat. Its size never
- * changes by itself; the expand button shows more of it, as high and as wide as you drag it. It never takes the
+ * changes by itself; the expand button shows more of it, as high and as wide as you drag it. While you
+ * talk with an assistant the same button then makes it a bar without the chat: how it stands or the
+ * words you are saying, Stop and Send. It never takes the
  * focus, so the cursor stays in the app you're in.
  */
 final class ChatPanel implements ChatRow.Host {
@@ -37,7 +39,9 @@ final class ChatPanel implements ChatRow.Host {
   static final long FINAL_MS = 4000;
   /** The row, a line about how it stands, and three lines of the text or the chat with their head. */
   private static final int WHOLE = 158;
-  private static final String LEFT = "chatX", TOP = "chatY", HEIGHT = "chatHeight", WIDTH = "chatWidth";
+  /** The bar's height; and how much narrower it is while you talk: it has no Close button then, and the size button stays where it was. */
+  private static final int BAR = 52, NARROWER = 38;
+  private static final String LEFT = "chatX", TOP = "chatY", HEIGHT = "chatHeight", WIDTH = "chatWidth", AS_BAR = "chatBar";
 
   private final Context context;
   private final ChatHub hub;
@@ -55,6 +59,15 @@ final class ChatPanel implements ChatRow.Host {
   private final Handler main = new Handler(Looper.getMainLooper());
   private static final ExecutorService INSERTER = Executors.newSingleThreadExecutor(r -> new Thread(r, "insert"));
   private boolean on, expanded, inserting;
+  /** wantsBar: you chose the bar for this chat. talk: an assistant is in the chat, or was at Stop; the bar needs both. bar: the window is one now. */
+  private boolean wantsBar, talk, bar, live;
+  /** Another service writes than the chosen one: the bar tells it for this long before your words take the line again. */
+  private static final long INSTEAD_MS = 6000;
+  private String instead = "";
+  private long insteadAt;
+  /** A second tap right after it became the bar, or the text again, would hit another button than the one you see. */
+  private static final long SETTLE_MS = 400;
+  private long resized = -SETTLE_MS;
   private String message = "", of = "";
   private boolean messageBad;
   /** The answer you tapped "new" for. */
@@ -149,11 +162,18 @@ final class ChatPanel implements ChatRow.Host {
   private final class Drag extends LinearLayout {
     private float x, y;
     private int fromX, fromY;
-    private boolean moving;
+    /** early: this touch began too soon after the size changed; none of it counts. */
+    private boolean moving, early;
     private final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
 
     Drag(Context c) {
       super(c);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN) early = android.os.SystemClock.elapsedRealtime() - resized < SETTLE_MS;
+      return early || super.dispatchTouchEvent(e);
     }
 
     @Override
@@ -235,12 +255,19 @@ final class ChatPanel implements ChatRow.Host {
   /** Always whole on the screen. */
   private void place() {
     Rect b = windows.getCurrentWindowMetrics().getBounds();
-    int most = b.width() - ui.dp(12);
-    at.width = Math.min(most, Math.max(ui.dp(320), prefs.getInt(WIDTH, ui.dp(480))));
-    at.height = expanded ? Math.max(ui.dp(190), Math.min(prefs.getInt(HEIGHT, ui.dp(340)), Math.round(b.height() * 0.8f))) : ui.dp(WHOLE);
+    int most = b.width() - ui.dp(12), wide = Math.min(most, Math.max(ui.dp(320), prefs.getInt(WIDTH, ui.dp(480))));
+    at.width = bar ? Math.min(wide, ui.dp(480)) - (live ? ui.dp(NARROWER) : 0) : wide;
+    at.height = bar ? ui.dp(BAR) : expanded ? Math.max(ui.dp(190), Math.min(prefs.getInt(HEIGHT, ui.dp(340)), Math.round(b.height() * 0.8f))) : ui.dp(WHOLE);
     at.x = Math.max(0, Math.min(at.x, b.width() - at.width));
     at.y = Math.max(ui.dp(28), Math.min(at.y, b.height() - at.height - ui.dp(24)));
     if (on) windows.updateViewLayout(box, at);
+  }
+
+  /** Where you put it, whatever its size was since. */
+  private void placeAgain() {
+    at.x = prefs.getInt(LEFT, ui.dp(6));
+    at.y = prefs.getInt(TOP, Math.round(windows.getCurrentWindowMetrics().getBounds().height() * 0.12f));
+    place();
   }
 
   void touch() {
@@ -252,6 +279,7 @@ final class ChatPanel implements ChatRow.Host {
   /** Shown while there is a chat for it, unless the chat is open full screen. */
   void update() {
     String id = hub.shown;
+    if (hub.now != null && hub.now.id.equals(of)) talk = hub.now.session.view().assistant() != Chat.NOBODY; // Also while it's full screen.
     boolean want = !id.isEmpty() && !ChatActivity.front(id) && !ChatService.picking && !AttachActivity.open && android.provider.Settings.canDrawOverlays(context);
     ChatHub.Shown s = want ? hub.of(id) : null;
     if (s == null) {
@@ -265,13 +293,21 @@ final class ChatPanel implements ChatRow.Host {
       inserted = null;
       inserting = false;
       expanded = false;
+      wantsBar = s.live() && prefs.getBoolean(AS_BAR, false);
+      talk = false;
       touch();
     }
+    boolean was = bar, wasLive = live;
+    live = s.live();
+    if (live) talk = s.view().assistant() != Chat.NOBODY;
+    else if (!talk) wantsBar = false; // Its text is in view: it stays there when an assistant gets it.
+    bar = wantsBar && talk;
+    if (on && (bar != was || bar && live != wasLive)) {
+      resized = android.os.SystemClock.elapsedRealtime();
+      placeAgain();
+    }
     if (!on) {
-      Rect b = windows.getCurrentWindowMetrics().getBounds();
-      at.x = prefs.getInt(LEFT, ui.dp(6));
-      at.y = prefs.getInt(TOP, Math.round(b.height() * 0.12f));
-      place();
+      placeAgain();
       try {
         windows.addView(box, at);
         on = true;
@@ -298,8 +334,10 @@ final class ChatPanel implements ChatRow.Host {
   }
 
   /** What it looks like, for the tests' pictures. */
-  View look(ChatHub.Shown s, boolean whole) {
+  View look(ChatHub.Shown s, boolean whole, boolean asBar) {
     expanded = whole;
+    bar = asBar;
+    live = s.live();
     of = s.id();
     place();
     fill(s);
@@ -307,35 +345,83 @@ final class ChatPanel implements ChatRow.Host {
   }
 
   private void fill(ChatHub.Shown s) {
-    String wrong = message.isEmpty() ? s.problem() : message;
-    if (wrong.isEmpty() && s.writing() && !s.waits().isEmpty()) wrong = tr("Trying again: %1$s", s.waits());
+    ChatPlaces.Line wrong = wrong(s);
     problem.setEllipsize(TextUtils.TruncateAt.END);
-    problem.setText(wrong);
-    problem.setVisibility(wrong.isEmpty() ? View.GONE : View.VISIBLE);
-    problem.setTextColor(message.isEmpty() || messageBad ? ChatLook.over().bad() : ChatLook.TRANSLATION);
-    problem.setOnClickListener(v -> {
-      touch();
-      if (s.again() && s.live()) hub.now.session.again();
-      else if (s.again()) hub.finalAgain(s.id());
-      else open();
-    });
-    // A message that failed is told also while you go on talking.
-    if (wrong.isEmpty() && s.live()) {
-      Chat.Item last = s.chat().awaited();
-      if (last != null && last.sent == Chat.Sent.FAILED) {
-        wrong = failed(last);
-        problem.setText(wrong);
-        problem.setVisibility(View.VISIBLE);
-        problem.setTextColor(ChatLook.over().bad());
-        problem.setOnClickListener(v -> hub.sendAgain(s.id(), last.request));
-      }
-    }
-    bottom.setVisibility(expanded ? View.VISIBLE : View.GONE);
+    if (wrong == null || bar) problem.setVisibility(View.GONE);
+    else line(wrong);
+    places.setVisibility(bar ? View.GONE : View.VISIBLE);
+    bottom.setVisibility(expanded && !bar ? View.VISIBLE : View.GONE);
     int attached = new Attachments(context).pending().size();
     clip.setText(attached == 0 ? tr("Attach") : String.valueOf(attached));
     hub.seenNow.add(s.id());
-    fill(s, wrong.isEmpty());
+    if (bar) places.show(s, true, null, hint(s)); // Not seen, but it knows what came.
+    else fill(s, wrong == null);
     row.show(s);
+  }
+
+  /** What went wrong, or what was just done; null nothing. */
+  private ChatPlaces.Line wrong(ChatHub.Shown s) {
+    String wrong = message.isEmpty() ? s.problem() : message;
+    if (wrong.isEmpty() && s.writing() && !s.waits().isEmpty()) wrong = tr("Trying again: %1$s", s.waits());
+    if (!wrong.isEmpty())
+      return new ChatPlaces.Line(wrong, message.isEmpty() || messageBad ? look.bad() : ChatLook.TRANSLATION, () -> {
+        if (s.again() && s.live()) hub.now.session.again();
+        else if (s.again()) hub.finalAgain(s.id());
+        else open();
+      });
+    // A message that failed is told also while you go on talking.
+    Chat.Item last = s.live() ? s.chat().awaited() : null;
+    return last == null || last.sent != Chat.Sent.FAILED ? null : new ChatPlaces.Line(failed(last), look.bad(), () -> hub.sendAgain(s.id(), last.request));
+  }
+
+  /** For the bar: the words you are saying, else how it stands. An answer never stands there. */
+  @Override
+  public ChatPlaces.Line state(ChatHub.Shown s) {
+    ChatPlaces.Line wrong = wrong(s);
+    if (wrong != null) return wrong;
+    // What happens now, then what waits for you, then that nothing does.
+    if (s.live() && s.view().phase() != ChatSession.Phase.RECORDING) return muted(tr("Writing down the last words…"));
+    if (s.live() && s.view().sending()) return muted(tr("Sending…"));
+    if (!s.instead().equals(instead)) {
+      instead = s.instead();
+      insteadAt = android.os.SystemClock.elapsedRealtime();
+    }
+    if (!instead.isEmpty() && android.os.SystemClock.elapsedRealtime() - insteadAt < INSTEAD_MS) return muted(instead);
+    String words = s.live() ? ChatPlaces.saying(s) : "";
+    if (!words.isEmpty()) return new ChatPlaces.Line(words, look.text(), null, true);
+    if (s.live() && s.view().speaking()) return muted(tr("Reading aloud"));
+    if (s.live() && s.view().line() == SpeechLine.State.CONNECTING) return muted(tr("Connecting… it's recording already."));
+    Chat.Item awaited = s.chat().awaited();
+    if (awaited != null) return places.state(s, awaited);
+    Chat.Item failed = null, ready = null, answered = null;
+    for (Chat.Item i : s.chat().items)
+      if (i.person() && i.sent == Chat.Sent.FAILED) failed = i;
+      else if (i.who == Chat.Who.ASSISTANT && i.fresh)
+        if (i.insert) ready = i;
+        else if (!i.heard.equals(Chat.HEARD)) answered = i;
+    if (failed != null) {
+      String request = failed.request;
+      return new ChatPlaces.Line(failed(failed), look.bad(), () -> hub.sendAgain(s.id(), request));
+    }
+    if (ready != null) {
+      int id = ready.id;
+      return new ChatPlaces.Line(ready.title.isEmpty() ? tr("A text is ready. Show it") : tr("%1$s is ready. Show it", ready.title), ChatLook.YOU, () -> {
+        wantsBar = false;
+        places.version(id);
+      });
+    }
+    if (answered != null)
+      return new ChatPlaces.Line(tr("%1$s answered. Show it", hub.name(answered)), look.over(Robots.color(context, answered.number)), () -> {
+        wantsBar = false;
+        places.toChat();
+      });
+    if (!s.live()) return muted(s.chat().anyWords() ? tr("Stopped. It's in the history.") : hint(s));
+    String how = s.instead().isEmpty() ? ChatRow.translating(s) : s.instead();
+    return muted(how.isEmpty() ? tr("Listening") : how);
+  }
+
+  private ChatPlaces.Line muted(String text) {
+    return new ChatPlaces.Line(text, look.muted(), null);
   }
 
   static String hint(ChatHub.Shown s) {
@@ -347,7 +433,7 @@ final class ChatPanel implements ChatRow.Host {
     return s.entry() != null && s.entry().json.optString("status").equals("audio discarded");
   }
 
-  private static String capital(String t) {
+  static String capital(String t) {
     return t.substring(0, 1).toUpperCase(java.util.Locale.getDefault()) + t.substring(1);
   }
 
@@ -382,32 +468,25 @@ final class ChatPanel implements ChatRow.Host {
     if (how.isEmpty()) how = ChatRow.translating(s);
     if (expanded && !places.text()) { // All of it is there, and a dot where there's more.
       // While somebody reads along the line is always there: coming and going it would push the text about.
-      if (free && s.live() && !s.view().into().isEmpty() && !how.isEmpty()) line(how, look.muted(), null);
+      if (free && s.live() && !s.view().into().isEmpty() && !how.isEmpty()) line(muted(how));
       return;
     }
     if (!free) return;
     if (ready != null && !places.text()) {
       int id = ready.id;
-      line(ready.title.isEmpty() ? tr("A text is ready. Show it") : tr("%1$s is ready. Show it", ready.title), ChatLook.YOU, v -> {
-        touch();
-        places.version(id);
-      });
+      line(new ChatPlaces.Line(ready.title.isEmpty() ? tr("A text is ready. Show it") : tr("%1$s is ready. Show it", ready.title), ChatLook.YOU, () -> places.version(id)));
       return;
     }
     Chat.Item awaited = s.live() ? null : c.awaited();
     ChatPlaces.Line about = awaited != null ? places.state(s, awaited) : places.beside(s);
     if (about != null) {
       problem.setEllipsize(s.live() ? TextUtils.TruncateAt.START : TextUtils.TruncateAt.END);
-      line(about.text(), about.color(), about.tap() == null ? null : v -> {
-        touch();
-        about.tap().run();
-      });
+      line(about);
       return;
     }
     if (!fresh.isEmpty()) {
       int newest = fresh.get(fresh.size() - 1).id;
-      line(tr("%1$s answered. Show it", hub.name(fresh.get(fresh.size() - 1))), look.over(Robots.color(context, fresh.get(fresh.size() - 1).number)), v -> {
-        touch();
+      line(new ChatPlaces.Line(tr("%1$s answered. Show it", hub.name(fresh.get(fresh.size() - 1))), look.over(Robots.color(context, fresh.get(fresh.size() - 1).number)), () -> {
         if (places.text()) {
           places.toChat();
           return;
@@ -418,16 +497,19 @@ final class ChatPanel implements ChatRow.Host {
           hub.changed();
         }, 12_000);
         hub.changed();
-      });
-    } else if (!how.isEmpty()) line(how, look.muted(), null);
+      }));
+    } else if (!how.isEmpty()) line(muted(how));
   }
 
   /** What stands between the row and the chat. */
-  private void line(String text, int color, View.OnClickListener tap) {
-    problem.setText(text);
-    problem.setTextColor(color);
-    problem.setOnClickListener(tap);
-    problem.setClickable(tap != null);
+  private void line(ChatPlaces.Line l) {
+    problem.setText(l.text());
+    problem.setTextColor(l.color());
+    problem.setOnClickListener(l.tap() == null ? null : v -> {
+      touch();
+      l.tap().run();
+    });
+    problem.setClickable(l.tap() != null);
     problem.setVisibility(View.VISIBLE);
   }
 
@@ -476,6 +558,27 @@ final class ChatPanel implements ChatRow.Host {
   @Override
   public boolean expanded() {
     return expanded;
+  }
+
+  @Override
+  public boolean bar() {
+    return bar;
+  }
+
+  @Override
+  public void bar(boolean want) {
+    prefs.edit().putBoolean(AS_BAR, want).apply();
+    wantsBar = want;
+    expanded = false;
+    peek = 0;
+    hub.changed();
+  }
+
+  /** Chosen here, its text is in view: it stays there. */
+  @Override
+  public void choose(int assistant) {
+    wantsBar = false;
+    hub.choose(assistant);
   }
 
   @Override

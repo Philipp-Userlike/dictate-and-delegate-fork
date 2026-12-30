@@ -107,6 +107,7 @@
     <string name="t_1a703323" formatted="false">Dat is geen volledige link: die begint met https:// en heeft aan het eind een # en een sleutel.</string>
     <string name="t_1aa15922" formatted="false">Hiermee wordt deze telefoon ook afgemeld bij de cloud. Het cloudaccount blijft bestaan met het bijbehorende tegoed; verwijder het via de eigen pagina.</string>
     <string name="t_1ab3fffc" formatted="false">%1$s is nog niet opgeschreven. %2$s Tik om het opnieuw te proberen.</string>
+    <string name="t_1b47ae2e" formatted="false">Tekst verbergen</string>
     <string name="t_1b75a437" formatted="false">Het wacht op je: open het om het te lezen en stuur het dan.</string>
     <string name="t_1b81f4cf" formatted="false">Later ›</string>
     <string name="t_1ba75742" formatted="false">Je laatste woorden in een gesprek hebben %1$s niet bereikt. Open het om ze te lezen en te sturen.</string>
@@ -716,6 +717,7 @@
     <string name="t_b95f3f58" formatted="false">Die van de telefoon, of van een Bluetooth-headset terwijl antwoorden worden voorgelezen</string>
     <string name="t_b99de9e8" formatted="false">Geen Anthropic-sleutel ingesteld.</string>
     <string name="t_b9ab862c" formatted="false">Zoals bij bellen. Voor headsets.</string>
+    <string name="t_b9bde03c" formatted="false">Luistert</string>
     <string name="t_ba9e20d4" formatted="false">Het geluid is weg. De tekst tot dan toe staat in de geschiedenis.</string>
     <string name="t_bb72c083" formatted="false">Verbinden</string>
     <string name="t_bbb4c248" formatted="false">Is er nog iets dat Dictate &amp; Delegate moet weten?</string>
@@ -805,6 +807,7 @@
     <string name="t_d2be91b6" formatted="false">Wordt opgeschreven, dan gaat het naar %1$s</string>
     <string name="t_d2c0aec0" formatted="false">Sluiten</string>
     <string name="t_d320ee21" formatted="false">Als je praat</string>
+    <string name="t_d3562da9" formatted="false">Tekst tonen</string>
     <string name="t_d3753cb2" formatted="false">AI Gateway van Vercel openen</string>
     <string name="t_d427e0ec" formatted="false">%1$d min</string>
     <string name="t_d45dc655" formatted="false">Het bewaarde geluid verwijderen</string>

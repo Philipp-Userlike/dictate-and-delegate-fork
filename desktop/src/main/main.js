@@ -373,6 +373,10 @@ function start() {
       pasteCopied: () => pasteCopied(over),
       chooseFiles: () => chooseFiles(over),
       addFiles: (files) => addFiles(over, files),
+      asBar: (want) => {
+        if (want !== undefined) ctx.prefs.set('chatBar', want);
+        return ctx.prefs.get('chatBar', false) === true;
+      },
       autoInsert: () => ctx.prefs.get('autoInsert', false) === true,
       keys: () => {
         const r = recorder.live(), aloud = !!r && r.session.view().aloud;

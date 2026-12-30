@@ -5,11 +5,12 @@
 //
 // shell: { copy(text), insert(text, earlier) → { ok, say, inserted }, start({ assistant, goOn, aloud }),
 //   computerSound(on), open(id): in the app's window, attached() → [{ id, name }], detach(id),
-//   pasteCopied(), chooseFiles(), autoInsert(), keys() → { stop, send, insert }, serviceName(service) }
+//   pasteCopied(), chooseFiles(), autoInsert(), asBar(want): whether the small window is a bar; with want it is kept,
+//   keys() → { stop, send, insert }, serviceName(service) }
 
 const { EventEmitter } = require('events');
-const { NOBODY, BUILT_IN, YOU } = require('./chat');
-const { Places, SAID } = require('./places');
+const { NOBODY, BUILT_IN, YOU, HEARD } = require('./chat');
+const { Places, SAID, saying } = require('./places');
 const { row, withWhom, how, translating, every, EVERY, COLORS } = require('./chat-row');
 const talkAccess = require('./talk-access');
 const { tr } = require('./util');
@@ -28,6 +29,11 @@ function heardNothing(s) {
   return status === 'no speech' || !s.problem;
 }
 
+const isReady = (i) => ({ text: i.title ? tr('%1$s is ready. Show it', i.title) : tr('A text is ready. Show it'), color: COLORS.YOU, act: 'version', arg: i.id });
+
+/** The bar tells for this long that another service writes than the chosen one; then your words take the line again. */
+const INSTEAD_MS = 6000;
+
 class Board extends EventEmitter {
   constructor({ hub, shell, over = false, now = () => Date.now() }) {
     super();
@@ -39,6 +45,10 @@ class Board extends EventEmitter {
     this.id = '';
     this.reset();
     this.expanded = false;
+    /** wantsBar: you chose the bar for this chat. talk: an assistant is in the chat, or was at Stop. The bar needs both. */
+    this.wantsBar = this.talk = false;
+    /** Another service writes than the chosen one, and since when. */
+    this.instead = { text: '', at: 0 };
     this.sent = new Map();
     this.timers = new Set();
   }
@@ -64,6 +74,9 @@ class Board extends EventEmitter {
     this.reset();
     this.places.newest();
     if (this.over) this.expanded = false;
+    const s = this.over && id ? this.hub.of(id) : null;
+    this.wantsBar = !!s && !!s.view && this.shell.asBar();
+    this.talk = false;
     this.sent.clear();
     this.emit('change');
   }
@@ -110,7 +123,11 @@ class Board extends EventEmitter {
     const places = this.places.show(s, this.hint(s));
     const attached = this.shell.attached();
     const keys = this.shell.keys();
-    const host = { over: this.over, wide: true, expanded: this.expanded, text: !!places.sheet, inserting: this.inserting, letGo: this.letGo, attached: attached.length, keys };
+    // Only an assistant's answers can do without the text.
+    if (s.view) this.talk = s.view.assistant !== NOBODY;
+    else if (!this.talk) this.wantsBar = false; // Its text is in view: it stays there when an assistant gets it.
+    const bar = this.wantsBar && this.talk;
+    const host = { over: this.over, wide: true, expanded: this.expanded, bar: bar ? this.standing(s) : null, text: !!places.sheet, inserting: this.inserting, letGo: this.letGo, attached: attached.length, keys };
     const out = {
       id: s.id,
       live: !!s.view,
@@ -120,10 +137,11 @@ class Board extends EventEmitter {
       places,
       picker: this.pick(s, attached),
       expanded: this.expanded,
+      bar,
     };
     if (this.over) {
-      out.line = this.line(s, places);
-      if (visible) this.saw(s);
+      out.line = bar ? null : this.line(s, places);
+      if (visible && !bar) this.saw(s);
     } else {
       Object.assign(out, this.head(s));
       if (visible && this.unseen(s)) this.hub.seen(s.id, ...Object.values(this.places.seen(s)));
@@ -196,20 +214,10 @@ class Board extends EventEmitter {
   // ---------------------------------------------------------------- the small window: the one line about how it stands
 
   line(s, places) {
-    const h = this.hub, muted = 'muted';
-    if (this.message) return { text: this.message.text, color: this.message.bad ? 'bad' : COLORS.TRANSLATION };
-    let wrong = s.problem;
-    if (!wrong && s.writing && s.waits) wrong = tr('Trying again: %1$s', s.waits);
-    if (wrong) return { text: wrong, color: 'bad', act: s.again ? 'tryAgain' : 'open' };
-    const awaited = s.chat.awaited();
-    // A message that failed is told also while you go on talking.
-    if (s.view && awaited && awaited.sent === 'FAILED') return { text: tr('%1$s: %2$s Click to try again.', h.name(awaited.handedTo), sentence(awaited.why)), color: 'bad', act: 'sendAgain', arg: awaited.request };
-    let ready = null, answered = null;
-    for (const i of s.chat.items)
-      if (i.who === 'ASSISTANT' && i.fresh)
-        if (i.insert) ready = i;
-        else answered = i;
-    if (ready && !places.sheet) return { text: ready.title ? tr('%1$s is ready. Show it', ready.title) : tr('A text is ready. Show it'), color: COLORS.YOU, act: 'version', arg: ready.id };
+    const h = this.hub, muted = 'muted', wrong = this.wrong(s);
+    if (wrong) return wrong;
+    const { ready, answered } = this.came(s), awaited = s.chat.awaited();
+    if (ready && !places.sheet) return isReady(ready);
     if (!s.view && awaited) {
       const l = this.places.state(s, awaited);
       if (l) return l.color === 'bad' ? { ...l, text: tr('%1$s Click to try again.', l.text) } : l;
@@ -230,6 +238,54 @@ class Board extends EventEmitter {
   /** Which services translate, and between which languages. */
   translating(s) {
     return translating(s, s.writes ? talkAccess.title(s.writes) : '', s.writes === talkAccess.SONIOX ? '' : 'Qwen');
+  }
+
+  /** What went wrong, or what was just done; null nothing. */
+  wrong(s) {
+    const h = this.hub;
+    if (this.message) return { text: this.message.text, color: this.message.bad ? 'bad' : COLORS.TRANSLATION };
+    let wrong = s.problem;
+    if (!wrong && s.writing && s.waits) wrong = tr('Trying again: %1$s', s.waits);
+    if (wrong) return { text: wrong, color: 'bad', act: s.again ? 'tryAgain' : 'open' };
+    const awaited = s.chat.awaited();
+    // A message that failed is told also while you go on talking.
+    if (s.view && awaited && awaited.sent === 'FAILED') return { text: tr('%1$s: %2$s Click to try again.', h.name(awaited.handedTo), sentence(awaited.why)), color: 'bad', act: 'sendAgain', arg: awaited.request };
+    return null;
+  }
+
+  /** What came that you haven't seen: the last text, the last answer. */
+  came(s) {
+    let ready = null, answered = null;
+    for (const i of s.chat.items)
+      if (i.who === 'ASSISTANT' && i.fresh)
+        if (i.insert) ready = i;
+        else answered = i;
+    return { ready, answered };
+  }
+
+  /** For the bar: the words you are saying, else how it stands. An answer never stands there. */
+  standing(s) {
+    const h = this.hub, v = s.view, muted = (text) => ({ text, color: 'muted' }), wrong = this.wrong(s);
+    if (wrong) return wrong;
+    // What happens now, then what waits for you, then that nothing does.
+    if (v && v.phase !== 'RECORDING') return muted(tr('Writing down the last words…'));
+    if (v && v.sending) return muted(tr('Sending…'));
+    if ((s.instead || '') !== this.instead.text) this.instead = { text: s.instead || '', at: this.clock() };
+    if (this.instead.text && this.clock() - this.instead.at < INSTEAD_MS) return muted(this.instead.text);
+    const words = v ? saying(s) : '';
+    if (words) return { text: words, color: '', end: true };
+    if (v && v.speaking) return muted(tr('Reading aloud'));
+    if (v && (!s.heard || v.line === 'CONNECTING')) return muted(this.hint(s));
+    const awaited = s.chat.awaited(), failed = s.chat.items.filter((i) => person(i) && i.sent === 'FAILED').pop();
+    if (awaited || failed) {
+      const { text, color, act, arg } = this.places.state(s, awaited || failed);
+      return color === 'bad' ? { text: tr('%1$s Click to try again.', text), color, act, arg } : muted(text);
+    }
+    const { ready } = this.came(s), answered = s.chat.items.filter((i) => i.who === 'ASSISTANT' && i.fresh && !i.insert && i.heard !== HEARD).pop();
+    if (ready) return isReady(ready);
+    if (answered) return { text: tr('%1$s answered. Show it', h.name(answered)), color: h.robot(answered.number).color, act: 'toChat' };
+    if (!v) return muted(s.chat.anyWords() ? tr("Stopped. It's in the history.") : this.hint(s));
+    return muted(s.instead || this.translating(s) || tr('Listening'));
   }
 
   // ---------------------------------------------------------------- what can be chosen, in the window itself
@@ -274,6 +330,7 @@ class Board extends EventEmitter {
         if (live) h.translate(!!arg);
         break;
       case 'choose':
+        this.wantsBar = false; // Chosen here, its text is in view: it stays there.
         if (live) h.choose(Number(arg));
         break;
       case 'aloud':
@@ -308,6 +365,12 @@ class Board extends EventEmitter {
       case 'expand':
         this.expanded = !this.expanded;
         break;
+      case 'bar':
+      case 'show':
+        this.wantsBar = name === 'bar';
+        this.expanded = false;
+        this.shell.asBar(this.wantsBar);
+        break;
       case 'close':
         h.close(id);
         h.leftFailed(id);
@@ -323,12 +386,14 @@ class Board extends EventEmitter {
         h.sendAgain(id, String(arg));
         break;
       case 'toChat':
+        this.wantsBar = false;
         this.places.pick(false);
         break;
       case 'tab':
         this.places.pick(arg === 'text');
         break;
       case 'version':
+        this.wantsBar = false;
         this.places.version(Number(arg));
         break;
       case 'again': {
@@ -371,6 +436,7 @@ class Board extends EventEmitter {
         this.shell.detach(arg);
         break;
       case 'dropped':
+        this.wantsBar = false; // What was dropped is listed where the text is.
         this.shell.addFiles((Array.isArray(arg) ? arg : []).map(String));
         break;
       case 'pasteCopied':

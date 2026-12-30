@@ -7,6 +7,9 @@ const ICONS = Object.freeze({
   aloud: [
     { d: 'M4 5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3.5V16H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM21 8.5a5 5 0 0 1 0 4.5', stroke: 2 },
   ],
+  bar: [
+    { d: 'M5 8.5h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z', stroke: 2 },
+  ],
   back: [
     { d: 'M15 5l-7 7 7 7', stroke: 2 },
   ],

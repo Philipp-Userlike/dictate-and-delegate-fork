@@ -33,7 +33,9 @@ microphone, and lets you try a recording. Optional: a [Soniox](https://soniox.co
 **From any app.** The shortcut starts a recording, and again stops it: **⌃⇧Space** on the Mac,
 **Win+Shift+D** (Super+Shift+D) on Windows and Linux. A small window stays on top with your words in
 it. It never takes the keyboard, so your cursor stays where it was. Drag it anywhere; pull its
-sides to make it wider, unfold it with the arrow and pull its lower edge or a corner to make it higher. Close it with ✕ while you talk and the recording ends, is kept, and goes to nobody.
+sides to make it wider, unfold it with the arrow and pull its lower edge or a corner to make it higher.
+While you talk with an assistant, the same button then makes it a slim bar without the text;
+a click on the line in it brings the text back (on Wayland that line moves the window, and the button does it). Close it with ✕ while you talk and the recording ends, is kept, and goes to nobody.
 
 **Then, with one click:**
 

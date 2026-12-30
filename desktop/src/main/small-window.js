@@ -1,5 +1,5 @@
 'use strict';
-// The small window over other apps: placing it, moving it, its two heights and its width, and when it comes and
+// The small window over other apps: placing it, moving it, its two heights and its width, the bar, and when it comes and
 // goes. What stands in it is the Board's (core/board.js); it never takes the keyboard.
 
 const path = require('path');
@@ -7,13 +7,15 @@ const { BrowserWindow, ipcMain, screen } = require('electron');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const WIDTH = 480, WIDTH_MIN = 420, LOW = 158, HIGH = 340, HIGH_MIN = 190, HIGH_SHARE = 0.8, EDGE = 28;
+/** The bar's height; and how much narrower it is while you talk: it has no Close button then, and the size button stays where it was. */
+const BAR = 52, NARROWER = 34;
 /** Where it was put, how high it is unfolded, and how wide. */
-const X = 'chatX', Y = 'chatY', HEIGHT = 'chatHeight', WIDE = 'chatWidth';
+const X = 'chatX', Y = 'chatY', HEIGHT = 'chatHeight', WIDE = 'chatWidth', FROM_BELOW = 'chatFromBelow';
 
 class SmallWindow {
   /** covered(id): the app's own window is in front and shows this chat; then this one isn't needed. */
   constructor({ ctx, hub, board, covered, openExternal, onTouch = () => {} }) {
-    Object.assign(this, { ctx, hub, board, covered, onTouch, dragged: null, last: '', timer: null });
+    Object.assign(this, { ctx, hub, board, covered, onTouch, bar: false, live: false, dragged: null, last: '', timer: null });
     const { floating } = ctx.platform;
     this.win = new BrowserWindow({
       width: WIDTH,
@@ -106,12 +108,14 @@ class SmallWindow {
       return;
     }
     win.webContents.send('small', s);
-    const height = s.expanded ? this.high() : LOW;
+    const height = s.bar ? BAR : s.expanded ? this.high() : LOW, resized = s.bar !== this.bar || (s.bar && s.live !== this.live);
+    this.bar = s.bar;
+    if (!this.dragged) this.live = s.live; // Ended while it was dragged: it gets its width after that.
     if (!win.isVisible()) {
       this.place(height);
       win.showInactive();
       win.moveTop();
-    } else if (!this.dragged && win.getBounds().height !== height) this.place(height);
+    } else if (!this.dragged && (resized || win.getBounds().height !== height)) this.place(height);
     clearTimeout(this.again);
     if (hub.now) this.again = setTimeout(() => this.soon(), 200); // How loud it is.
   }
@@ -138,11 +142,11 @@ class SmallWindow {
 
   /** At the bottom in the middle until you put it elsewhere; always whole on a screen. Low down it grows upwards. */
   place(height = this.win.getBounds().height) {
-    const area = this.area(), p = this.at(), width = this.wide(area);
-    const x = p ? p.x : Math.round(area.x + (area.width - width) / 2);
+    const area = this.area(), p = this.at(), wide = this.wide(area), width = this.bar ? Math.min(wide, WIDTH) - (this.live ? NARROWER : 0) : wide;
+    const x = p ? p.x : Math.round(area.x + (area.width - wide) / 2);
     // Its lower edge stays when it was put into the lower half.
     const bottom = p ? p.y + LOW : area.y + area.height - EDGE;
-    const low = bottom > area.y + area.height / 2;
+    const low = !p || this.ctx.prefs.get(FROM_BELOW, bottom > area.y + area.height / 2);
     const y = low ? bottom - height : p.y;
     this.bounds(area, x, y, width, height);
   }
@@ -184,12 +188,14 @@ class SmallWindow {
       return;
     }
     this.dragged = null;
+    this.soon();
     if (!d.moved) return;
     const b = win.getBounds(), { prefs } = this.ctx;
     if (/[ns]/.test(d.how) && d.how !== 'move') prefs.set(HEIGHT, b.height);
     if (/[ew]/.test(d.how) && d.how !== 'move') prefs.set(WIDE, b.width);
     // Kept as where the folded one stands: its lower edge in the lower half, else its upper one.
     const area = screen.getDisplayNearestPoint({ x: b.x, y: b.y }).workArea, low = b.y + b.height > area.y + area.height / 2;
+    prefs.set(FROM_BELOW, low); // The window's height varies, so the saved place alone doesn't say which half it was put in.
     prefs.set(X, b.x);
     prefs.set(Y, low ? b.y + b.height - LOW : b.y);
   }

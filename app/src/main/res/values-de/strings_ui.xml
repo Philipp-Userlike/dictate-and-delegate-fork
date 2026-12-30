@@ -107,6 +107,7 @@
     <string name="t_1a703323" formatted="false">Das ist kein vollständiger Link: Er beginnt mit https:// und hat am Ende ein # und einen Schlüssel.</string>
     <string name="t_1aa15922" formatted="false">Außerdem wird dieses Telefon von der Cloud abgemeldet. Das Cloud-Konto bleibt samt Credits bestehen; du kannst es auf dessen eigener Seite löschen.</string>
     <string name="t_1ab3fffc" formatted="false">%1$s sind noch nicht aufgeschrieben. %2$s Tippe, um es noch einmal zu versuchen.</string>
+    <string name="t_1b47ae2e" formatted="false">Text ausblenden</string>
     <string name="t_1b75a437" formatted="false">Es wartet auf dich: Öffne es, lies es und sende es dann.</string>
     <string name="t_1b81f4cf" formatted="false">Später ›</string>
     <string name="t_1ba75742" formatted="false">Deine letzten Worte in einem Anruf haben %1$s nicht erreicht. Öffne ihn, um sie zu lesen und zu senden.</string>
@@ -716,6 +717,7 @@
     <string name="t_b95f3f58" formatted="false">Das des Telefons, oder das eines Bluetooth-Headsets, während Antworten vorgelesen werden</string>
     <string name="t_b99de9e8" formatted="false">Kein Anthropic-Schlüssel festgelegt.</string>
     <string name="t_b9ab862c" formatted="false">Wie beim Telefonieren. Für Headsets.</string>
+    <string name="t_b9bde03c" formatted="false">Hört zu</string>
     <string name="t_ba9e20d4" formatted="false">Der Ton davon ist weg. Der Text bis dahin ist im Verlauf.</string>
     <string name="t_bb72c083" formatted="false">Verbinden</string>
     <string name="t_bbb4c248" formatted="false">Gibt es noch etwas, das Dictate &amp; Delegate wissen sollte?</string>
@@ -805,6 +807,7 @@
     <string name="t_d2be91b6" formatted="false">Wird aufgeschrieben, dann geht es an %1$s</string>
     <string name="t_d2c0aec0" formatted="false">Schließen</string>
     <string name="t_d320ee21" formatted="false">Wenn du sprichst</string>
+    <string name="t_d3562da9" formatted="false">Text anzeigen</string>
     <string name="t_d3753cb2" formatted="false">AI Gateway von Vercel öffnen</string>
     <string name="t_d427e0ec" formatted="false">%1$d min</string>
     <string name="t_d45dc655" formatted="false">Den behaltenen Ton löschen</string>

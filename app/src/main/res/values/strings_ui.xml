@@ -107,6 +107,7 @@
     <string name="t_1a703323" formatted="false">That isn\'t a complete link: it starts with https:// and has a # and a key at the end.</string>
     <string name="t_1aa15922" formatted="false">It also signs this phone out of the cloud. The cloud account stays, with its credits; delete it on its own page.</string>
     <string name="t_1ab3fffc" formatted="false">%1$s isn\'t written down yet. %2$s Tap to try again.</string>
+    <string name="t_1b47ae2e" formatted="false">Hide the text</string>
     <string name="t_1b75a437" formatted="false">It waits for you: open it to read it, then send it.</string>
     <string name="t_1b81f4cf" formatted="false">Later ›</string>
     <string name="t_1ba75742" formatted="false">Your last words in a call didn\'t reach %1$s. Open it to read and send them.</string>
@@ -724,6 +725,7 @@
     <string name="t_b95f3f58" formatted="false">The phone\'s, or a Bluetooth headset\'s while answers are read aloud</string>
     <string name="t_b99de9e8" formatted="false">No Anthropic key is set.</string>
     <string name="t_b9ab862c" formatted="false">As in a phone call. For headsets.</string>
+    <string name="t_b9bde03c" formatted="false">Listening</string>
     <string name="t_ba9e20d4" formatted="false">Its sound is gone. The text so far is in the history.</string>
     <string name="t_bb72c083" formatted="false">Connect</string>
     <string name="t_bbb4c248" formatted="false">Anything else Dictate &amp; Delegate should know?</string>
@@ -815,6 +817,7 @@
     <string name="t_d2be91b6" formatted="false">Writing it down, then it goes to %1$s</string>
     <string name="t_d2c0aec0" formatted="false">Close</string>
     <string name="t_d320ee21" formatted="false">When you talk</string>
+    <string name="t_d3562da9" formatted="false">Show the text</string>
     <string name="t_d3753cb2" formatted="false">Open Vercel\'s AI Gateway</string>
     <string name="t_d427e0ec" formatted="false">%1$d min</string>
     <string name="t_d45dc655" formatted="false">Delete the kept sound</string>

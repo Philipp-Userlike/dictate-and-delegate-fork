@@ -4,7 +4,10 @@
 // edge its height and the corners both.
 
 const box = document.getElementById('box');
-const act = (name, arg, more) => dd.invoke('small:act', name, arg, more);
+/** A second click right after it became the bar, or the text again, would hit another button than the one you see. */
+const SETTLE_MS = 400;
+let asBar = false, live = false, resized = -SETTLE_MS;
+const act = (name, arg, more) => (performance.now() - resized < SETTLE_MS ? undefined : dd.invoke('small:act', name, arg, more));
 const view = new ChatView({ act, over: true });
 const line = h('button', { type: 'button', class: 'line hidden' });
 const attach = h('button', { type: 'button', 'data-act': 'attach', title: 'Attach something' }, pic('clip', 16), h('span', null, 'Attach'));
@@ -33,8 +36,12 @@ dd.on('small', (s) => {
     line.textContent = s.line.end ? '\u200e' + s.line.text : s.line.text;
     line.title = s.line.text;
   }
-  bottom.classList.toggle('hidden', !s.expanded);
+  bottom.classList.toggle('hidden', !s.expanded || s.bar);
   box.classList.toggle('open', !!s.expanded);
+  if (s.bar !== asBar || (s.bar && s.live !== live)) resized = performance.now();
+  asBar = s.bar;
+  live = s.live;
+  document.body.classList.toggle('bar', s.bar);
 });
 
 // ---------------------------------------------------------------- moving it, by hand: a frameless window
@@ -43,20 +50,24 @@ let from = null;
 document.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   dd.send('small:touch');
-  const size = e.target.dataset && e.target.dataset.size;
+  const size = e.target.dataset && e.target.dataset.size, state = document.body.classList.contains('native-drag') ? null : e.target.closest('.cv-state');
   if (size) from = { how: size, x: e.screenX, y: e.screenY };
-  else if (e.target.closest('button, a, .cv-body') || document.body.classList.contains('native-drag')) return;
-  else from = { how: 'move', x: e.screenX, y: e.screenY };
+  else if ((!state && e.target.closest('button, a, .cv-body')) || document.body.classList.contains('native-drag')) return;
+  else from = { how: 'move', x: e.screenX, y: e.screenY, state };
   document.body.setPointerCapture(e.pointerId);
   dd.send('small:drag', 'start', from.how);
 });
 document.addEventListener('pointermove', (e) => {
   if (!from) return;
+  // A click on how it stands is one also when the hand shakes a little.
+  if (from.state && Math.hypot(e.screenX - from.x, e.screenY - from.y) < 4) return;
+  from.state = null;
   dd.send('small:drag', 'move', from.how, e.screenX - from.x, e.screenY - from.y);
 });
 for (const end of ['pointerup', 'pointercancel'])
   document.addEventListener(end, () => {
     if (from) dd.send('small:drag', 'end');
+    if (from && from.state && end === 'pointerup') view.click({ target: from.state });
     from = null;
   });
 document.addEventListener('pointerenter', () => dd.send('small:touch'));

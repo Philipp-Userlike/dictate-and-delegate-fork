@@ -235,6 +235,24 @@ public final class ChatActivity extends Activity implements ChatRow.Host {
   public void expand() {}
 
   @Override
+  public boolean bar() {
+    return false;
+  }
+
+  @Override
+  public void bar(boolean want) {}
+
+  @Override
+  public ChatPlaces.Line state(ChatHub.Shown s) {
+    return null;
+  }
+
+  @Override
+  public void choose(int assistant) {
+    hub.choose(assistant);
+  }
+
+  @Override
   public void close() {}
 
   @Override

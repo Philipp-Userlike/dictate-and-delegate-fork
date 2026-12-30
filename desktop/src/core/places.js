@@ -245,8 +245,7 @@ class Places {
     if (!this.text || !this.talked) return null;
     const c = s.chat;
     if (s.view) { // Your words stay in view.
-      const said = c.unsent(), l = s.view.live;
-      const words = ((said.length ? said[said.length - 1].text : '') + (l ? ' ' + l.text : '')).trim();
+      const words = saying(s);
       return words ? { text: words, color: 'muted', act: 'toChat', end: true } : null;
     }
     const awaited = c.awaited();
@@ -268,6 +267,12 @@ class Places {
 /** Somebody reads along with a translation: what stands there keeps its place (the window's part: renderer/chat-view.js). */
 function steady(s) {
   return !!s.view && (!!s.view.into || s.chat.items.some((i) => person(i) && !!i.tr));
+}
+
+/** What you have said and are saying, not sent yet: the last of it; "" nothing. */
+function saying(s) {
+  const said = s.chat.unsent(), l = s.view.live;
+  return ((said.length ? said[said.length - 1].text : '') + (l ? ' ' + l.text : '')).trim();
 }
 
 /** The words that are certain, with those still being recognised after them: the last three are pale, as they may change. */
@@ -300,4 +305,4 @@ function lastOf(c, i) {
   return last === i;
 }
 
-module.exports = { Places, SAID, sentence, along, more, HEARD, Chat };
+module.exports = { Places, SAID, sentence, along, more, HEARD, Chat, saying };

@@ -1,0 +1,168 @@
+'use strict';
+// The small window as a bar: how it stands, without the text.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('events');
+const { Board } = require('../src/core/board');
+const { Chat, Item, NOBODY, HEARD } = require('../src/core/chat');
+
+const SAID = 'How long do I boil eggs?', ANSWER = 'About six minutes.';
+
+/** A board over other apps, on a recording with an assistant whose parts a test changes. */
+function board({ asBar = true, assistant = 0 } = {}) {
+  const chat = new Chat(), view = { phase: 'RECORDING', line: 'OPEN', assistant, aloud: true, every: 0, into: '', speaking: false, sending: false, live: null };
+  const s = { id: 'a', chat, view, heard: true, recordedMs: 84_000, problem: '', instead: '', entry: null };
+  const kept = { asBar };
+  const hub = Object.assign(new EventEmitter(), {
+    seenNow: new Set(),
+    of: (id) => (id ? { ...s, id } : null),
+    offered: () => [0],
+    robot: () => ({ image: 0, color: '#6ea8ff' }),
+    name: () => 'Ada',
+    names: () => 'Ada',
+    sendWords: () => ['over'],
+    kind: () => '',
+    seen: () => {},
+    along: () => [],
+    choose: (a) => (view.assistant = a),
+  });
+  const shell = {
+    attached: () => [],
+    keys: () => ({}),
+    autoInsert: () => false,
+    asBar: (want) => (want === undefined ? kept.asBar : (kept.asBar = want)),
+  };
+  const b = new Board({ hub, shell, over: true });
+  b.show('a');
+  const add = (o) => chat.add(Object.assign(new Item(), { at: 1 }, o));
+  return { b, s, view, kept, ask: (sent) => add({ who: 'ME', text: SAID, request: 'q', handedTo: 0, sent }), answer: (o) => add({ who: 'ASSISTANT', number: 0, text: ANSWER, request: 'q', fresh: true, ...o }) };
+}
+
+const state = (b) => b.state().row.find((x) => x.k === 'state');
+
+test('theBarHasTheWordsYouAreSayingThenHowItStandsAndNeverAnAnswer', () => {
+  const { b, s, view, ask, answer } = board();
+  const says = (text) => {
+    assert.equal(state(b).text, text);
+    assert.doesNotMatch(JSON.stringify([b.state().row, b.state().line]), /six minutes/);
+  };
+  says('Listening');
+  view.live = { who: 'ME', number: 0, text: SAID, lang: '', tr: '', on: 0 };
+  says(SAID);
+  assert.equal(state(b).end, true, 'the last words count');
+  view.sending = true;
+  says('Sending…');
+  Object.assign(view, { live: null, sending: false });
+  const asked = ask('THERE');
+  says('Ada is answering…');
+  asked.sent = 'ANSWERED';
+  const answered = answer();
+  view.speaking = true;
+  says('Reading aloud');
+  view.speaking = false;
+  says('Ada answered. Show it');
+  answered.heard = HEARD;
+  says('Listening');
+  answer({ insert: true, title: 'Recipe' });
+  says('Recipe is ready. Show it');
+  s.problem = 'No connection';
+  says('No connection');
+  assert.equal(state(b).time, '', 'what goes wrong has the room of the time');
+});
+
+test('aMessageThatFailedCanBeSentAgainFromTheBar', () => {
+  const { b, ask } = board();
+  ask('FAILED').why = 'no internet';
+  const { color, act, arg } = state(b);
+  assert.deepEqual([color, act, arg], ['bad', 'sendAgain', 'q']);
+});
+
+test('whatHappensNowStandsBeforeWhatWaitsForYou', () => {
+  const { b, s, view, ask, answer } = board();
+  ask('FAILED').why = 'no internet';
+  ask('ANSWERED').request = 'q2';
+  assert.match(state(b).text, /no internet|No internet/, 'an earlier message that failed is told too');
+  s.chat.items[0].sent = 'ANSWERED';
+  answer();
+  answer({ heard: HEARD });
+  assert.equal(state(b).text, 'Ada answered. Show it', 'the first one was never heard');
+  answer({ insert: true, title: 'Recipe' });
+  view.live = { who: 'ME', number: 0, text: SAID, lang: '', tr: '', on: 0 };
+  assert.equal(state(b).text, SAID);
+  view.live = null;
+  view.speaking = true;
+  assert.equal(state(b).text, 'Reading aloud');
+});
+
+test('theBarIsOnlyForTalkingWithAnAssistant', () => {
+  assert.equal(board({ assistant: NOBODY }).b.state().bar, false);
+  const { b, kept } = board({ assistant: NOBODY });
+  b.act('choose', 0);
+  assert.equal(b.state().bar, false, 'chosen while its text is in view: that stays');
+  assert.equal(kept.asBar, true, 'the next talk begins as you had it');
+  const dictated = board({ assistant: NOBODY });
+  dictated.b.state();
+  dictated.s.view = null;
+  assert.equal(dictated.b.state().bar, false, 'its text can be inserted after Stop');
+});
+
+test('oneButtonGoesThroughTheThreeSizes', () => {
+  const { b, s, view } = board({ asBar: false });
+  const size = () => (b.state().bar ? 'bar' : b.state().expanded ? 'whole' : 'small');
+  const press = () => b.act(b.state().row.find((x) => ['expand', 'bar'].includes(x.act) || (x.act === 'show' && x.k === 'round')).act);
+  const seen = [size()];
+  for (let n = 0; n < 3; n++) {
+    press();
+    seen.push(size());
+  }
+  assert.deepEqual(seen, ['small', 'whole', 'bar', 'small']);
+  view.assistant = NOBODY;
+  press();
+  press();
+  assert.equal(size(), 'small', 'a dictation has no bar');
+  assert.ok(s.view);
+});
+
+test('theSizeYouChoseIsKeptForTheNextTalk', () => {
+  const { b, kept } = board({ asBar: false });
+  assert.equal(b.state().bar, false);
+  b.act('bar');
+  assert.deepEqual([b.state().bar, kept.asBar], [true, true]);
+  b.show('b');
+  assert.equal(b.state().bar, true);
+  b.act('show');
+  assert.deepEqual([b.state().bar, kept.asBar], [false, false]);
+});
+
+test('whatYouCannotSeeInTheBarIsToldThere', () => {
+  const { b, s, view } = board();
+  view.every = 180;
+  s.computerSound = true;
+  assert.deepEqual([state(b).every, state(b).computer], ['3 min', true]);
+  view.live = { who: 'ME', number: 0, text: SAID, lang: '', tr: '', on: 0 };
+  let now = 0;
+  b.clock = () => now;
+  s.instead = 'Another service writes';
+  assert.equal(state(b).text, 'Another service writes', 'before your words, for a moment');
+  now = 7000;
+  assert.equal(state(b).text, SAID);
+});
+
+test('aDictationGivenToAnAssistantAfterStopKeepsItsText', () => {
+  const { b, s, view } = board({ assistant: NOBODY });
+  b.state();
+  s.view = null;
+  b.state();
+  s.view = Object.assign(view, { assistant: 0 });
+  assert.equal(b.state().bar, false);
+});
+
+test('theBarStaysAfterStop', () => {
+  const { b, s, ask } = board();
+  ask('THERE');
+  b.state();
+  s.view = null;
+  assert.equal(b.state().bar, true);
+  assert.equal(state(b).text, 'Ada is answering…');
+  assert.deepEqual(b.state().row.filter((x) => x.act && x.k !== 'state').map((x) => x.act), ['more', 'show', 'close']);
+});

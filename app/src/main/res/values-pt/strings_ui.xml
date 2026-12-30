@@ -107,6 +107,7 @@
     <string name="t_1a703323" formatted="false">Não é um link completo: começa por https:// e tem no fim um # e uma chave.</string>
     <string name="t_1aa15922" formatted="false">Também termina a sessão deste telemóvel na nuvem. A conta da nuvem mantém-se, com os respetivos créditos; apaga-a na sua própria página.</string>
     <string name="t_1ab3fffc" formatted="false">%1$s ainda por escrever. %2$s Toca para tentar de novo.</string>
+    <string name="t_1b47ae2e" formatted="false">Ocultar o texto</string>
     <string name="t_1b75a437" formatted="false">Espera por ti: abre-o para o ler e depois envia-o.</string>
     <string name="t_1b81f4cf" formatted="false">Seguintes ›</string>
     <string name="t_1ba75742" formatted="false">As tuas últimas palavras numa chamada não chegaram a %1$s. Abre-a para as ler e enviar.</string>
@@ -720,6 +721,7 @@
     <string name="t_b95f3f58" formatted="false">O do telemóvel, ou o de auscultadores Bluetooth enquanto as respostas são lidas</string>
     <string name="t_b99de9e8" formatted="false">Nenhuma chave Anthropic configurada.</string>
     <string name="t_b9ab862c" formatted="false">Como numa chamada. Para auscultadores.</string>
+    <string name="t_b9bde03c" formatted="false">A ouvir</string>
     <string name="t_ba9e20d4" formatted="false">O som já não existe. O texto até aí está no histórico.</string>
     <string name="t_bb72c083" formatted="false">Ligar</string>
     <string name="t_bbb4c248" formatted="false">Mais alguma coisa que o Dictate &amp; Delegate deva saber?</string>
@@ -810,6 +812,7 @@
     <string name="t_d2be91b6" formatted="false">A escrever, depois vai para %1$s</string>
     <string name="t_d2c0aec0" formatted="false">Fechar</string>
     <string name="t_d320ee21" formatted="false">Quando falas</string>
+    <string name="t_d3562da9" formatted="false">Mostrar o texto</string>
     <string name="t_d3753cb2" formatted="false">Abrir o AI Gateway da Vercel</string>
     <string name="t_d427e0ec" formatted="false">%1$d min</string>
     <string name="t_d45dc655" formatted="false">Apagar o som guardado</string>

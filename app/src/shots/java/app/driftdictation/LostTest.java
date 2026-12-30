@@ -924,4 +924,45 @@ public class LostTest {
     hub.stop("");
     over();
   }
+
+  // ------------------------------------------------------------------ the bar without the text
+
+  ChatPanel panel() throws Exception {
+    Field f = ChatService.class.getDeclaredField("panel");
+    f.setAccessible(true);
+    return (ChatPanel) f.get(service);
+  }
+
+  @Test
+  public void theBarStaysForTheNextTalkAndADictationHasItsText() throws Exception {
+    String id = begin(Chat.BUILT_IN, "");
+    assertFalse("the text, until you hide it", panel().bar());
+    panel().bar(true);
+    until("the bar", 3000, () -> panel().bar());
+    say("This is finished.", "and this");
+    assertEquals("your words while you talk", "This is finished. and this", panel().state(hub.of(id)).text());
+    ear().socket.close();
+    until("it says that the connection is gone", 5000, () -> panel().state(hub.of(id)).text().startsWith("No connection"));
+    assertNotNull("the bar ends nothing", hub.now);
+    hub.stop("");
+    over();
+    pump(300);
+    assertTrue("no text after Stop either", panel().bar());
+    begin(Chat.BUILT_IN, "");
+    until("the next talk begins as the bar", 3000, () -> panel().bar());
+    hub.stop("");
+    over();
+    begin(Chat.NOBODY, "");
+    assertFalse("a dictation needs its text", panel().bar());
+    hub.stop("");
+    over();
+    pump(300);
+    assertFalse("and after Stop to insert it", panel().bar());
+    begin(Chat.NOBODY, "");
+    panel().choose(Chat.BUILT_IN);
+    pump(300);
+    assertFalse("chosen while its text is in view: that stays", panel().bar());
+    hub.stop("");
+    over();
+  }
 }

@@ -3,6 +3,7 @@ package app.driftdictation;
 import static app.driftdictation.I18n.tr;
 
 import android.content.Context;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,7 +15,8 @@ import android.widget.TextView;
 /**
  * The row of buttons to a chat, the same in the window over other apps and full screen. While it's
  * recorded: stop, what is heard, translation, the assistants; with one chosen: translation, reading
- * aloud, sending by itself, Send. After that: what you can do with the text.
+ * aloud, sending by itself, Send. After that: what you can do with the text. As a bar it has how it
+ * stands instead of the text, and only what is needed without it.
  */
 final class ChatRow extends LinearLayout {
   interface Host {
@@ -24,6 +26,16 @@ final class ChatRow extends LinearLayout {
     boolean expanded();
 
     void expand();
+
+    /** Nothing but this row, without the text. */
+    boolean bar();
+
+    void bar(boolean want);
+
+    /** How it stands, for the bar. */
+    ChatPlaces.Line state(ChatHub.Shown s);
+
+    void choose(int assistant);
 
     void close();
 
@@ -53,7 +65,7 @@ final class ChatRow extends LinearLayout {
   private final Host host;
   private final ChatHub hub;
   private String built = "";
-  private TextView timer;
+  private TextView timer, state;
   private View dot;
   /** The assistant used before was let go of: all of them are offered again. */
   private boolean letGo;
@@ -79,6 +91,10 @@ final class ChatRow extends LinearLayout {
     if (!s.id().equals(of)) {
       of = s.id();
       letGo = false;
+    }
+    if (host.bar()) {
+      bar(s);
+      return;
     }
     if (s.live()) {
       ChatSession.View v = s.view();
@@ -112,6 +128,75 @@ final class ChatRow extends LinearLayout {
     return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
   }
 
+  // ------------------------------------------------------------------ the bar
+
+  private void bar(ChatHub.Shown s) {
+    ChatSession.View v = s.view();
+    boolean recording = v != null && v.phase() == ChatSession.Phase.RECORDING;
+    int with = s.live() ? v.assistant() : with(s.chat());
+    int every = recording ? v.every() : 0;
+    String key = "bar" + s.live() + recording + with + (recording && v.sending()) + every;
+    if (!key.equals(built)) {
+      built = key;
+      removeAllViews();
+      if (recording) round(R.drawable.i_stop, tr("Stop"), ChatLook.ON, ChatLook.REC, x -> hub.stop(""));
+      if (with != Chat.NOBODY) {
+        View who = new View(getContext());
+        who.setBackground(Robots.drawable(getContext(), with, look.over(Robots.color(getContext(), with))));
+        who.setContentDescription(hub.name(with));
+        LayoutParams l = new LayoutParams(ui.dp(24), ui.dp(24));
+        l.leftMargin = ui.dp(6);
+        addView(who, l);
+      }
+      LinearLayout about = ui.vertical();
+      about.setGravity(Gravity.CENTER_VERTICAL);
+      about.setPadding(ui.dp(8), 0, ui.dp(4), 0);
+      timer = ui.text("", 13.5f, look.text());
+      timer.setTypeface(Ui.BOLD);
+      timer.setFontFeatureSettings("tnum");
+      timer.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f); // The bar's height is fixed: a larger font would be cut off.
+      LinearLayout time = ui.horizontal();
+      time.addView(timer);
+      if (every > 0) {
+        TextView often = ui.text(every(every), 12.5f, look.muted());
+        often.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        often.setContentDescription(tr("Sent by itself every %1$s. Change it or switch it off", every(every)));
+        android.graphics.drawable.Drawable clock = getContext().getDrawable(R.drawable.i_clock).mutate();
+        clock.setTint(look.muted());
+        clock.setBounds(0, 0, ui.dp(13), ui.dp(13));
+        often.setCompoundDrawables(clock, null, null, null);
+        often.setCompoundDrawablePadding(ui.dp(3));
+        often.setPadding(ui.dp(9), 0, 0, 0);
+        time.addView(often);
+      }
+      about.addView(time);
+      state = ui.text("", 12.5f, look.muted());
+      state.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+      about.addView(state);
+      addView(about, new LayoutParams(0, -1, 1));
+      if (recording) send(v);
+      else if (!s.live()) {
+        round(R.drawable.i_mic, tr("Say more"), with == Chat.NOBODY ? look.text() : Robots.color(getContext(), with), 0, x -> host.more());
+      }
+      round(R.drawable.i_expand, tr("Show the text"), look.muted(), 0, x -> host.bar(false));
+      if (!s.live()) round(R.drawable.i_close, tr("Close"), look.muted(), 0, x -> host.close());
+    }
+    ChatPlaces.Line l = host.state(s);
+    // What goes wrong takes the time's line too: it is longer.
+    boolean time = recording && l.color() != look.bad();
+    ((View) timer.getParent()).setVisibility(time ? VISIBLE : GONE);
+    timer.setText(clock(s.recordedMs()));
+    state.setSingleLine(time);
+    if (!time) state.setMaxLines(2);
+    state.setEllipsize(l.end() ? android.text.TextUtils.TruncateAt.START : android.text.TextUtils.TruncateAt.END);
+    state.setText(l.end() ? l.text() : ChatPanel.capital(l.text()));
+    state.setTextColor(l.color());
+    ((View) state.getParent()).setOnClickListener(x -> {
+      if (l.tap() == null) host.bar(false);
+      else l.tap().run();
+    });
+  }
+
   // ------------------------------------------------------------------ while it's recorded
 
   private void recording(ChatSession.View v, boolean phone, int attached) {
@@ -143,7 +228,7 @@ final class ChatRow extends LinearLayout {
     });
     if (!host.over()) attach(attached);
     space();
-    if (!chosen) robots(false, a -> hub.choose(a));
+    if (!chosen) robots(false, host::choose);
     else {
       int color = Robots.color(getContext(), v.assistant());
       robot(v.assistant(), true, false, tr("%1$s is in the chat. Tap to let go", hub.name(v.assistant())), x -> hub.choose(Chat.NOBODY));
@@ -151,12 +236,16 @@ final class ChatRow extends LinearLayout {
       else round(R.drawable.i_aloud, tr("Read answers aloud"), color, 0, x -> hub.aloud(true));
       if (v.every() > 0) pill(R.drawable.i_clock, every(v.every()), tr("Sent by itself every %1$s. Change it or switch it off", every(v.every())), color, x -> often(x, v.every()));
       else round(R.drawable.i_clock, tr("Send by itself again and again"), color, 0, x -> often(x, 0));
-      round(R.drawable.i_send, v.sending() ? tr("Sending…") : tr("Send to %1$s", hub.name(v.assistant())), v.sending() ? look.dim() : look.text(), 0, x -> {
-        ChatHub.Recording r = hub.now;
-        if (r != null) r.session.send();
-      });
+      send(v);
     }
-    window();
+    window(chosen);
+  }
+
+  private void send(ChatSession.View v) {
+    round(R.drawable.i_send, v.sending() ? tr("Sending…") : tr("Send to %1$s", hub.name(v.assistant())), v.sending() ? look.dim() : look.text(), 0, x -> {
+      ChatHub.Recording r = hub.now;
+      if (r != null) r.session.send();
+    });
   }
 
   private void ending() {
@@ -330,8 +419,14 @@ final class ChatRow extends LinearLayout {
   }
 
   private void window() {
+    window(false);
+  }
+
+  /** One button goes through the sizes. talk: with an assistant, the bar comes after the whole chat. */
+  private void window(boolean talk) {
     if (!host.over()) return;
-    round(host.expanded() ? R.drawable.i_fold : R.drawable.i_expand, host.expanded() ? tr("Smaller") : tr("Show the whole chat"), look.muted(), 0, v -> host.expand());
+    if (talk && host.expanded()) round(R.drawable.i_bar, tr("Hide the text"), look.muted(), 0, v -> host.bar(true));
+    else round(host.expanded() ? R.drawable.i_fold : R.drawable.i_expand, host.expanded() ? tr("Smaller") : tr("Show the whole chat"), look.muted(), 0, v -> host.expand());
     round(R.drawable.i_close, tr("Close"), look.muted(), 0, v -> host.close());
   }
 

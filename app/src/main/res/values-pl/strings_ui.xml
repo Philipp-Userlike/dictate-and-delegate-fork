@@ -107,6 +107,7 @@
     <string name="t_1a703323" formatted="false">To nie jest pełny link: zaczyna się od https://, a na końcu ma # i klucz.</string>
     <string name="t_1aa15922" formatted="false">Spowoduje to również wylogowanie tego telefonu z chmury. Konto w chmurze i jego kredyty pozostaną; możesz je usunąć na odpowiedniej stronie.</string>
     <string name="t_1ab3fffc" formatted="false">%1$s jeszcze niezapisane. %2$s Dotknij, aby spróbować ponownie.</string>
+    <string name="t_1b47ae2e" formatted="false">Ukryj tekst</string>
     <string name="t_1b75a437" formatted="false">Czeka na ciebie: otwórz, przeczytaj, a potem wyślij.</string>
     <string name="t_1b81f4cf" formatted="false">Później ›</string>
     <string name="t_1ba75742" formatted="false">Twoje ostatnie słowa w rozmowie nie dotarły do %1$s. Otwórz ją, aby je przeczytać i wysłać.</string>
@@ -724,6 +725,7 @@
     <string name="t_b95f3f58" formatted="false">W telefonie lub w słuchawkach Bluetooth, gdy odpowiedzi są czytane</string>
     <string name="t_b99de9e8" formatted="false">Brak klucza Anthropic.</string>
     <string name="t_b9ab862c" formatted="false">Jak w rozmowie telefonicznej. Dla słuchawek.</string>
+    <string name="t_b9bde03c" formatted="false">Słucha</string>
     <string name="t_ba9e20d4" formatted="false">Dźwięku już nie ma. Dotychczasowy tekst jest w historii.</string>
     <string name="t_bb72c083" formatted="false">Połącz</string>
     <string name="t_bbb4c248" formatted="false">Czy jest coś jeszcze, o czym Dictate &amp; Delegate powinno wiedzieć?</string>
@@ -815,6 +817,7 @@
     <string name="t_d2be91b6" formatted="false">Zapisywanie, potem trafi do %1$s</string>
     <string name="t_d2c0aec0" formatted="false">Zamknij</string>
     <string name="t_d320ee21" formatted="false">Gdy mówisz</string>
+    <string name="t_d3562da9" formatted="false">Pokaż tekst</string>
     <string name="t_d3753cb2" formatted="false">Otwórz AI Gateway w Vercel</string>
     <string name="t_d427e0ec" formatted="false">%1$d min</string>
     <string name="t_d45dc655" formatted="false">Usuń zachowany dźwięk</string>

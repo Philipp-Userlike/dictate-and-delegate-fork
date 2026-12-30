@@ -2,9 +2,9 @@
 // The row of buttons to a chat (Android's ChatRow), as data: the small window and the app's own
 // window draw the same list. While it's recorded: stop, what is heard, translation, the assistants;
 // with one chosen: what is heard, translation, reading aloud, sending by itself, Send. After that: what you can do
-// with the text.
+// with the text. As a bar it has how it stands instead of the text, and only what is needed without it.
 //
-// A button: { k: 'round'|'pill'|'robot'|'sources'|'space'|'dot'|'timer'|'words', act, arg, icon,
+// A button: { k: 'round'|'pill'|'robot'|'sources'|'space'|'dot'|'timer'|'words'|'who'|'state', act, arg, icon,
 // text (stands on it), word (what the wide window writes beside the picture), title (what it does),
 // fill/color ('' the window's own), on, spare (goes first when there's no room) }.
 
@@ -33,12 +33,30 @@ function every(seconds) {
 }
 
 /**
- * The buttons. host: { over (the small window), expanded, text (the text is in view), inserting,
- * letGo, attached, keys: { stop, insert… } }. looks: { offered(), robot(a) → {image, color}, name(a) }.
+ * The buttons. host: { over (the small window), expanded, bar (how it stands, as { text, color, act, arg, end },
+ * when it has no text; else null), text (the text is in view), inserting, letGo, attached, keys: { stop, insert… } }. looks: { offered(), robot(a) → {image, color}, name(a) }.
  */
 function row(s, host, looks) {
+  if (host.bar) return bar(s, host, looks);
   return s.view ? live(s, host, looks) : stopped(s, host, looks);
 }
+
+function bar(s, host, looks) {
+  const out = [], v = s.view, recording = !!v && v.phase === 'RECORDING', who = v ? v.assistant : withWhom(s.chat), bad = host.bar.color === 'bad';
+  if (recording) out.push(stop(host));
+  if (who !== NOBODY) out.push({ k: 'who', image: looks.robot(who).image, color: looks.robot(who).color });
+  // What goes wrong takes the time's line too: it is longer.
+  out.push({ k: 'state', time: recording && !bad ? clock(s.recordedMs) : '', every: recording && v.every > 0 ? every(v.every) : '', computer: recording && !!s.computerSound, title: host.bar.text, act: 'show', ...host.bar });
+  if (recording) out.push(send(v, host, looks));
+  else if (!v) out.push(more(who, looks));
+  out.push({ k: 'round', act: 'show', icon: 'expand', title: tr('Show the text'), quiet: true });
+  if (!v) out.push({ k: 'round', act: 'close', icon: 'close', title: tr('Close'), quiet: true });
+  return out;
+}
+
+const stop = (host) => ({ k: 'round', act: 'stop', icon: 'stop', word: tr('Stop'), title: tr('Stop'), key: host.keys && host.keys.stop, fill: COLORS.REC, color: COLORS.ON });
+const send = (v, host, looks) => ({ k: 'round', act: 'send', icon: 'send', word: v.sending ? tr('Sending…') : tr('Send'), title: v.sending ? tr('Sending…') : tr('Send to %1$s', looks.name(v.assistant)), key: host.keys && host.keys.send, dim: v.sending });
+const more = (who, looks) => ({ k: 'round', act: 'more', icon: 'mic', word: tr('Say more'), title: tr('Say more'), color: who === NOBODY ? '' : looks.robot(who).color, tint: who !== NOBODY });
 
 function live(s, host, looks) {
   const v = s.view, out = [];
@@ -49,7 +67,7 @@ function live(s, host, looks) {
   const chosen = v.assistant !== NOBODY;
   out.push({ k: 'dot', spare: true });
   if (!chosen || !host.over || host.wide) out.push({ k: 'timer', text: clock(s.recordedMs) });
-  out.push({ k: 'round', act: 'stop', icon: 'stop', word: tr('Stop'), title: tr('Stop'), key: host.keys && host.keys.stop, fill: COLORS.REC, color: COLORS.ON });
+  out.push(stop(host));
   out.push({ k: 'sources', act: 'computerSound', arg: !s.computerSound, on: s.computerSound, wait: !!s.computerWait, title: s.computerSound ? tr("The computer's sound is heard too. Switch it off") : tr('Hear what the computer plays, too') });
   // With an assistant chosen it goes on translating, so the way to switch it is there too.
   const on = !!v.into;
@@ -66,9 +84,9 @@ function live(s, host, looks) {
     out.push(v.every > 0
       ? { k: 'pill', act: 'often', icon: 'clock', text: every(v.every), title: tr('Sent by itself every %1$s. Change it or switch it off', every(v.every)), fill: color, color: COLORS.ON, on: true }
       : { k: 'round', act: 'often', icon: 'clock', title: tr('Send by itself again and again'), color, tint: true });
-    out.push({ k: 'round', act: 'send', icon: 'send', word: v.sending ? tr('Sending…') : tr('Send'), title: v.sending ? tr('Sending…') : tr('Send to %1$s', who), key: host.keys && host.keys.send, dim: v.sending });
+    out.push(send(v, host, looks));
   }
-  return windowButtons(out, host);
+  return windowButtons(out, host, chosen);
 }
 
 function stopped(s, host, looks) {
@@ -85,7 +103,7 @@ function stopped(s, host, looks) {
     if (who === NOBODY) robots(out, looks, 'give', true, host.over);
     else robot(out, looks, who, { act: 'letGo', on: true, title: tr('%1$s is in the chat. Click to choose another', looks.name(who)) });
   }
-  if (who !== NOBODY || !any || !host.over) out.push({ k: 'round', act: 'more', icon: 'mic', word: tr('Say more'), title: tr('Say more'), color: who === NOBODY ? '' : looks.robot(who).color, tint: who !== NOBODY });
+  if (who !== NOBODY || !any || !host.over) out.push(more(who, looks));
   return windowButtons(out, host);
 }
 
@@ -104,9 +122,11 @@ function attach(out, host) {
   else out.push({ k: 'pill', act: 'attach', icon: 'clip', text: String(host.attached), title: tr('%1$d attached. Change it', host.attached), fill: COLORS.YOU, color: COLORS.ON });
 }
 
-function windowButtons(out, host) {
+/** One button goes through the sizes. talk: with an assistant, the bar comes after the whole chat. */
+function windowButtons(out, host, talk = false) {
   if (!host.over) return out;
-  out.push({ k: 'round', act: 'expand', icon: host.expanded ? 'fold' : 'expand', title: host.expanded ? tr('Smaller') : tr('Show the whole chat'), quiet: true });
+  if (talk && host.expanded) out.push({ k: 'round', act: 'bar', icon: 'bar', title: tr('Hide the text'), quiet: true });
+  else out.push({ k: 'round', act: 'expand', icon: host.expanded ? 'fold' : 'expand', title: host.expanded ? tr('Smaller') : tr('Show the whole chat'), quiet: true });
   out.push({ k: 'round', act: 'close', icon: 'close', title: tr('Close'), quiet: true });
   return out;
 }

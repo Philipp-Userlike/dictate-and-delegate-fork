@@ -182,17 +182,26 @@ final class ChatPlaces extends LinearLayout {
     return null;
   }
 
-  /** A line about the chat while the text is in front, or the other way round. tap null: nothing to do. */
-  record Line(String text, int color, Runnable tap) {}
+  /** A line about the chat while the text is in front, or the other way round. tap null: nothing to do. end: its end is what counts when there isn't room for all of it. */
+  record Line(String text, int color, Runnable tap, boolean end) {
+    Line(String text, int color, Runnable tap) {
+      this(text, color, tap, false);
+    }
+  }
+
+  /** What you have said and are saying, not sent yet: the last of it; "" nothing. */
+  static String saying(ChatHub.Shown s) {
+    List<Chat.Item> said = s.chat().unsent();
+    ChatSession.Live l = s.view().live();
+    return ((said.isEmpty() ? "" : said.get(said.size() - 1).text) + (l == null ? "" : " " + l.text())).trim();
+  }
 
   /** What happens in the chat while the text is in front; null nothing. */
   Line beside(ChatHub.Shown s) {
     if (!textSeen || !talked) return null;
     Chat c = s.chat();
     if (s.live()) { // Your words stay in view.
-      List<Chat.Item> said = c.unsent();
-      ChatSession.Live l = s.view().live();
-      String words = ((said.isEmpty() ? "" : said.get(said.size() - 1).text) + (l == null ? "" : " " + l.text())).trim();
+      String words = saying(s);
       return words.isEmpty() ? null : new Line(words, look.muted(), this::toChat);
     }
     Chat.Item awaited = c.awaited();

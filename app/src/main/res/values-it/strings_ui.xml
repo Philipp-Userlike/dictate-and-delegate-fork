@@ -107,6 +107,7 @@
     <string name="t_1a703323" formatted="false">Non è un link completo: inizia con https:// e alla fine ha un # e una chiave.</string>
     <string name="t_1aa15922" formatted="false">Scollegherà anche questo telefono dal cloud. L\'account cloud rimarrà attivo con i relativi crediti; puoi eliminarlo dalla pagina dedicata.</string>
     <string name="t_1ab3fffc" formatted="false">%1$s non ancora trascritti. %2$s Tocca per riprovare.</string>
+    <string name="t_1b47ae2e" formatted="false">Nascondi il testo</string>
     <string name="t_1b75a437" formatted="false">Ti aspetta: aprilo per leggerlo, poi invialo.</string>
     <string name="t_1b81f4cf" formatted="false">Successivi ›</string>
     <string name="t_1ba75742" formatted="false">Le tue ultime parole in una chiamata non sono arrivate a %1$s. Aprila per leggerle e inviarle.</string>
@@ -720,6 +721,7 @@
     <string name="t_b95f3f58" formatted="false">Quello del telefono, o di una cuffia Bluetooth mentre si leggono le risposte</string>
     <string name="t_b99de9e8" formatted="false">Nessuna chiave Anthropic impostata.</string>
     <string name="t_b9ab862c" formatted="false">Come in una telefonata. Per le cuffie.</string>
+    <string name="t_b9bde03c" formatted="false">In ascolto</string>
     <string name="t_ba9e20d4" formatted="false">L\'audio non c\'è più. Il testo fino a quel punto è nella cronologia.</string>
     <string name="t_bb72c083" formatted="false">Connetti</string>
     <string name="t_bbb4c248" formatted="false">C\'è altro che Dictate &amp; Delegate dovrebbe sapere?</string>
@@ -810,6 +812,7 @@
     <string name="t_d2be91b6" formatted="false">Trascrizione, poi va a %1$s</string>
     <string name="t_d2c0aec0" formatted="false">Chiudi</string>
     <string name="t_d320ee21" formatted="false">Quando parli</string>
+    <string name="t_d3562da9" formatted="false">Mostra il testo</string>
     <string name="t_d3753cb2" formatted="false">Apri l’AI Gateway di Vercel</string>
     <string name="t_d427e0ec" formatted="false">%1$d min</string>
     <string name="t_d45dc655" formatted="false">Eliminare l’audio conservato</string>

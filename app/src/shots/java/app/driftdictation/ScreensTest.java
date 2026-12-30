@@ -348,7 +348,7 @@ public class ScreensTest {
 
   private void window(ChatPanel p, ChatHub.Shown s, boolean whole, String name) throws Exception {
     for (int n = 0; n < 2; n++) {
-      View v = p.look(s, whole);
+      View v = p.look(s, whole, false);
       if (n == 0) {
         android.widget.FrameLayout under = new android.widget.FrameLayout(stage);
         if (v.getParent() instanceof android.view.ViewGroup old) old.removeView(v);
@@ -407,7 +407,7 @@ public class ScreensTest {
           String text = String.join(" ", java.util.Arrays.copyOf(a, Math.min(i, a.length))), tr = String.join(" ", java.util.Arrays.copyOf(b, Math.max(0, Math.min(i - 3, b.length))));
           if (end) add(c, me ? Chat.Who.ME : Chat.Who.OTHER, me ? 0 : 2, t[1], t[2], 0).lang = t[0];
           ChatHub.Shown s = translated(c, end ? null : new ChatSession.Live(me ? Chat.Who.ME : Chat.Who.OTHER, me ? 0 : 2, text, t[0], tr, 0), "de", Chat.NOBODY);
-          p.look(s, whole);
+          p.look(s, whole, false);
           for (int n = 0; n < 5; n++) { // Gentle scrolling goes on only as it's drawn.
             idle(90);
             stage.getWindow().getDecorView().draw(screen);
@@ -482,7 +482,7 @@ public class ScreensTest {
         }
         case "given", "failed" -> { // The text on the sheet, handed to the built-in one after Stop.
           Chat.Item i = said(c, TAP, Chat.NOBODY, "");
-          p.look(over(c), false);
+          p.look(over(c), false, false);
           i.handedTo = Chat.BUILT_IN;
           i.request = "a";
           i.dictated = "a";
@@ -531,13 +531,53 @@ public class ScreensTest {
             made(c, Chat.BUILT_IN, "b", "Shorter email", "Dear Mr. Weber,\n\nthe bathroom tap has been dripping since Monday. Could someone repair it?");
           }
           boolean whole = x.startsWith("whole");
-          p.look(over(c), whole);
+          p.look(over(c), whole, false);
           if (x.equals("saidOfMail")) places(p).version(-1);
           if (x.equals("chatOfMail")) places(p).toChat();
           window(p, over(c), whole, "30-" + x);
         }
       }
     }
+  }
+
+  /** The bar without any text, in each of its states. */
+  @Test
+  public void bar() throws Exception {
+    cloud();
+    RuntimeEnvironment.setFontScale(1.3f); // Nothing may be cut off.
+    stage = Robolectric.buildActivity(Activity.class).setup().get();
+    for (String x : new String[] {"listening", "talking", "sending", "answering", "aloud", "answered", "ready", "lost", "stopped", "failed"}) {
+      Chat c = new Chat();
+      Chat.Item asked = said(c, "How long do I boil eggs so the yolk stays soft?", 0, "a");
+      boolean answer = !x.equals("answering") && !x.equals("failed");
+      if (!answer) asked.sent = x.equals("failed") ? Chat.Sent.FAILED : Chat.Sent.THERE;
+      if (x.equals("failed")) asked.why = "no internet";
+      if (answer) {
+        Chat.Item i = made(c, 0, "a", "", "About six minutes from the moment the water boils, seven for large eggs.");
+        i.fresh = true;
+        i.heard = x.equals("answered") ? "" : Chat.HEARD;
+      }
+      if (x.equals("ready")) made(c, 0, "a", "Recipe", "Six minutes.").fresh = true;
+      ChatSession.Live words = x.equals("talking") || x.equals("sending") ? new ChatSession.Live(Chat.Who.ME, 0, "And if they come straight out of the fridge, do they need longer", "en", "", 0) : null;
+      ChatSession.View v = new ChatSession.View(ChatSession.Phase.RECORDING, SpeechLine.State.OPEN, "", "", c, words, 0, true, x.equals("answering") ? 180 : 0, "", "", x.equals("aloud"), x.equals("sending"), "");
+      ChatHub.Shown s = x.equals("stopped") ? over(c) : new ChatHub.Shown("x", c, v, false, "", x.equals("lost") ? "No connection: it goes on recording, and is written down once it's back." : "", false, 84_000, null);
+      View w = new ChatPanel(app, ChatHub.get(app)).look(s, false, true);
+      android.widget.FrameLayout under = new android.widget.FrameLayout(stage);
+      under.addView(w, new android.widget.FrameLayout.LayoutParams(Math.round(350 * 2.625f), Math.round(52 * 2.625f)));
+      stage.setContentView(under);
+      idle(700);
+      shoot(w, "31-" + x);
+    }
+    // The window it comes from, on a narrow phone with everything switched on.
+    Chat c = new Chat();
+    said(c, "How long do I boil eggs so the yolk stays soft?", 0, "a").sent = Chat.Sent.THERE;
+    ChatSession.View v = new ChatSession.View(ChatSession.Phase.RECORDING, SpeechLine.State.OPEN, "", "", c, null, 0, true, 180, "", "", false, false, "");
+    View w = new ChatPanel(app, ChatHub.get(app)).look(new ChatHub.Shown("x", c, v, false, "", "", false, 84_000, null), false, false);
+    android.widget.FrameLayout under = new android.widget.FrameLayout(stage);
+    under.addView(w, new android.widget.FrameLayout.LayoutParams(Math.round(348 * 2.625f), Math.round(158 * 2.625f)));
+    stage.setContentView(under);
+    idle(700);
+    shoot(w, "31-narrow");
   }
 
   @Test
