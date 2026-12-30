@@ -341,7 +341,7 @@ public class ScreensTest {
 
   private static ChatHub.Shown live(Chat c, String words, int on, int with) {
     ChatSession.Live l = words.isEmpty() ? null : new ChatSession.Live(Chat.Who.ME, 0, words, "en", "", on);
-    return new ChatHub.Shown("x", c, new ChatSession.View(ChatSession.Phase.RECORDING, SpeechLine.State.OPEN, "", "", c, l, with, false, 0, "", false, false, ""), false, "", "", false, 14_000, null);
+    return new ChatHub.Shown("x", c, new ChatSession.View(ChatSession.Phase.RECORDING, SpeechLine.State.OPEN, "", "", c, l, with, false, 0, "", "", false, false, ""), false, "", "", false, 14_000, null);
   }
 
   private Activity stage;
@@ -357,6 +357,77 @@ public class ScreensTest {
       idle(700);
       if (n == 1) shoot(v, name);
     }
+  }
+
+  private static final String[][] TALK = {
+    {"en", "Good evening, and thank you for coming all the way out here on such short notice, I know it is late.", "Guten Abend, und danke, dass Sie so kurzfristig den ganzen Weg hierher gekommen sind, ich weiß, es ist spät."},
+    {"de", "Kein Problem, der Zug war pünktlich, und vom Bahnhof sind es ja nur zehn Minuten zu Fuß.", "No problem, the train was on time, and it is only ten minutes on foot from the station."},
+    {"en", "Then let us begin with the garden. The old wall along the river has to be taken down before the spring.", "Dann fangen wir mit dem Garten an. Die alte Mauer am Fluss muss vor dem Frühling abgerissen werden."},
+    {"de", "Die Mauer steht unter Denkmalschutz, soweit ich weiß. Haben Sie schon mit der Stadt gesprochen?", "The wall is a listed structure, as far as I know. Have you already spoken to the city?"},
+    {"en", "Not yet.", "Noch nicht."}};
+
+  private static ChatHub.Shown translated(Chat c, ChatSession.Live l, String theirs, int with) {
+    return new ChatHub.Shown("x", c.copy(), new ChatSession.View(ChatSession.Phase.RECORDING, SpeechLine.State.OPEN, "", "", c.copy(), l, with, with != Chat.NOBODY, with != Chat.NOBODY ? 180 : 0, "en", theirs, false, false, ""), false, "", "", false, 14_000, null, "Soniox · your key", "");
+  }
+
+  private static void find(View v, String id, java.util.Map<String, float[]> out, int[] bounds) {
+    if (v instanceof android.view.ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) find(g.getChildAt(i), id + "." + i, out, bounds);
+    if (!(v instanceof android.widget.TextView t) || t.getLayout() == null || !t.isShown()) return;
+    int[] at = new int[2];
+    t.getLocationInWindow(at);
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\S+").matcher(t.getText());
+    while (m.find()) {
+      int line = t.getLayout().getLineForOffset(m.start());
+      float x = at[0] + t.getLayout().getPrimaryHorizontal(m.start()), y = at[1] + t.getLayout().getLineTop(line);
+      if (y >= bounds[0] && y < bounds[1]) out.put(id + m.start() + m.group(), new float[] {x, y});
+    }
+  }
+
+  /** A conversation in two languages word by word: words that stand there move only when the view goes on, never in between. */
+  @Test
+  public void steady() throws Exception {
+    cloud();
+    stage = Robolectric.buildActivity(Activity.class).setup().get();
+    for (boolean whole : new boolean[] {false, true}) {
+      ChatPanel p = new ChatPanel(app, ChatHub.get(app));
+      Chat c = new Chat();
+      window(p, translated(c, null, "", Chat.NOBODY), whole, "60-steady-" + whole + "-on");
+      add(c, Chat.Who.ME, 0, "Hello, can you hear me?", "", 0).lang = "en";
+      window(p, translated(c, null, "", Chat.NOBODY), whole, "60-steady-" + whole + "-one");
+      ChatView chat = chat(p);
+      java.util.Map<String, float[]> was = new java.util.HashMap<>();
+      int moves = 0, shot = 0;
+      for (String[] t : TALK) {
+        boolean me = t[0].equals("en");
+        String[] a = t[1].split(" "), b = t[2].split(" ");
+        for (int i = 1; i <= Math.max(a.length, b.length + 3) + 1; i++) {
+          boolean end = i > Math.max(a.length, b.length + 3);
+          String text = String.join(" ", java.util.Arrays.copyOf(a, Math.min(i, a.length))), tr = String.join(" ", java.util.Arrays.copyOf(b, Math.max(0, Math.min(i - 3, b.length))));
+          if (end) add(c, me ? Chat.Who.ME : Chat.Who.OTHER, me ? 0 : 2, t[1], t[2], 0).lang = t[0];
+          ChatHub.Shown s = translated(c, end ? null : new ChatSession.Live(me ? Chat.Who.ME : Chat.Who.OTHER, me ? 0 : 2, text, t[0], tr, 0), "de", Chat.NOBODY);
+          p.look(s, whole);
+          idle(400);
+          int[] at = new int[2];
+          chat.getLocationInWindow(at);
+          java.util.Map<String, float[]> now = new java.util.HashMap<>();
+          find(chat, "", now, new int[] {at[1], at[1] + chat.getHeight()});
+          boolean moved = false;
+          for (String k : now.keySet()) moved |= was.containsKey(k) && (Math.abs(was.get(k)[0] - now.get(k)[0]) > 2 || Math.abs(was.get(k)[1] - now.get(k)[1]) > 2);
+          if (moved) moves++;
+          was = now;
+          if (i == 12) shoot(stage.getWindow().getDecorView(), "60-steady-" + whole + "-" + shot++);
+        }
+      }
+      System.out.println("STEADY " + (whole ? "open" : "folded") + ": moved " + moves + " times");
+      window(p, translated(c, null, "de", 0), whole, "60-steady-" + whole + "-assistant");
+      org.junit.Assert.assertTrue("moved " + moves, moves <= (whole ? 6 : 16));
+    }
+  }
+
+  private static ChatView chat(ChatPanel p) throws Exception {
+    java.lang.reflect.Field f = ChatPlaces.class.getDeclaredField("chat");
+    f.setAccessible(true);
+    return (ChatView) f.get(places(p));
   }
 
   private static ChatPlaces places(ChatPanel p) throws Exception {

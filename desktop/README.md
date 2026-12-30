@@ -32,8 +32,8 @@ microphone, and lets you try a recording. Optional: a [Soniox](https://soniox.co
 
 **From any app.** The shortcut starts a recording, and again stops it: **⌃⇧Space** on the Mac,
 **Win+Shift+D** (Super+Shift+D) on Windows and Linux. A small window stays on top with your words in
-it. It never takes the keyboard, so your cursor stays where it was. Drag it anywhere; make it larger
-with the arrow. Close it with ✕ while you talk and the recording ends, is kept, and goes to nobody.
+it. It never takes the keyboard, so your cursor stays where it was. Drag it anywhere; pull its
+sides to make it wider, unfold it with the arrow and pull its lower edge or a corner to make it higher. Close it with ✕ while you talk and the recording ends, is kept, and goes to nobody.
 
 **Then, with one click:**
 
@@ -99,6 +99,7 @@ round. Keys and links aren't in it.
 - The computer's sound can be switched on and off at any time while recording, whether or not an assistant is chosen.
   On the phone, the button for the phone's sound is only there while no assistant is chosen: switch it on before
   choosing one; it stays on.
+- The small window's width is set at its sides, also folded; on the phone at the corner of the unfolded one.
 - Files are dropped on the window, chosen or pasted (the paper clip); there's no share menu to give the app something from.
 - While you speak over an answer, the Mac's own voice gets quieter and pauses like the others. The own voices of Android, Windows and Linux
   can't: they read on until your words are recognised.

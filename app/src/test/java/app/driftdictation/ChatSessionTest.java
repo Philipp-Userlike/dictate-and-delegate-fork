@@ -338,6 +338,52 @@ public class ChatSessionTest {
   }
 
   @Test
+  public void whileTranslatingWordsThatOnlyGoOnStayWhoseTheyAre() {
+    s = session(true);
+    assertEquals("", s.view().theirs());
+    s.partial("We need four", "en", "1.1", "Wir brauchen vier");
+    s.partial("We need four tables", "de", "1.2", "Wir brauchen vier Tische");
+    assertEquals(new ChatSession.Live(Chat.Who.OTHER, s.view().live().number(), "We need four tables", "en", "Wir brauchen vier Tische", 0), s.view().live());
+    s.partial("Genau, morgen früh", "de", "1.2", null);
+    assertEquals("other words count anew", "de", s.view().live().lang());
+    assertEquals(Chat.Who.ME, s.view().live().who());
+  }
+
+  @Test
+  public void aTranslationTakenBackForAMomentStays() {
+    s = session(true);
+    s.partial("We need four tables", "en", "1.1", "Wir brauchen vier Tische");
+    s.partial("We need four tables for", "en", "1.1", "");
+    assertEquals("Wir brauchen vier Tische", s.view().live().tr());
+    s.partial("We need four", "en", "1.1", "Wir brauchen");
+    assertEquals("We need four tables for", s.view().live().text());
+    assertEquals("Wir brauchen vier Tische", s.view().live().tr());
+    s.partial("We need five", "en", "1.1", "Wir brauchen fünf");
+    assertEquals("We need five", s.view().live().text());
+    assertEquals("Wir brauchen fünf", s.view().live().tr());
+  }
+
+  @Test
+  public void theOtherLanguageIsKnownOnceItWasHeard() {
+    s = session(true);
+    say("Guten Morgen.", "1.1", "de", null);
+    assertEquals("", s.view().theirs());
+    say("Good morning.", "1.2", "en", "Guten Morgen.");
+    assertEquals("en", s.view().theirs());
+    s.translate(false);
+    assertEquals("", s.view().theirs());
+  }
+
+  @Test
+  public void wordsGoOnWhenAllThatWasThereIsStillThere() {
+    assertTrue(Words.goesOn("We need fo", "We need four tables"));
+    assertTrue(Words.goesOn("We need", "We need"));
+    assertFalse(Words.goesOn("We need four", "We need"));
+    assertFalse(Words.goesOn("We need four", "We want four tables"));
+    assertFalse(Words.goesOn("", "We"));
+  }
+
+  @Test
   public void theSendWordSendsAndIsntPartOfTheMessageAndTheRecordingGoesOn() {
     s.choose(0);
     say("Wann fährt der Bus? Over.");

@@ -159,7 +159,6 @@
     <string name="t_2652688c" formatted="false">Microfono</string>
     <string name="t_26643376" formatted="false">Verifica in corso…</string>
     <string name="t_26f13420" formatted="false">Le tue impostazioni qui vengono sostituite da quelle del file. Modelli e parole si aggiungono ai tuoi. Chiavi, assistenti e cronologia restano come sono.</string>
-    <string name="t_26f6b3bd" formatted="false">Traduzione…</string>
     <string name="t_271daf95" formatted="false">Il fornitore del modello ha riscontrato un problema (%1$s).</string>
     <string name="t_2727ebfc" formatted="false">Il cloud è occupato. Riprova tra poco.</string>
     <string name="t_272abb25" formatted="false">meno di 0,1 crediti</string>
@@ -178,6 +177,7 @@
     <string name="t_2a9a9853" formatted="false">L\'audio del telefono non si ascolta più: tocca il suo pulsante per riattivarlo.</string>
     <string name="t_2ad5d19c" formatted="false">Trascritto</string>
     <string name="t_2b605d42" formatted="false">Altro</string>
+    <string name="t_2bc122f0" formatted="false">Trascina per cambiare le dimensioni</string>
     <string name="t_2beb4bcb" formatted="false">non riuscita: trascrizione</string>
     <string name="t_2c467e9e" formatted="false">Tocca per fermare</string>
     <string name="t_2cb4885b" formatted="false">%1$s scrive al posto di %2$s: %3$s</string>
@@ -189,6 +189,7 @@
     <string name="t_2dfdd758" formatted="false">Credito su Anthropic: %1$s usati</string>
     <string name="t_2e1d9ca4" formatted="false">Ognuna su internet: quando, verso chi, quanto è durata, che cosa non è riuscito</string>
     <string name="t_2e5c65fd" formatted="false">tramite OpenRouter: %1$s</string>
+    <string name="t_2e761f1b" formatted="false">%1$s · %2$s scrive, %3$s traduce</string>
     <string name="t_2ee54e8b" formatted="false">Leggi le risposte ad alta voce</string>
     <string name="t_2eea8f6f" formatted="false">Registrazione o trascrizione ancora in corso. Terminala prima.</string>
     <string name="t_2fa2161a" formatted="false">Consenti a Dictate &amp; Delegate di installare aggiornamenti, poi tocca di nuovo Aggiorna.</string>
@@ -475,6 +476,7 @@
     <string name="t_77e12ffe" formatted="false">crediti usati</string>
     <string name="t_77e1dd28" formatted="false">Sostituito con questo testo</string>
     <string name="t_783d9fbc" formatted="false">Impossibile leggere questa immagine.</string>
+    <string name="t_78574b90" formatted="false">In %1$s appena si sente un’altra lingua · %2$s scrive, %3$s traduce</string>
     <string name="t_78686f20" formatted="false">Lì non si accettano file: i messaggi partono senza.</string>
     <string name="t_7a933498" formatted="false">Impossibile eliminare tutto l\'audio</string>
     <string name="t_7b647fb8" formatted="false">Sempre: il registro di rete e i passaggi delle ultime registrazioni, senza testo</string>
@@ -646,6 +648,7 @@
     <string name="t_a5b51395" formatted="false">Si è verificato un problema con Anthropic (HTTP %1$d).</string>
     <string name="t_a5c4f605" formatted="false">Dimentica questo link</string>
     <string name="t_a5c5aaf6" formatted="false">Questo tasto per %1$s, l\'altro tasto del volume per %2$s: Stop lo consegna. Disattivato: scegli nella finestra.</string>
+    <string name="t_a60a1afb" formatted="false">Tradotto appena si sente un’altra lingua</string>
     <string name="t_a68a9fbe" formatted="false">Registrazioni</string>
     <string name="t_a6a5d215" formatted="false">Apri Impostazioni Android → Accessibilità → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Di\' qualcosa. Viene scritto qui.</string>
@@ -678,6 +681,7 @@
     <string name="t_afc09e73" formatted="false">richiesta %1$s</string>
     <string name="t_afc8f31b" formatted="false">Questo telefono non ha un\'app per scegliere un file.</string>
     <string name="t_b01f4f95" formatted="false">Fine</string>
+    <string name="t_b07f121a" formatted="false">In %1$s appena si sente un’altra lingua · %2$s traduce</string>
     <string name="t_b0ad5840" formatted="false">Ancora nessun modello.</string>
     <string name="t_b0aeebfa" formatted="false">Ciò che non riesce viene ritentato automaticamente.</string>
     <string name="t_b0c515f3" formatted="false">✓  Attivo</string>
@@ -831,6 +835,7 @@
     <string name="t_d9d8ab1a" formatted="false">Non salvato</string>
     <string name="t_da14a521" formatted="false">Avvisare %1$s quando l’app è lenta o non riesce</string>
     <string name="t_da68fd5c" formatted="false">Testo dal vivo · %1$s</string>
+    <string name="t_dacfaa5a" formatted="false">%1$s · %2$s traduce</string>
     <string name="t_daecf35d" formatted="false">Per condividerlo o farlo riscrivere</string>
     <string name="t_db812427" formatted="false">Inviato: %1$s.</string>
     <string name="t_dce2bc81" formatted="false">Quello che si stava registrando quando l’app è stata chiusa non è ancora salvato.</string>

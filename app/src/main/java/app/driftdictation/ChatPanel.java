@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
 
 /**
  * The small window over other apps: one row of buttons and the last lines of the chat. Its size never
- * changes by itself; the expand button shows more of it, as high as you drag it. It never takes the
+ * changes by itself; the expand button shows more of it, as high and as wide as you drag it. It never takes the
  * focus, so the cursor stays in the app you're in.
  */
 final class ChatPanel implements ChatRow.Host {
@@ -37,7 +37,7 @@ final class ChatPanel implements ChatRow.Host {
   static final long FINAL_MS = 4000;
   /** The row, a line about how it stands, and three lines of the text or the chat with their head. */
   private static final int WHOLE = 158;
-  private static final String LEFT = "chatX", TOP = "chatY", HEIGHT = "chatHeight";
+  private static final String LEFT = "chatX", TOP = "chatY", HEIGHT = "chatHeight", WIDTH = "chatWidth";
 
   private final Context context;
   private final ChatHub hub;
@@ -120,15 +120,19 @@ final class ChatPanel implements ChatRow.Host {
     grip.setBackground(ui.shape(look.line(), 0, 2));
     edge.addView(grip, new FrameLayout.LayoutParams(ui.dp(44), ui.dp(4), Gravity.CENTER));
     edge.setContentDescription(tr("Drag to change the height"));
-    height(edge);
+    size(edge, false);
     bottom.addView(edge, new LinearLayout.LayoutParams(0, -1, 1));
     ImageView full = new ImageView(context);
     full.setImageResource(R.drawable.i_open);
     full.setColorFilter(look.muted());
-    full.setPadding(ui.dp(60), ui.dp(6), ui.dp(6), ui.dp(6));
+    full.setPadding(ui.dp(26), ui.dp(6), ui.dp(6), ui.dp(6));
     full.setContentDescription(tr("Open it in the app"));
     full.setOnClickListener(v -> open());
-    bottom.addView(full, new LinearLayout.LayoutParams(ui.dp(90), -1));
+    bottom.addView(full, new LinearLayout.LayoutParams(ui.dp(50), -1));
+    View corner = new Corner(context, look.muted());
+    corner.setContentDescription(tr("Drag to change the size"));
+    size(corner, true);
+    bottom.addView(corner, new LinearLayout.LayoutParams(ui.dp(40), -1));
     box.addView(bottom, new LinearLayout.LayoutParams(-1, ui.dp(30)));
     at =
         new WindowManager.LayoutParams(
@@ -186,16 +190,42 @@ final class ChatPanel implements ChatRow.Host {
     }
   }
 
-  private void height(View edge) {
-    float[] from = new float[2];
+  /** Two short lines across the corner, as windows have them. */
+  private static final class Corner extends View {
+    private final android.graphics.Paint line = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final float dp;
+
+    Corner(Context c, int color) {
+      super(c);
+      dp = c.getResources().getDisplayMetrics().density;
+      line.setColor(color);
+      line.setStrokeWidth(2 * dp);
+      line.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+    }
+
+    @Override
+    protected void onDraw(android.graphics.Canvas c) {
+      float x = getWidth() - 5 * dp, y = getHeight() - 5 * dp;
+      c.drawLine(x - 12 * dp, y, x, y - 12 * dp, line);
+      c.drawLine(x - 5 * dp, y, x, y - 5 * dp, line);
+    }
+  }
+
+  /** wide: also its width. */
+  private void size(View edge, boolean wide) {
+    float[] from = new float[4];
     edge.setOnTouchListener(
         (v, e) -> {
           touch();
           if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             from[0] = e.getRawY();
             from[1] = at.height;
+            from[2] = e.getRawX();
+            from[3] = at.width;
           } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            prefs.edit().putInt(HEIGHT, Math.round(from[1] + e.getRawY() - from[0])).apply();
+            SharedPreferences.Editor to = prefs.edit().putInt(HEIGHT, Math.round(from[1] + e.getRawY() - from[0]));
+            if (wide && Math.abs(e.getRawX() - from[2]) > ui.dp(6)) to.putInt(WIDTH, Math.round(from[3] + e.getRawX() - from[2]));
+            to.apply();
             place();
           }
           return true;
@@ -205,7 +235,8 @@ final class ChatPanel implements ChatRow.Host {
   /** Always whole on the screen. */
   private void place() {
     Rect b = windows.getCurrentWindowMetrics().getBounds();
-    at.width = Math.min(b.width() - ui.dp(12), ui.dp(480));
+    int most = b.width() - ui.dp(12);
+    at.width = Math.min(most, Math.max(ui.dp(320), prefs.getInt(WIDTH, ui.dp(480))));
     at.height = expanded ? Math.max(ui.dp(190), Math.min(prefs.getInt(HEIGHT, ui.dp(340)), Math.round(b.height() * 0.8f))) : ui.dp(WHOLE);
     at.x = Math.max(0, Math.min(at.x, b.width() - at.width));
     at.y = Math.max(ui.dp(28), Math.min(at.y, b.height() - at.height - ui.dp(24)));
@@ -347,7 +378,13 @@ final class ChatPanel implements ChatRow.Host {
       else fresh.clear();
       places.seen(s);
     }
-    if (expanded && !places.text()) return; // All of it is there, and a dot where there's more.
+    String how = !s.live() ? "" : s.instead().isEmpty() || s.view().sending() ? ChatRow.how(hub, s) : s.instead();
+    if (how.isEmpty()) how = ChatRow.translating(s);
+    if (expanded && !places.text()) { // All of it is there, and a dot where there's more.
+      // While somebody reads along the line is always there: coming and going it would push the text about.
+      if (free && s.live() && !s.view().into().isEmpty() && !how.isEmpty()) line(how, look.muted(), null);
+      return;
+    }
     if (!free) return;
     if (ready != null && !places.text()) {
       int id = ready.id;
@@ -382,10 +419,7 @@ final class ChatPanel implements ChatRow.Host {
         }, 12_000);
         hub.changed();
       });
-    } else if (s.live()) {
-      String how = s.instead().isEmpty() || s.view().sending() ? ChatRow.how(hub, s) : s.instead();
-      if (!how.isEmpty()) line(how, look.muted(), null);
-    }
+    } else if (!how.isEmpty()) line(how, look.muted(), null);
   }
 
   /** What stands between the row and the chat. */

@@ -13,8 +13,8 @@ import android.widget.TextView;
 
 /**
  * The row of buttons to a chat, the same in the window over other apps and full screen. While it's
- * recorded: stop, what is heard, translation, the assistants; with one chosen: reading aloud, sending
- * by itself, Send. After that: what you can do with the text.
+ * recorded: stop, what is heard, translation, the assistants; with one chosen: translation, reading
+ * aloud, sending by itself, Send. After that: what you can do with the text.
  */
 final class ChatRow extends LinearLayout {
   interface Host {
@@ -134,14 +134,13 @@ final class ChatRow extends LinearLayout {
       addView(timer, t);
     }
     round(R.drawable.i_stop, tr("Stop"), ChatLook.ON, ChatLook.REC, x -> hub.stop(""));
-    if (!chosen) {
-      sources(phone);
-      boolean on = !v.into().isEmpty();
-      round(R.drawable.i_globe, on ? tr("Translation is on. Switch it off") : tr("Translate"), on ? ChatLook.ON : look.muted(), on ? ChatLook.TRANSLATION : 0, x -> {
-        ChatHub.Recording r = hub.now;
-        if (r != null) r.session.translate(!on);
-      });
-    }
+    if (!chosen) sources(phone);
+    // With an assistant chosen it goes on translating, so the way to switch it is there too.
+    boolean on = !v.into().isEmpty();
+    round(R.drawable.i_globe, on ? tr("Translation is on. Switch it off") : tr("Translate"), on ? ChatLook.ON : look.muted(), on ? ChatLook.TRANSLATION : 0, x -> {
+      ChatHub.Recording r = hub.now;
+      if (r != null) r.session.translate(!on);
+    });
     if (!host.over()) attach(attached);
     space();
     if (!chosen) robots(false, a -> hub.choose(a));
@@ -178,6 +177,17 @@ final class ChatRow extends LinearLayout {
     java.util.List<String> words = SendWord.words(hub.prefs, SendWord.SEND_WORDS, SendWord.DEFAULT_SEND);
     String who = hub.name(v.assistant());
     return words.isEmpty() ? tr("Tap Send and it goes to %1$s", who) : tr("Say “%1$s” or tap Send: it goes to %2$s", words.get(0), who);
+  }
+
+  /** What translates, and between which languages; "" while nothing does. Soniox does it itself, beside the others a text model does. */
+  static String translating(ChatHub.Shown s) {
+    ChatSession.View v = s.view();
+    if (v == null || v.into().isEmpty() || v.phase() != ChatSession.Phase.RECORDING || s.writer().isEmpty()) return "";
+    String mine = Languages.of(v.into()).name(), who = s.writer().replaceFirst(" · .*", "");
+    boolean itself = who.equals(TalkAccess.title(TalkAccess.SONIOX));
+    if (v.theirs().isEmpty()) return itself ? tr("Into %1$s as soon as another language is heard · %2$s translates", mine, who) : tr("Into %1$s as soon as another language is heard · %2$s writes, %3$s translates", mine, who, "Qwen");
+    String both = mine + " ⇄ " + Languages.of(v.theirs()).name();
+    return itself ? tr("%1$s · %2$s translates", both, who) : tr("%1$s · %2$s writes, %3$s translates", both, who, "Qwen");
   }
 
   /** What it hears is one thing with two sides: the microphone, always, and the phone's own sound. */
@@ -378,6 +388,7 @@ final class ChatRow extends LinearLayout {
     ImageView v = new ImageView(getContext());
     v.setImageResource(image);
     v.setColorFilter(ChatLook.ON);
+    if (image == R.drawable.i_clock) v.setTag(SPARE); // Its time says enough.
     l.addView(v, new LayoutParams(ui.dp(17), ui.dp(17)));
     TextView t = ui.text(text, 13.5f, ChatLook.ON);
     t.setTypeface(Ui.BOLD);

@@ -44,6 +44,22 @@ async function fakeSoniox() {
     send([...last, { text: '<end>', is_final: true }]);
     await sleep(30);
   };
+  /** The same with its translation coming word by word behind it, as Soniox's does; back: now and then the last words are taken back for a moment. */
+  s.both = async (text, tr, { voice = '1', lang = 'en', trLang = 'de', ms = 60, behind = 3, back = false } = {}) => {
+    const words = text.match(/\S+\s*/g), theirs = tr.match(/\S+\s*/g), n = Math.max(words.length, theirs.length + behind);
+    const token = (t, language, translation_status) => ({ text: t, language, speaker: voice, start_ms: -1, end_ms: -1, is_final: false, translation_status });
+    const upTo = (i) => [...words.slice(0, i).map((w) => token(w, lang, 'original')), ...theirs.slice(0, Math.max(0, i - behind)).map((w) => token(w, trLang, 'translation'))];
+    for (let i = 1; i <= n; i++) {
+      send(upTo(i));
+      await sleep(ms);
+      if (back && i % 5 === 4) {
+        send(upTo(i - 2));
+        await sleep(ms);
+      }
+    }
+    send([...upTo(n).map((t) => ({ ...t, is_final: true })), { text: '<end>', is_final: true }]);
+    await sleep(30);
+  };
   s.close = () => {
     for (const c of server.clients) c.terminate();
     server.close();

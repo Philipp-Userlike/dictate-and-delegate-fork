@@ -159,7 +159,6 @@
     <string name="t_2652688c" formatted="false">Mikrofon</string>
     <string name="t_26643376" formatted="false">Wird geprüft…</string>
     <string name="t_26f13420" formatted="false">Deine Einstellungen hier werden durch die aus der Datei ersetzt. Vorlagen und Wörter kommen zu deinen dazu. Schlüssel, Assistenten und dein Verlauf bleiben, wie sie sind.</string>
-    <string name="t_26f6b3bd" formatted="false">Wird übersetzt…</string>
     <string name="t_271daf95" formatted="false">Der Modellanbieter hatte ein Problem (%1$s).</string>
     <string name="t_2727ebfc" formatted="false">Die Cloud ist ausgelastet. Versuche es gleich noch einmal.</string>
     <string name="t_272abb25" formatted="false">unter 0,1 Credits</string>
@@ -178,6 +177,7 @@
     <string name="t_2a9a9853" formatted="false">Der Ton des Handys wird nicht mehr mitgehört: Tippe auf den Knopf, um ihn wieder einzuschalten.</string>
     <string name="t_2ad5d19c" formatted="false">Aufgeschrieben</string>
     <string name="t_2b605d42" formatted="false">Mehr</string>
+    <string name="t_2bc122f0" formatted="false">Ziehen, um die Größe zu ändern</string>
     <string name="t_2beb4bcb" formatted="false">fehlgeschlagen: Aufschreiben</string>
     <string name="t_2c467e9e" formatted="false">Tippen zum Stoppen</string>
     <string name="t_2cb4885b" formatted="false">%1$s schreibt statt %2$s mit: %3$s</string>
@@ -189,6 +189,7 @@
     <string name="t_2dfdd758" formatted="false">Guthaben bei Anthropic: %1$s verbraucht</string>
     <string name="t_2e1d9ca4" formatted="false">Jede über das Internet: wann, wohin, wie lange, was fehlschlug</string>
     <string name="t_2e5c65fd" formatted="false">über OpenRouter: %1$s</string>
+    <string name="t_2e761f1b" formatted="false">%1$s · %2$s schreibt, %3$s übersetzt</string>
     <string name="t_2ee54e8b" formatted="false">Antworten vorlesen</string>
     <string name="t_2eea8f6f" formatted="false">Es läuft noch eine Aufnahme oder Transkription. Beende sie zuerst.</string>
     <string name="t_2fa2161a" formatted="false">Erlaube Dictate &amp; Delegate, Updates zu installieren, und tippe dann noch einmal auf Aktualisieren.</string>
@@ -473,6 +474,7 @@
     <string name="t_77e12ffe" formatted="false">Credits verbraucht</string>
     <string name="t_77e1dd28" formatted="false">Durch diesen Text ersetzt</string>
     <string name="t_783d9fbc" formatted="false">Bild konnte nicht gelesen werden.</string>
+    <string name="t_78574b90" formatted="false">In %1$s, sobald eine andere Sprache zu hören ist · %2$s schreibt, %3$s übersetzt</string>
     <string name="t_78686f20" formatted="false">Dateien werden dort nicht angenommen: Nachrichten gehen ohne sie raus.</string>
     <string name="t_7a933498" formatted="false">Konnte nicht alle Audios löschen</string>
     <string name="t_7b647fb8" formatted="false">Immer: das Netzwerkprotokoll und die Schritte der letzten Aufnahmen, ohne Text</string>
@@ -643,6 +645,7 @@
     <string name="t_a5b51395" formatted="false">Anthropic hatte ein Problem (HTTP %1$d).</string>
     <string name="t_a5c4f605" formatted="false">Diesen Link vergessen</string>
     <string name="t_a5c5aaf6" formatted="false">Diese Taste für %1$s, die andere Lautstärketaste für %2$s: Stopp übergibt es. Aus: Du wählst im Fenster.</string>
+    <string name="t_a60a1afb" formatted="false">Wird übersetzt, sobald eine andere Sprache zu hören ist</string>
     <string name="t_a68a9fbe" formatted="false">Aufnahmen</string>
     <string name="t_a6a5d215" formatted="false">Öffne Android-Einstellungen → Bedienungshilfen → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Sag etwas. Es wird hier mitgeschrieben.</string>
@@ -675,6 +678,7 @@
     <string name="t_afc09e73" formatted="false">Anfrage %1$s</string>
     <string name="t_afc8f31b" formatted="false">Auf diesem Handy gibt es keine App, mit der sich eine Datei auswählen lässt.</string>
     <string name="t_b01f4f95" formatted="false">Fertig</string>
+    <string name="t_b07f121a" formatted="false">In %1$s, sobald eine andere Sprache zu hören ist · %2$s übersetzt</string>
     <string name="t_b0ad5840" formatted="false">Noch keine Vorlagen vorhanden.</string>
     <string name="t_b0aeebfa" formatted="false">Was nicht klappt, wird von selbst noch einmal versucht.</string>
     <string name="t_b0c515f3" formatted="false">✓  An</string>
@@ -826,6 +830,7 @@
     <string name="t_d9d8ab1a" formatted="false">Nicht gespeichert</string>
     <string name="t_da14a521" formatted="false">%1$s Bescheid geben, wenn die App langsam ist oder etwas fehlschlägt</string>
     <string name="t_da68fd5c" formatted="false">Live-Text · %1$s</string>
+    <string name="t_dacfaa5a" formatted="false">%1$s · %2$s übersetzt</string>
     <string name="t_daecf35d" formatted="false">Um ihn zu teilen oder noch einmal aufschreiben zu lassen</string>
     <string name="t_db812427" formatted="false">Gesendet: %1$s.</string>
     <string name="t_dce2bc81" formatted="false">Was aufgenommen wurde, als die App geschlossen wurde, ist noch nicht gespeichert.</string>

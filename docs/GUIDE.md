@@ -27,13 +27,13 @@ Install the APK (Android 14+) and open the app. The first pages take you through
 
 Start with the volume key (hold it), the Quick Settings tile, or **Start** in the app. A small window appears over whatever you're doing; in the app itself the recording is the whole screen.
 
-The window has one row of buttons, and below it what was said last. Its size never changes by itself. Expand it for the whole chat; the bar at the bottom sets its height, and that is remembered.
+The window has one row of buttons, and below it what was said last. Its size never changes by itself. Expand it for the whole chat; the bar at the bottom sets its height, the corner beside it height and width, and both are remembered. Upright, a phone's window already has the whole width, so there the corner only makes it narrower.
 
 | While you record | |
 | --- | --- |
 | **■** | Stop |
 | **Microphone and sound** | What it hears. Tap to hear what the phone plays too, a video or a video call (not phone or WhatsApp calls, Android keeps those to itself). Android asks each time. |
-| **Globe** | Translation on or off |
+| **Globe** | Translation on or off, also while an assistant is chosen |
 | **Robots** | Your assistants. Tap one and it joins the chat. |
 | **✕** | Ends the recording. It stays in the history and goes to nobody. |
 
@@ -73,6 +73,12 @@ If a message can't be sent, the chat says why. It goes by itself for 15 minutes;
 ## Two languages, and subtitles
 
 Tap the **globe**. Your own language is set in Settings; the other one is recognised. What others say appears in your language below their words, while they speak. As soon as both languages were heard, what you say is translated into theirs too, so they can read along. Add the phone's sound for subtitles of a video.
+
+Until another language is heard there is nothing to translate, and the line under the buttons says that it's waiting for one. After that it names both languages and what translates: **Soniox** does it by itself, word by word, when it is the live service. If ElevenLabs writes, a text model (Qwen, through OpenRouter) translates each sentence once it's finished. MAI and Inworld can't tell languages apart, so one of these two writes while you translate.
+
+What stands there keeps its place while you read: original and translation take turns line by line, and the view moves only when a new bubble needs room. Scroll up and it stays where you are.
+
+Translation goes on when you choose an assistant; the globe stays there to switch it off.
 
 Voices get their own bubbles as well as the live service can tell them apart.
 

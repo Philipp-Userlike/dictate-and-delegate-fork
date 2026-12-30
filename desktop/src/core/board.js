@@ -10,7 +10,7 @@
 const { EventEmitter } = require('events');
 const { NOBODY, BUILT_IN, YOU } = require('./chat');
 const { Places, SAID } = require('./places');
-const { row, withWhom, how, every, EVERY, COLORS } = require('./chat-row');
+const { row, withWhom, how, translating, every, EVERY, COLORS } = require('./chat-row');
 const talkAccess = require('./talk-access');
 const { tr } = require('./util');
 
@@ -184,7 +184,7 @@ class Board extends EventEmitter {
     return {
       kind,
       title: v ? kind : title(s.chat, s.entry) || kind,
-      under: v ? said || tr('Written down by %1$s', this.shell.serviceName(s.writes)) : '',
+      under: v ? said || this.translating(s) || tr('Written down by %1$s', this.shell.serviceName(s.writes)) : '',
       created: v || !s.entry ? 0 : s.entry.created(),
       ms: s.recordedMs,
       toast: this.message && !this.message.bad ? this.message.text : '',
@@ -217,7 +217,14 @@ class Board extends EventEmitter {
     if (places.note) return places.note;
     if (answered && places.sheet) return { text: tr('%1$s answered. Show it', h.name(answered)), color: h.robot(answered.number).color, act: 'toChat' };
     const said = (!(s.view && s.view.sending) && s.instead) || how(s, this.looks(), h.sendWords(), this.shell.keys().send);
-    return said ? { text: said, color: muted } : null;
+    if (said) return { text: said, color: muted };
+    const translates = this.translating(s);
+    return translates ? { text: translates, color: muted } : null;
+  }
+
+  /** Which services translate, and between which languages. */
+  translating(s) {
+    return translating(s, s.writes ? talkAccess.title(s.writes) : '', s.writes === talkAccess.SONIOX ? '' : 'Qwen');
   }
 
   // ---------------------------------------------------------------- what can be chosen, in the window itself

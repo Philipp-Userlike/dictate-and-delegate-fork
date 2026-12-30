@@ -27,6 +27,14 @@ final class Words {
     return a.subList(0, last).equals(b.subList(0, last)) && (a.get(last).equals(b.get(last)) ? b.size() < a.size() : a.get(last).startsWith(b.get(last)));
   }
 
+  /** Does it say all of what was there, and perhaps more? Its last word may have been half there. */
+  static boolean goesOn(String was, String now) {
+    List<String> a = of(was), b = of(now);
+    if (a.isEmpty() || b.size() < a.size()) return false;
+    int last = a.size() - 1;
+    return a.subList(0, last).equals(b.subList(0, last)) && b.get(last).startsWith(a.get(last));
+  }
+
   /** Words longer than one letter. In scripts without spaces, two characters count as a word. */
   static int real(String text) {
     int n = 0;

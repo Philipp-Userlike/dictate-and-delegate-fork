@@ -1,14 +1,14 @@
 'use strict';
-// The small window over other apps: placing it, moving it, its two heights, and when it comes and
+// The small window over other apps: placing it, moving it, its two heights and its width, and when it comes and
 // goes. What stands in it is the Board's (core/board.js); it never takes the keyboard.
 
 const path = require('path');
 const { BrowserWindow, ipcMain, screen } = require('electron');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
-const WIDTH = 480, LOW = 158, HIGH = 340, HIGH_MIN = 190, HIGH_SHARE = 0.8, EDGE = 28;
-/** Where it was put, and how high it is unfolded. */
-const X = 'chatX', Y = 'chatY', HEIGHT = 'chatHeight';
+const WIDTH = 480, WIDTH_MIN = 420, LOW = 158, HIGH = 340, HIGH_MIN = 190, HIGH_SHARE = 0.8, EDGE = 28;
+/** Where it was put, how high it is unfolded, and how wide. */
+const X = 'chatX', Y = 'chatY', HEIGHT = 'chatHeight', WIDE = 'chatWidth';
 
 class SmallWindow {
   /** covered(id): the app's own window is in front and shows this chat; then this one isn't needed. */
@@ -131,9 +131,14 @@ class SmallWindow {
     return Math.max(HIGH_MIN, Math.min(Number(this.ctx.prefs.get(HEIGHT, HIGH)) || HIGH, Math.round(area.height * HIGH_SHARE)));
   }
 
+  wide(area = this.area()) {
+    const most = area.width - 16;
+    return Math.min(most, Math.max(WIDTH_MIN, Number(this.ctx.prefs.get(WIDE, WIDTH)) || WIDTH));
+  }
+
   /** At the bottom in the middle until you put it elsewhere; always whole on a screen. Low down it grows upwards. */
   place(height = this.win.getBounds().height) {
-    const area = this.area(), p = this.at(), width = Math.min(WIDTH, area.width - 16);
+    const area = this.area(), p = this.at(), width = this.wide(area);
     const x = p ? p.x : Math.round(area.x + (area.width - width) / 2);
     // Its lower edge stays when it was put into the lower half.
     const bottom = p ? p.y + LOW : area.y + area.height - EDGE;
@@ -152,27 +157,37 @@ class SmallWindow {
     });
   }
 
+  /** Pulled at an edge or a corner: "s", "e", "w", "se" or "sw". What isn't pulled stays where it is. */
+  sized(from, how, area, dx, dy) {
+    const b = { ...from };
+    if (how.includes('s')) b.height = Math.max(HIGH_MIN, Math.min(from.height + dy, Math.round(area.height * HIGH_SHARE), area.y + area.height - from.y));
+    if (how.includes('e')) b.width = Math.max(WIDTH_MIN, Math.min(from.width + dx, area.width - 16, area.x + area.width - from.x));
+    if (how.includes('w')) {
+      b.width = Math.max(WIDTH_MIN, Math.min(from.width - dx, area.width - 16, from.x + from.width - area.x));
+      b.x = from.x + from.width - b.width;
+    }
+    return b;
+  }
+
   drag(what, how, dx, dy) {
     const { win } = this;
     if (what === 'start') {
-      this.dragged = { from: win.getBounds(), how };
+      this.dragged = { from: win.getBounds(), how: ['s', 'e', 'w', 'se', 'sw'].includes(how) ? how : 'move' };
       return;
     }
     const d = this.dragged;
     if (!d) return;
     if (what === 'move') {
       const at = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-      if (d.how === 'height') {
-        const most = Math.min(Math.round(at.height * HIGH_SHARE), at.y + at.height - d.from.y);
-        win.setBounds({ ...d.from, height: Math.max(HIGH_MIN, Math.min(d.from.height + Math.round(Number(dy) || 0), most)) });
-      } else this.bounds(at, d.from.x + (Number(dx) || 0), d.from.y + (Number(dy) || 0), d.from.width, d.from.height);
+      if (d.how !== 'move') win.setBounds(this.sized(d.from, d.how, at, Math.round(Number(dx) || 0), Math.round(Number(dy) || 0))); else this.bounds(at, d.from.x + (Number(dx) || 0), d.from.y + (Number(dy) || 0), d.from.width, d.from.height);
       d.moved = true;
       return;
     }
     this.dragged = null;
     if (!d.moved) return;
     const b = win.getBounds(), { prefs } = this.ctx;
-    if (d.how === 'height') prefs.set(HEIGHT, b.height);
+    if (/[ns]/.test(d.how) && d.how !== 'move') prefs.set(HEIGHT, b.height);
+    if (/[ew]/.test(d.how) && d.how !== 'move') prefs.set(WIDE, b.width);
     // Kept as where the folded one stands: its lower edge in the lower half, else its upper one.
     const area = screen.getDisplayNearestPoint({ x: b.x, y: b.y }).workArea, low = b.y + b.height > area.y + area.height / 2;
     prefs.set(X, b.x);
@@ -189,4 +204,4 @@ class SmallWindow {
   }
 }
 
-module.exports = { SmallWindow, X, Y, HEIGHT };
+module.exports = { SmallWindow, X, Y, HEIGHT, WIDE };

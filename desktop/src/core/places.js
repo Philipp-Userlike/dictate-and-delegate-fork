@@ -134,7 +134,7 @@ class Places {
     return {
       tabs: this.talked && hasText ? { text: this.text, textDot: !this.text && fresh(true), chatDot: !this.chat && fresh(false) } : null,
       sheet: this.text ? this.sheet(s, any) : null,
-      chat: this.chat ? { rows: this.rows(s) } : null,
+      chat: this.chat ? { rows: this.rows(s), steady: steady(s) } : null,
       note: this.beside(s),
       hint,
     };
@@ -169,6 +169,7 @@ class Places {
   /** The chat's rows, oldest first. */
   rows(s) {
     const c = s.chat, live = s.view && s.view.live, out = [];
+    this.steady = steady(s);
     let on = false;
     for (let n = 0; n < c.items.length; n++) {
       const i = c.items[n];
@@ -184,6 +185,9 @@ class Places {
       Object.assign(i, { who: live.who, number: live.number, lang: live.lang, id: 0 });
       out.push(this.bubble(s, i, live, false));
     }
+    // Nobody can say yet what yours goes into: told where the translation will stand.
+    const last = out[out.length - 1];
+    if (s.view && s.view.into && !s.view.theirs && last && last.pair && !last.tr && !last.trWaits && !last.bad) last.trNote = tr('Translated once another language is heard');
     return out;
   }
 
@@ -199,6 +203,8 @@ class Places {
       key, id: i.id, k: 'bubble', from: i.who === 'ME' ? 'me' : robot ? 'robot' : 'other', robot, follows,
       number: i.who === 'OTHER' ? i.number : 0, name: this.hub.name(i),
       ...said, tr: other.text, trPale: other.pale, trWaits: i.trWaits && !i.tr,
+      // Original and translation in lines that take turns, so neither moves the other as they grow.
+      pair: person(i) && (!!other.text || i.trWaits || this.steady), trNote: '',
       copies: !live && !!s.chat.message(i, (x) => this.hub.name(x)),
       fresh: i.fresh,
     };
@@ -257,6 +263,11 @@ class Places {
     if (item.sent === 'FAILED') return { text: `${who}: ${sentence(item.why)}`, color: 'bad', act: 'sendAgain', arg: item.request };
     return null;
   }
+}
+
+/** Somebody reads along with a translation: what stands there keeps its place (the window's part: renderer/chat-view.js). */
+function steady(s) {
+  return !!s.view && (!!s.view.into || s.chat.items.some((i) => person(i) && !!i.tr));
 }
 
 /** The words that are certain, with those still being recognised after them: the last three are pale, as they may change. */

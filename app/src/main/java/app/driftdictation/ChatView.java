@@ -48,6 +48,7 @@ final class ChatView extends FrameLayout {
     View view;
     /** The words, and the original above a translation; null in what isn't a bubble. */
     TextView text, original;
+    Pair pair;
     /** What it's built for, and the words in it now. */
     String key = "", said = "";
     Chat.Item item;
@@ -68,6 +69,7 @@ final class ChatView extends FrameLayout {
   private final Map<String, String> files = new HashMap<>();
   private float size = 15;
   private boolean atEnd = true, small;
+  private final Still still = new Still();
   private Chat shown = new Chat();
   /** Shown from its beginning: the last row, when it is an answer, or the one asked for. */
   private View from;
@@ -79,15 +81,30 @@ final class ChatView extends FrameLayout {
     this.actions = actions;
     hub = ChatHub.get(context);
     list = ui.vertical();
-    scroll = new ScrollView(context);
+    scroll = new ScrollView(context) {
+      @Override
+      protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        still.place();
+      }
+
+      @Override
+      public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) still.touched = true;
+        return super.dispatchTouchEvent(e);
+      }
+    };
     scroll.setVerticalFadingEdgeEnabled(true);
     scroll.setFadingEdgeLength(ui.dp(10));
     scroll.setOverScrollMode(OVER_SCROLL_NEVER);
     scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
     // Following, until you scroll up to read; at the end again it follows again.
-    scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> atEnd = y >= end() - ui.dp(48) || atEnd && y >= oy);
+    scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+      if (still.on) still.moved(y);
+      else atEnd = y >= end() - ui.dp(48) || atEnd && y >= oy;
+    });
     list.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-      if (b != ob && atEnd) scroll.post(this::follow);
+      if (b != ob && atEnd && !still.on) scroll.post(this::follow);
     });
     addView(scroll, new LayoutParams(-1, -1));
     empty = ui.text("", 14, look.muted());
@@ -113,6 +130,7 @@ final class ChatView extends FrameLayout {
     if (few != small) atEnd = true;
     small = few;
     shown = s.chat();
+    still.on(!look.sheet() && s.live() && (!s.view().into().isEmpty() || s.chat().translated()));
     list.setPadding(0, ui.dp(few ? 1 : 4), 0, ui.dp(few ? 1 : 8));
     ChatSession.Live live = s.view() == null ? null : s.view().live();
     List<Integer> order = new ArrayList<>();
@@ -140,6 +158,7 @@ final class ChatView extends FrameLayout {
       order.add(LIVE);
       put(s, LIVE, item(live), live);
     }
+    later(s, order);
     for (Integer id : new ArrayList<>(rows.keySet())) if (!order.contains(id)) list.removeView(rows.remove(id).view);
     for (int at = 0; at < order.size(); at++) {
       View v = rows.get(order.get(at)).view;
@@ -169,12 +188,17 @@ final class ChatView extends FrameLayout {
 
   void toEnd() {
     atEnd = true;
+    still.anew = true;
+    if (still.on) {
+      scroll.requestLayout();
+      return;
+    }
     scroll.post(this::follow);
   }
 
   /** A line more moves up gently; more than that is there at once. */
   private void follow() {
-    if (!atEnd) return;
+    if (!atEnd || still.on) return;
     int to = end(), by = to - scroll.getScrollY();
     if (by > 0 && by <= size * 4 * getResources().getDisplayMetrics().density && isShown()) scroll.smoothScrollTo(0, to);
     else scroll.scrollTo(0, to);
@@ -194,6 +218,7 @@ final class ChatView extends FrameLayout {
       r = row(s, i);
       r.key = key;
       if (old != null) r.item = i;
+      if (old != null && old.pair != null && r.pair != null) r.pair.most = old.pair.most;
       place(id, r);
     }
     r.item = i;
@@ -213,11 +238,24 @@ final class ChatView extends FrameLayout {
     boolean own = live != null && live.on() == 0;
     String more = live == null || own ? "" : live.text(), moreTr = live == null || own ? "" : live.tr();
     String text = more.isEmpty() ? i.text : i.text + " " + more, tr = moreTr.isEmpty() ? i.tr : i.tr + " " + moreTr;
-    String said = text + "\n|" + tr + "|" + (live != null) + size;
+    String said = text + "\n|" + tr + "|" + (live != null) + size + still.on + i.trWaits + (i == waitsFor);
     if (said.equals(r.said)) return;
     r.said = said;
+    if (r.pair != null) r.pair.still = still.on;
     if (r.original != null) r.original.setText(text);
     String main = r.original != null ? tr : text;
+    if (r.pair != null) {
+      boolean none = main.isEmpty(); // Its place is there already.
+      r.pair.waits = none;
+      r.text.setMaxLines(none ? 1 : Integer.MAX_VALUE);
+      r.text.setEllipsize(none ? TextUtils.TruncateAt.END : null);
+      if (none) {
+        SpannableStringBuilder b = new SpannableStringBuilder(i.trWaits ? "…" : r.item == waitsFor ? tr("Translated once another language is heard") : "");
+        b.setSpan(new ForegroundColorSpan(look.dim()), 0, b.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        r.text.setText(b);
+        return;
+      }
+    }
     if (i.who == Chat.Who.ASSISTANT && !i.insert) r.text.setText(Markdown.shown(main, r.text.getTextSize(), look.muted(), look.soft()));
     else if (live == null) r.text.setText(main.strip());
     else {
@@ -238,7 +276,7 @@ final class ChatView extends FrameLayout {
   /** Everything about it but its words. */
   private String key(ChatHub.Shown s, Chat.Item i) {
     boolean last = lastOf(s.chat(), i);
-    return i.who + "|" + i.number + "|" + !i.tr.isEmpty() + "|" + i.trWaits + "|" + i.trFailed + "|" + i.request + i.sent + "|" + i.why + "|" + i.heard + "|" + i.insert + (i.insert ? i.title + follows(s.chat(), i) : "") + "|" + small + s.live() + "|" + last + "|" + (last ? along(i) : "") + "|" + copies(s, i) + "|"
+    return i.who + "|" + i.number + "|" + (pairs(i) ? "pair" + still.on : "") + "|" + i.trFailed + "|" + i.request + i.sent + "|" + i.why + "|" + i.heard + "|" + i.insert + (i.insert ? i.title + follows(s.chat(), i) : "") + "|" + small + s.live() + "|" + last + "|" + (last ? along(i) : "") + "|" + copies(s, i) + "|"
         + (i.who == Chat.Who.GAP ? hub.filling(s.id(), i) + "." + s.writing() + "." + i.from + "." + i.to : "") + "|" + (i.who == Chat.Who.ASSISTANT ? Robots.image(getContext(), i.number) + "." + Robots.color(getContext(), i.number) : "");
   }
 
@@ -343,12 +381,16 @@ final class ChatView extends FrameLayout {
     back.setCornerRadii(me ? new float[] {r, r, r, r, c, c, r, r} : new float[] {r, r, r, r, r, r, c, c});
     bubble.setBackground(back);
     bubble.setPadding(ui.dp(11), ui.dp(small ? 5 : 7), ui.dp(11), ui.dp(small ? 5 : 7));
-    if (!i.tr.isEmpty()) bubble.addView(w.original = still(ui.text("", size - 2.5f, look.muted())));
-    bubble.addView(w.text = still(ui.text("", size, look.text())));
-    w.text.setLineSpacing(0, small ? 1.05f : 1.12f);
-    if (i.trWaits && i.tr.isEmpty()) bubble.addView(small(tr("Translating…"), look.dim()));
+    w.text = still(ui.text("", size, look.text()));
+    if (pairs(i)) {
+      w.original = still(ui.text("", size - 2.5f, look.muted()));
+      bubble.addView(w.pair = new Pair(getContext(), w.original, w.text, ui.dp(small ? 3 : 5)), new LinearLayout.LayoutParams(-1, -2));
+    } else {
+      bubble.addView(w.text);
+      w.text.setLineSpacing(0, small ? 1.05f : 1.12f);
+    }
     // While it's recorded yours has its whole width at once: its words begin where they'll stay.
-    boolean whole = me && (small || s.live());
+    boolean whole = me && (small || s.live()) || w.pair != null && still.on;
     // Beside a message its copy button; its place is free beside the others, so all are as wide.
     int side = small && s.live() ? 0 : ui.dp(small ? 34 : 40);
     boolean copies = copies(s, i);
@@ -371,6 +413,184 @@ final class ChatView extends FrameLayout {
     line.addView(column, l);
     w.view = line;
     return w;
+  }
+
+  /** Original and translation in lines that take turns, so neither moves the other as they grow. While somebody reads along the place for a translation is there from the start. */
+  private boolean pairs(Chat.Item i) {
+    return !look.sheet() && i.person() && (!i.tr.isEmpty() || i.trWaits || still.on);
+  }
+
+  /** The bubble that says why it isn't translated yet. */
+  private Chat.Item waitsFor;
+
+  /** Nobody can say yet what yours goes into: told in the last bubble, where its translation will stand. */
+  private void later(ChatHub.Shown s, List<Integer> order) {
+    Row last = order.isEmpty() ? null : rows.get(order.get(order.size() - 1));
+    Chat.Item was = waitsFor;
+    waitsFor = last != null && last.pair != null && s.live() && !s.view().into().isEmpty() && s.view().theirs().isEmpty() && last.item.tr.isEmpty() && !last.item.trWaits && last.item.trFailed.isEmpty() ? last.item : null;
+    if (was == waitsFor) return;
+    for (Row r : rows.values()) if (r.pair != null && (r.item == was || r.item == waitsFor)) words(r, r.item, s.view() != null && s.view().live() != null && s.view().live().on() == (r == rows.get(LIVE) ? 0 : r.item.id) ? s.view().live() : null);
+  }
+
+  /**
+   * The original, small, and its translation, each in its own lines, which take turns: as one gets
+   * longer it fills its next line, and nothing of the other moves. While somebody reads along it never
+   * gets lower, since the last words come and go.
+   */
+  private static final class Pair extends FrameLayout {
+    private final TextView original, translation;
+    private final int above, pitch, gap;
+    boolean still, waits;
+    int most;
+
+    Pair(Context c, TextView original, TextView translation, int gap) {
+      super(c);
+      this.original = original;
+      this.translation = translation;
+      this.gap = gap;
+      for (TextView t : new TextView[] {original, translation}) {
+        t.setIncludeFontPadding(false);
+        t.setFallbackLineSpacing(false); // Every line is as high, whatever letters are in it.
+      }
+      above = original.getPaint().getFontMetricsInt(null) + Math.round(gap / 3f);
+      pitch = above + translation.getPaint().getFontMetricsInt(null) + gap;
+      original.setLineHeight(pitch);
+      translation.setLineHeight(pitch);
+      addView(original, new LayoutParams(-1, -2));
+      LayoutParams l = new LayoutParams(-1, -2);
+      l.topMargin = above;
+      addView(translation, l);
+    }
+
+    @Override
+    protected void onMeasure(int width, int height) {
+      super.onMeasure(width, height);
+      int lines = Math.max(1, Math.max(original.getLineCount(), translation.length() == 0 ? 0 : translation.getLineCount()));
+      if (still) lines = most = Math.max(most, lines);
+      setMeasuredDimension(getMeasuredWidth(), lines * pitch - gap);
+    }
+
+    int pitch() {
+      return pitch;
+    }
+  }
+
+  /**
+   * While somebody reads a translation along, what stands there keeps its place. The view moves on only
+   * when a new bubble begins too far down for it, or when the words would run out of it; then so far
+   * that there is room for the next ones. Folded there is room for a line or two: there it goes with
+   * the line the translation is at, which comes behind the original. What changes further up, a translation that came late, moves
+   * nothing below it. Scrolled up, it stays until you are back at the end.
+   */
+  private final class Still {
+    boolean on, away, touched, anew;
+    private int y, top, width;
+    private View cur;
+
+    void on(boolean is) {
+      if (is == on) return;
+      on = is;
+      away = touched = false;
+      cur = null;
+      anew = true;
+      if (!is) {
+        list.setMinimumHeight(0);
+        atEnd = true;
+      }
+    }
+
+    /** By your finger: up means reading there, back at the end means going along again. */
+    void moved(int to) {
+      if (touched) away = to < y - ui.dp(24);
+    }
+
+    /** The view of the row that is last; its bubble may have been built anew. */
+    void place() {
+      int H = scroll.getHeight();
+      if (!on || H == 0 || list.getChildCount() == 0) return;
+      View last = list.getChildAt(list.getChildCount() - 1);
+      Row r = null;
+      for (Row x : rows.values()) if (x.view == last) r = x;
+      if (width != list.getWidth()) {
+        boolean again = width != 0;
+        width = list.getWidth();
+        if (again) for (Row x : rows.values()) if (x.pair != null) x.pair.most = 0; // Its lines are others now.
+      }
+      boolean begins = cur == null || cur != last && list.indexOfChild(cur) >= 0;
+      if (cur != null && cur != last && !begins) begins = last.getTop() > top + ui.dp(8); // Built anew, or gone.
+      if (anew) away = false;
+      int bottom = last.getBottom(), begin = last.getTop();
+      if (!begins && begin != top && !away) go(y + begin - top, false);
+      cur = last;
+      top = begin;
+      boolean low = H < ui.dp(150); // Folded: a pair or two.
+      int room = r != null && r.pair != null ? 3 * r.pair.pitch() + ui.dp(24) : 0; // What a bubble usually takes.
+      int line = Math.min(H, r != null && r.pair != null ? r.pair.pitch() + ui.dp(16) : last.getHeight()), to = y;
+      int read = low && r != null && r.pair != null ? reads() : -1;
+      if (read >= 0) to = read;
+      else if (anew) to = Math.max(0, bottom - Math.round(H * (low ? 1 : 0.6f)));
+      else if (begins && !low && begin + room > to + H) to = Math.max(0, Math.min(begin - ui.dp(3), begin + Math.max(room, H / 2) - H));
+      if (read < 0 && bottom - to > H) to = low ? Math.max(begins ? begin : 0, bottom - line) : Math.max(to, bottom - Math.max(Math.round(H * 0.55f), line));
+      if (bottom < to + ui.dp(20)) to = Math.max(0, bottom - Math.round(H * 0.55f)); // What stood there is gone.
+      if (read < 0 && to != y) to = Math.min(whole(to, (begins ? Math.max(begin + room, bottom) : bottom + room / 3) - H), Math.max(to, begin - ui.dp(3)));
+      boolean first = anew;
+      anew = false;
+      if (away) room(Math.max(to, scroll.getScrollY()));
+      else if (to != y) go(to, !first);
+      else room(y);
+    }
+
+    /** The top of the line the translation is at; -1 without any. A new bubble counts from its first translated word on, or once it has more than one line without. */
+    private int reads() {
+      int at = -1;
+      for (int n = 0; n < list.getChildCount(); n++)
+        for (Row r : rows.values()) {
+          if (r.pair == null || r.view != list.getChildAt(n)) continue;
+          boolean later = r.pair.waits;
+          int lines = Math.max(1, later ? r.pair.original.getLineCount() : r.pair.translation.getLineCount());
+          if (at < 0 || !later || r.item == waitsFor || lines > 1) at = Math.max(0, top(r.pair) + (lines - 1) * r.pair.pitch - ui.dp(3));
+        }
+      return at;
+    }
+
+    /** Not through the middle of a line: from its beginning, as long as that leaves the room it was moved for. */
+    private int whole(int to, int least) {
+      for (Row r : rows.values()) {
+        if (r.pair == null || r.view.getParent() != list) continue;
+        int top = top(r.pair), into = to - top + ui.dp(2);
+        if (into <= 0 || into >= r.pair.getHeight()) continue;
+        int line = top + into / r.pair.pitch * r.pair.pitch - ui.dp(2);
+        return line >= least ? line : line + r.pair.pitch;
+      }
+      return to;
+    }
+
+    private int top(View v) {
+      int y = 0;
+      for (View x = v; x != list; x = (View) x.getParent()) y += x.getTop();
+      return y;
+    }
+
+    /** Just so much room under it that it can stand there. */
+    private void room(int at) {
+      int need = at + scroll.getHeight();
+      if (list.getMinimumHeight() == need) return;
+      list.setMinimumHeight(need);
+      // At once, not with the next pass: it is scrolled to before it's drawn.
+      list.measure(MeasureSpec.makeMeasureSpec(list.getWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+      list.layout(0, 0, list.getWidth(), list.getMeasuredHeight());
+    }
+
+    private void go(int to, boolean gently) {
+      touched = false;
+      y = Math.max(0, to);
+      room(y);
+      if (gently && isShown()) scroll.smoothScrollTo(0, y);
+      else {
+        scroll.scrollTo(0, y);
+        scroll.smoothScrollBy(0, 0); // Ends one that was still under way.
+      }
+    }
   }
 
   /** While you talk, the few lines are for the words alone. */

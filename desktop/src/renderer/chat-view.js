@@ -24,6 +24,8 @@ class ChatView {
     this.wasTabs = '';
     this.wasPicker = '';
     this.place = '';
+    this.still = new Still(this.body, this.list);
+    new ResizeObserver(() => requestAnimationFrame(() => this.fit())).observe(this.row);
     for (const el of [this.row, this.picker, this.tabs, this.sheet]) el.addEventListener('click', (e) => this.click(e));
     // Files dropped anywhere on the window go along with what you give an assistant next.
     document.addEventListener('dragover', (e) => e.preventDefault());
@@ -89,6 +91,16 @@ class ChatView {
     }
     for (const [i, el] of next.entries()) if (this.row.children[i] !== el) this.row.insertBefore(el, this.row.children[i] || null);
     while (this.row.children.length > next.length) this.row.lastChild.remove();
+    this.fit();
+  }
+
+  /** What goes first when the row is too narrow for all of it: the dot, the word beside a picture, the time, the clock's picture. No button does. */
+  fit() {
+    const { row } = this;
+    for (let n = 0; n <= 4; n++) {
+      row.dataset.tight = n;
+      if (row.scrollWidth <= row.clientWidth) return;
+    }
   }
 
   button(el, b) {
@@ -149,7 +161,8 @@ class ChatView {
     const { sheet, chat, hint } = s.places, part = sheet || chat || { rows: [] };
     this.sheet.classList.toggle('paper', !!sheet);
     this.headOf(sheet && sheet.head);
-    const place = sheet ? 't' + sheet.key : 'chat';
+    const place = sheet ? 't' + sheet.key : 'chat', steady = !sheet && !!chat && !!chat.steady;
+    this.still.on(steady);
     const end = this.body.scrollHeight - this.body.scrollTop - this.body.clientHeight < 48;
     const keys = part.rows.map((r) => {
       if (typeof r === 'string') return r;
@@ -182,7 +195,8 @@ class ChatView {
       if (!note) this.list.append((note = h('div', { class: 'cv-hint' })));
       if (note.textContent !== hint) note.textContent = hint;
     } else if (note) note.remove();
-    if (place !== this.place) this.body.scrollTop = sheet && sheet.start ? 0 : this.body.scrollHeight;
+    if (steady) this.still.place(place !== this.place);
+    else if (place !== this.place) this.body.scrollTop = sheet && sheet.start ? 0 : this.body.scrollHeight;
     else if (end && !(sheet && sheet.start)) this.body.scrollTop = this.body.scrollHeight;
     this.place = place;
   }
@@ -233,10 +247,14 @@ class ChatView {
     }
     el.className = 'cv-line ' + r.from + (r.follows ? ' follows' : '');
     const said = h('div', { class: 'cv-said' });
+    // In a pair the two lie over each other: only their words take the mouse, so both can be selected.
+    const into = (box) => (r.pair ? box.appendChild(h('span', { class: 'cv-w' })) : box);
     if (r.blocks) said.append(...blocks(r.blocks));
-    else this.words(said, r.text, r.pale);
-    const other = r.tr ? h('div', { class: 'cv-tr' }) : null;
-    if (other) this.words(other, r.tr, r.trPale);
+    else this.words(into(said), r.text, r.pale);
+    const other = r.tr || r.pair ? h('div', { class: 'cv-tr' }) : null;
+    if (r.tr) this.words(into(other), r.tr, r.trPale);
+    else if (other) other.append(h('span', { class: 'cv-later' }, r.trWaits ? '…' : r.trNote || ''));
+    const pair = r.pair ? h('div', { class: 'cv-pair', style: this.still.tall(el) }, said, other) : null;
     const tools = !this.over && r.id
       ? h('div', { class: 'cv-tools' },
           h('button', { type: 'button', 'data-act': 'copyMessage', 'data-arg': JSON.stringify(r.id), title: 'Copy' }, pic('copy', 16)),
@@ -247,7 +265,7 @@ class ChatView {
       ...[
         r.from === 'robot' ? (r.follows ? h('span', { class: 'cv-face' }) : face(r.robot, r.robot.name)) : null,
         h('div', { class: 'cv-col' },
-          h('div', { class: 'cv-bubble' }, r.number && !r.follows ? h('div', { class: 'cv-name' }, r.name) : null, said, other, r.trWaits ? h('div', { class: 'cv-tr cv-mark' }, 'Translating…') : null),
+          h('div', { class: 'cv-bubble' }, r.number && !r.follows ? h('div', { class: 'cv-name' }, r.name) : null, ...(pair ? [pair] : [said, other])),
           r.files ? h('div', { class: 'cv-mark' }, pic('clip', 13), ' ' + r.files) : null,
           r.mark ? (r.bad ? h('button', { type: 'button', class: 'cv-mark bad', 'data-act': 'again', 'data-arg': JSON.stringify(r.id) }, r.mark + ' ', h('u', null, 'Try again')) : h('div', { class: 'cv-mark' }, r.mark)) : null),
         tools,
@@ -273,6 +291,125 @@ class ChatView {
     if (b.textContent !== last) b.textContent = last;
   }
 }
+
+/**
+ * While somebody reads a translation along, what stands there keeps its place. The view moves on only
+ * when a new bubble begins too far down for it, or when the words would run out of it; then so far that
+ * there is room for the next ones. Folded there is room for a line or two: there it goes with the line
+ * the translation is at, which comes behind the original. What changes further up, a translation that came late, moves
+ * nothing below it. Scrolled up, it stays until you are back at the end.
+ */
+class Still {
+  constructor(body, list) {
+    Object.assign(this, { body, list, is: false, away: false, y: 0, cur: null, top: 0, byHand: 0, wide: 0 });
+    this.room = h('div', { class: 'cv-room' });
+    for (const e of ['wheel', 'pointerdown', 'touchmove', 'keydown']) body.addEventListener(e, () => (this.byHand = performance.now()), { passive: true });
+    body.addEventListener('scroll', () => {
+      if (this.is && performance.now() - this.byHand < 1500) this.away = body.scrollTop < this.y - 24;
+    });
+    new ResizeObserver(() => {
+      if (!this.is) return;
+      if (this.wide !== body.clientWidth) for (const el of list.children) this.short(el);
+      requestAnimationFrame(() => this.is && this.place(false));
+    }).observe(body);
+  }
+
+  on(is) {
+    if (is === this.is) return;
+    this.is = is;
+    this.away = false;
+    this.cur = null;
+    this.body.classList.toggle('steady', is);
+    if (is) {
+      this.y = this.body.scrollTop;
+      this.wide = this.body.clientWidth;
+      this.body.append(this.room);
+    } else {
+      this.room.remove();
+      for (const el of this.list.children) this.short(el);
+    }
+  }
+
+  /** A pair never gets lower while it is steady: the last words come and go. */
+  tall(el) {
+    return this.is && el.tall ? `min-height: ${el.tall}px` : null;
+  }
+
+  short(el) {
+    el.tall = 0;
+    const p = el.querySelector('.cv-pair');
+    if (p) p.style.minHeight = '';
+  }
+
+  /** anew: this chat has just come into view. */
+  place(anew) {
+    const { body, list } = this, H = body.clientHeight, cur = list.lastElementChild;
+    this.wide = body.clientWidth;
+    if (!H || !cur) return;
+    for (const el of list.children) {
+      const p = el.querySelector('.cv-pair');
+      if (p) el.tall = Math.max(el.tall || 0, p.offsetHeight);
+    }
+    const top = cur.offsetTop - list.offsetTop, bottom = top + cur.offsetHeight, begins = cur !== this.cur;
+    const low = H < 150; // Folded: a pair or two.
+    if (anew) this.away = false;
+    // Something above it grew: what is read stays where it is on the screen.
+    if (!begins && top !== this.top && !this.away) this.go(this.y + top - this.top, false);
+    this.cur = cur;
+    this.top = top;
+    const p = cur.querySelector('.cv-pair'), last = p ? PITCH + 14 : Math.min(cur.offsetHeight, H);
+    const read = low && p ? this.reads() : null;
+    let to = this.y;
+    if (read !== null) to = read;
+    else if (anew) to = Math.max(0, bottom - H * (low ? 1 : 0.6));
+    else if (begins && !low && top + ROOM > to + H) to = Math.min(top - 4, top + Math.max(ROOM, H * 0.5) - H);
+    if (read === null && bottom - to > H) to = low ? Math.max(begins ? top : 0, bottom - Math.min(last, H)) : Math.max(to, bottom - Math.max(H * 0.55, Math.min(last, H)));
+    if (bottom < to + 20) to = Math.max(0, bottom - H * 0.55); // What stood there is gone.
+    if (read === null && to !== this.y) to = Math.min(this.whole(to, (begins ? Math.max(top + ROOM, bottom) : bottom + PITCH) - H), Math.max(to, top - 4));
+    if (this.away) this.space(Math.max(to, body.scrollTop));
+    else if (Math.abs(to - this.y) >= 1) this.go(to, !anew);
+    else this.space(this.y);
+  }
+
+  /** The top of the line the translation is at. A new bubble counts from its first translated word on, or once it has more than one line without. */
+  reads() {
+    let at = null;
+    for (const el of this.list.children) {
+      const p = el.querySelector('.cv-pair');
+      if (!p) continue;
+      const tr = p.querySelector('.cv-tr'), later = tr.querySelector('.cv-later'), lines = Math.round((later ? p.querySelector('.cv-said') : tr).offsetHeight / PITCH);
+      if (at === null || !later || later.textContent || lines > 1) at = p.getBoundingClientRect().top - this.list.getBoundingClientRect().top + (lines - 1) * PITCH - 5;
+    }
+    return at;
+  }
+
+  /** Not through the middle of a line: from its beginning, as long as that leaves the room it was moved for. */
+  whole(to, least) {
+    const from = this.list.getBoundingClientRect().top;
+    for (const p of this.list.querySelectorAll('.cv-pair')) {
+      const top = p.getBoundingClientRect().top - from, into = to - top + 3;
+      if (into <= 0 || into >= p.offsetHeight) continue;
+      const line = top + Math.floor(into / PITCH) * PITCH - 3;
+      return line >= least ? line : line + PITCH;
+    }
+    return to;
+  }
+
+  /** Just so much room under it that it can stand there. */
+  space(y) {
+    this.room.style.height = Math.max(0, Math.ceil(y + this.body.clientHeight - (this.list.offsetTop - this.body.offsetTop + this.list.offsetHeight))) + 'px';
+  }
+
+  go(y, gently) {
+    this.y = Math.max(0, Math.round(y));
+    this.space(this.y);
+    this.body.scrollTo({ top: this.y, behavior: gently && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+  }
+}
+/** A line of the original and one of its translation (chat-view.css, .cv-pair), px. */
+const PITCH = 44;
+/** What a bubble usually takes: three of them, and its edges. */
+const ROOM = 3 * PITCH + 28;
 
 const face = (r, name) => h('span', { class: 'cv-face', title: name, svg: robot(r.image, 20) });
 

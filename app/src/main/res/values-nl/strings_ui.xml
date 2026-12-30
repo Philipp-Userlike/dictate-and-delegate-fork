@@ -159,7 +159,6 @@
     <string name="t_2652688c" formatted="false">Microfoon</string>
     <string name="t_26643376" formatted="false">Controleren…</string>
     <string name="t_26f13420" formatted="false">Je instellingen hier worden vervangen door die in het bestand. Sjablonen en woorden komen bij die van jou. Sleutels, assistenten en je geschiedenis blijven zoals ze zijn.</string>
-    <string name="t_26f6b3bd" formatted="false">Wordt vertaald…</string>
     <string name="t_271daf95" formatted="false">Er was een probleem bij de modelprovider (%1$s).</string>
     <string name="t_2727ebfc" formatted="false">De cloud is bezet. Probeer het zo meteen opnieuw.</string>
     <string name="t_272abb25" formatted="false">minder dan 0,1 credits</string>
@@ -178,6 +177,7 @@
     <string name="t_2a9a9853" formatted="false">Het geluid van de telefoon wordt niet meer gehoord: tik op de knop om het weer aan te zetten.</string>
     <string name="t_2ad5d19c" formatted="false">Opgeschreven</string>
     <string name="t_2b605d42" formatted="false">Meer</string>
+    <string name="t_2bc122f0" formatted="false">Sleep om de grootte te wijzigen</string>
     <string name="t_2beb4bcb" formatted="false">mislukt: uitschrijven</string>
     <string name="t_2c467e9e" formatted="false">Tik om te stoppen</string>
     <string name="t_2cb4885b" formatted="false">%1$s schrijft mee in plaats van %2$s: %3$s</string>
@@ -189,6 +189,7 @@
     <string name="t_2dfdd758" formatted="false">Tegoed bij Anthropic: %1$s gebruikt</string>
     <string name="t_2e1d9ca4" formatted="false">Elke via internet: wanneer, met wie, hoelang, wat mislukte</string>
     <string name="t_2e5c65fd" formatted="false">via OpenRouter: %1$s</string>
+    <string name="t_2e761f1b" formatted="false">%1$s · %2$s schrijft, %3$s vertaalt</string>
     <string name="t_2ee54e8b" formatted="false">Antwoorden voorlezen</string>
     <string name="t_2eea8f6f" formatted="false">Er wordt nog opgenomen of uitgeschreven. Sluit dat eerst af.</string>
     <string name="t_2fa2161a" formatted="false">Sta Dictate &amp; Delegate toe updates te installeren en tik dan opnieuw op Bijwerken.</string>
@@ -473,6 +474,7 @@
     <string name="t_77e12ffe" formatted="false">credits gebruikt</string>
     <string name="t_77e1dd28" formatted="false">Vervangen door deze tekst</string>
     <string name="t_783d9fbc" formatted="false">Kon deze afbeelding niet lezen.</string>
+    <string name="t_78574b90" formatted="false">Naar %1$s zodra er een andere taal te horen is · %2$s schrijft, %3$s vertaalt</string>
     <string name="t_78686f20" formatted="false">Bestanden worden daar niet aangenomen: berichten gaan zonder.</string>
     <string name="t_7a933498" formatted="false">Kon niet alle audio verwijderen</string>
     <string name="t_7b647fb8" formatted="false">Altijd: het netwerklogboek en de stappen van recente opnamen, zonder tekst</string>
@@ -643,6 +645,7 @@
     <string name="t_a5b51395" formatted="false">Er was een probleem met Anthropic (HTTP %1$d).</string>
     <string name="t_a5c4f605" formatted="false">Deze link vergeten</string>
     <string name="t_a5c5aaf6" formatted="false">Deze toets voor %1$s, de andere volumetoets voor %2$s: Stop geeft het door. Uit: je kiest in het venster.</string>
+    <string name="t_a60a1afb" formatted="false">Wordt vertaald zodra er een andere taal te horen is</string>
     <string name="t_a68a9fbe" formatted="false">Opnamen</string>
     <string name="t_a6a5d215" formatted="false">Open Android-instellingen → Toegankelijkheid → Dictate &amp; Delegate.</string>
     <string name="t_a6ba3af2" formatted="false">Zeg iets. Het wordt hier opgeschreven.</string>
@@ -675,6 +678,7 @@
     <string name="t_afc09e73" formatted="false">verzoek %1$s</string>
     <string name="t_afc8f31b" formatted="false">Deze telefoon heeft geen app om een bestand mee te kiezen.</string>
     <string name="t_b01f4f95" formatted="false">Klaar</string>
+    <string name="t_b07f121a" formatted="false">Naar %1$s zodra er een andere taal te horen is · %2$s vertaalt</string>
     <string name="t_b0ad5840" formatted="false">Nog geen sjablonen.</string>
     <string name="t_b0aeebfa" formatted="false">Wat mislukt, wordt vanzelf opnieuw geprobeerd.</string>
     <string name="t_b0c515f3" formatted="false">✓  Aan</string>
@@ -826,6 +830,7 @@
     <string name="t_d9d8ab1a" formatted="false">Niet opgeslagen</string>
     <string name="t_da14a521" formatted="false">%1$s laten weten wanneer de app traag is of faalt</string>
     <string name="t_da68fd5c" formatted="false">Livetekst · %1$s</string>
+    <string name="t_dacfaa5a" formatted="false">%1$s · %2$s vertaalt</string>
     <string name="t_daecf35d" formatted="false">Om te delen of opnieuw te laten opschrijven</string>
     <string name="t_db812427" formatted="false">Verstuurd: %1$s.</string>
     <string name="t_dce2bc81" formatted="false">Wat werd opgenomen toen de app werd gesloten, is nog niet opgeslagen.</string>

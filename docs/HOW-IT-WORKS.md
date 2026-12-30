@@ -26,7 +26,7 @@ What used to be separate modes are switches on it:
 | A finished text from them | the built-in assistant |
 | To talk with your agent | your assistant, and reading aloud |
 | Your agent to follow a discussion | your assistant, and the clock |
-| A conversation in two languages | the globe |
+| A conversation in two languages | the globe (Soniox translates by itself; beside ElevenLabs a text model does) |
 | Subtitles of a video | the phone's sound, and the globe if it's in another language |
 
 Nothing goes to an assistant because of what you said: you tap it. The send word sends only while an assistant is chosen, and Jev, a small decision model, checks that you meant it. While one is chosen, the last five seconds before each longer pause also go to MAI-Transcribe 2.5 through OpenRouter: it tells "over" from an "or", which the live text mixes up. That costs about $0.0002 each time.

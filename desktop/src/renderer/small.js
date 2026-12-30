@@ -1,16 +1,19 @@
 'use strict';
 // The small window over other apps. It never has the keyboard: the cursor stays in the app you're in.
-// Between its buttons it can be dragged anywhere; unfolded, the lower edge changes its height.
+// Between its buttons it can be dragged anywhere; its sides change its width, and unfolded, the lower
+// edge its height and the corners both.
 
 const box = document.getElementById('box');
 const act = (name, arg, more) => dd.invoke('small:act', name, arg, more);
 const view = new ChatView({ act, over: true });
 const line = h('button', { type: 'button', class: 'line hidden' });
 const attach = h('button', { type: 'button', 'data-act': 'attach', title: 'Attach something' }, pic('clip', 16), h('span', null, 'Attach'));
-const grip = h('div', { class: 'grip', title: 'Drag to change the height' });
+const grip = h('div', { class: 'grip', title: 'Drag to change the height', 'data-size': 's' });
+const corner = h('div', { class: 'corner', title: 'Drag to change the size', 'data-size': 'se' });
+const sides = ['w', 'e', 'sw', 'se'].map((to) => h('div', { class: 'side ' + to, 'data-size': to }));
 const open = h('button', { type: 'button', title: 'Open it in the app' }, pic('open', 16), h('span', null, 'Open'));
-const bottom = h('div', { class: 'bottom hidden' }, attach, grip, open);
-box.append(view.row, line, view.tabs, view.picker, view.sheet, bottom);
+const bottom = h('div', { class: 'bottom hidden' }, attach, grip, open, corner);
+box.append(view.row, line, view.tabs, view.picker, view.sheet, bottom, ...sides);
 
 let said = null;
 line.addEventListener('click', () => said && said.act && act(said.act, said.arg));
@@ -31,6 +34,7 @@ dd.on('small', (s) => {
     line.title = s.line.text;
   }
   bottom.classList.toggle('hidden', !s.expanded);
+  box.classList.toggle('open', !!s.expanded);
 });
 
 // ---------------------------------------------------------------- moving it, by hand: a frameless window
@@ -39,15 +43,16 @@ let from = null;
 document.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   dd.send('small:touch');
-  if (e.target === grip) from = { grip: true, y: e.screenY };
+  const size = e.target.dataset && e.target.dataset.size;
+  if (size) from = { how: size, x: e.screenX, y: e.screenY };
   else if (e.target.closest('button, a, .cv-body') || document.body.classList.contains('native-drag')) return;
-  else from = { x: e.screenX, y: e.screenY };
+  else from = { how: 'move', x: e.screenX, y: e.screenY };
   document.body.setPointerCapture(e.pointerId);
-  dd.send('small:drag', 'start', from.grip ? 'height' : 'move');
+  dd.send('small:drag', 'start', from.how);
 });
 document.addEventListener('pointermove', (e) => {
   if (!from) return;
-  dd.send('small:drag', 'move', from.grip ? 'height' : 'move', from.grip ? 0 : e.screenX - from.x, e.screenY - from.y);
+  dd.send('small:drag', 'move', from.how, e.screenX - from.x, e.screenY - from.y);
 });
 for (const end of ['pointerup', 'pointercancel'])
   document.addEventListener(end, () => {

@@ -214,6 +214,39 @@ test('wordsTheServiceTakesBackForAMomentStay', () => {
   assert.equal(s.view().live, null);
 });
 
+test('whileTranslatingWordsThatOnlyGoOnStayWhoseTheyAre', () => {
+  begin(true);
+  assert.equal(s.view().theirs, '');
+  s.partial('We need four', 'en', '1.1', 'Wir brauchen vier');
+  s.partial('We need four tables', 'de', '1.2', 'Wir brauchen vier Tische');
+  const { who, lang, text, tr } = s.view().live;
+  assert.deepEqual({ who, lang, text, tr }, { who: 'OTHER', lang: 'en', text: 'We need four tables', tr: 'Wir brauchen vier Tische' });
+  s.partial('Genau, morgen früh', 'de', '1.2', null);
+  assert.equal(s.view().live.lang, 'de', 'other words count anew');
+  assert.equal(s.view().live.who, 'ME');
+});
+
+test('aTranslationTakenBackForAMomentStays', () => {
+  begin(true);
+  s.partial('We need four tables', 'en', '1.1', 'Wir brauchen vier Tische');
+  s.partial('We need four tables for', 'en', '1.1', '');
+  assert.equal(s.view().live.tr, 'Wir brauchen vier Tische');
+  s.partial('We need four', 'en', '1.1', 'Wir brauchen');
+  assert.deepEqual([s.view().live.text, s.view().live.tr], ['We need four tables for', 'Wir brauchen vier Tische']);
+  s.partial('We need five', 'en', '1.1', 'Wir brauchen fünf');
+  assert.deepEqual([s.view().live.text, s.view().live.tr], ['We need five', 'Wir brauchen fünf']);
+});
+
+test('theOtherLanguageIsKnownOnceItWasHeard', () => {
+  begin(true);
+  say('Guten Morgen.', '1.1', 'de');
+  assert.equal(s.view().theirs, '');
+  say('Good morning.', '1.2', 'en', 'Guten Morgen.');
+  assert.equal(s.view().theirs, 'en');
+  s.translate(false);
+  assert.equal(s.view().theirs, '');
+});
+
 test('theSendWordSendsAndIsntPartOfTheMessageAndTheRecordingGoesOn', () => {
   s.choose(0);
   say('Wann fährt der Bus? Over.');

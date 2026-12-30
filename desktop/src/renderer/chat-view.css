@@ -50,6 +50,10 @@ body.over { --paper: #f3efe4; --paper-line: #d8d0bd; --paper-soft: #e7e0cf; }
   body:not(.over) .cv-row .cv-robot:not(.on), body:not(.over) .cv-row .tint { color: color-mix(in srgb, var(--c) 58%, #000); }
 }
 
+/* Too narrow for all of it: chat-view.js, fit(). */
+.cv-row:not([data-tight="0"]) .spare, .cv-row:not([data-tight="0"], [data-tight="1"]) .spare-text, .cv-row:is([data-tight="3"], [data-tight="4"]) .cv-timer, .cv-row[data-tight="4"] .cv-pill[data-act="often"] .pic { display: none; }
+.cv-row[data-tight="4"] { gap: 3px; }
+
 /* ---- what can be chosen */
 .cv-picker { padding: 8px 6px 4px; overflow: auto; }
 .cv-picker-title { font-size: 12.5px; color: var(--muted); margin: 0 4px 7px; }
@@ -103,6 +107,20 @@ body.over { --paper: #f3efe4; --paper-line: #d8d0bd; --paper-soft: #e7e0cf; }
 .robot .cv-said { white-space: normal; }
 .cv-name { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
 .cv-tr { margin-top: 5px; padding-top: 5px; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); white-space: pre-wrap; color: color-mix(in srgb, var(--tr) 70%, var(--ink)); }
+/* The original, small, and its translation: each its own lines, which take turns. As one gets longer it
+   fills its next line; nothing of the other moves. 44px: chat-view.js, PITCH. */
+.cv-pair { display: grid; min-width: 0; padding-bottom: 1px; }
+.cv-pair > * { grid-area: 1 / 1; line-height: 44px; position: relative; align-self: start; min-width: 0; margin: 0; padding: 0; border: 0; pointer-events: none; }
+.cv-w { pointer-events: auto; }
+.cv-pair .cv-said { top: -12px; font-size: 12.5px; color: var(--muted); }
+.cv-pair .cv-tr { top: 6px; font-size: 15px; }
+.cv-later { color: var(--dim); font-size: 12.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.steady { overflow-anchor: none; scrollbar-gutter: stable; }
+body.over .cv-body:not(.paper *) { color-scheme: dark; }
+/* While it's read along a bubble has its whole width at once: its words begin where they'll stay. */
+.steady .cv-pair { width: 100%; }
+.steady .cv-line:has(.cv-pair) .cv-col { flex: 1; }
+.steady .cv-line:has(.cv-pair) .cv-bubble { align-self: stretch; }
 .cv-mark { font: inherit; font-size: 12px; color: var(--muted); padding: 3px 4px 0; border: 0; background: transparent; text-align: inherit; }
 .cv-mark .pic { vertical-align: -2px; }
 .cv-mark.bad { color: var(--bad); cursor: default; }

@@ -35,7 +35,7 @@
 //   missed  { from, number, upTo }        from: whose answer; upTo: the words that were heard, "" none
 //   piece   { item, request, from, number, text, since }   a part of an answer to read aloud
 //   live    { who, number, text, lang, tr, on }   words still being recognised; on: the bubble they go on in, 0 for one of their own
-//   view    { phase, line, code, detail, chat, live, assistant, aloud, every, into, speaking, sending, notice }
+//   view    { phase, line, code, detail, chat, live, assistant, aloud, every, into, theirs, speaking, sending, notice }   theirs: the other language, "" until it was heard
 
 const { Chat, Item, NOBODY, BUILT_IN, HEARD, PART, MISSED, said, english } = require('./chat');
 const markdown = require('./markdown');
@@ -192,6 +192,7 @@ class ChatSession {
       aloud: this.isAloud,
       every: this.seconds,
       into: this.want.into,
+      theirs: this.want.into ? this.theirs : '',
       speaking: this.speaking !== null,
       sending: this.sendAsked,
       notice: this.notice,
@@ -369,13 +370,17 @@ class ChatSession {
       return;
     }
     const end = this.hearing.length();
-    const person = this.whoIs(voice, lang, end - 1000, end, false),
+    // Words that stand there and only go on stay whose they are, until their line comes: the service tells the language and the voice of what was said last, and may think again.
+    const goingOn = this.want.into && this.live !== null && words.real(this.live.text) >= 3 && words.goesOn(this.live.text, text);
+    if (goingOn) lang = this.live.lang;
+    const person = goingOn ? (this.live.who === 'ME' ? 1 : this.live.number) : this.whoIs(voice, lang, end - 1000, end, false),
       number = person === 1 ? 0 : person,
       who = person === 1 ? 'ME' : 'OTHER';
     const { live, chat } = this;
     const same = live !== null && live.who === who && live.number === number;
     // Services take back their last words and bring them again a moment later: on screen they stay meanwhile.
-    if (same && !tr && !live.tr && words.begins(live.text, text)) text = live.text;
+    if (same && (this.want.into || (!tr && !live.tr)) && words.begins(live.text, text)) text = live.text;
+    if (same && live.tr && (!tr || words.begins(live.tr, tr)) && (text === live.text || words.goesOn(live.text, text))) tr = live.tr;
     let on = same ? (live.on === 0 ? null : chat.get(live.on)) : this.goesOn(who, number, this.parts.now() - this.lastWordAt);
     if (on && (on !== chat.last() || !this.isOpen(on, who, number) || (this.want.into && (on.trWaits || on.trFailed || on.lang !== lang)))) on = null;
     const more = live === null || live.text !== text;

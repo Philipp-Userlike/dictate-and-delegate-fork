@@ -21,6 +21,16 @@ function begins(was, now) {
   return a[last] === b[last] ? b.length < a.length : a[last].startsWith(b[last]);
 }
 
+/** Does it say all of what was there, and perhaps more? Its last word may have been half there. */
+function goesOn(was, now) {
+  const a = of(was),
+    b = of(now);
+  if (!a.length || b.length < a.length) return false;
+  const last = a.length - 1;
+  for (let i = 0; i < last; i++) if (a[i] !== b[i]) return false;
+  return b[last].startsWith(a[last]);
+}
+
 /** Words longer than one letter. In scripts without spaces, two characters count as a word. */
 function real(text) {
   let n = 0;
@@ -93,4 +103,4 @@ function clockTime(ms) {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
-module.exports = { of, begins, real, isReaction, echo, clockTime };
+module.exports = { of, begins, goesOn, real, isReaction, echo, clockTime };

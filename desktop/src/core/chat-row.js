@@ -1,7 +1,7 @@
 'use strict';
 // The row of buttons to a chat (Android's ChatRow), as data: the small window and the app's own
 // window draw the same list. While it's recorded: stop, what is heard, translation, the assistants;
-// with one chosen: what is heard, reading aloud, sending by itself, Send. After that: what you can do
+// with one chosen: what is heard, translation, reading aloud, sending by itself, Send. After that: what you can do
 // with the text.
 //
 // A button: { k: 'round'|'pill'|'robot'|'sources'|'space'|'dot'|'timer'|'words', act, arg, icon,
@@ -9,6 +9,7 @@
 // fill/color ('' the window's own), on, spare (goes first when there's no room) }.
 
 const { NOBODY, BUILT_IN } = require('./chat');
+const languages = require('./languages');
 const { tr } = require('./util');
 
 const COLORS = { REC: '#ff5d55', YOU: '#f2c14e', TRANSLATION: '#4fd1b5', ON: '#0e1013' };
@@ -50,10 +51,9 @@ function live(s, host, looks) {
   if (!chosen || !host.over || host.wide) out.push({ k: 'timer', text: clock(s.recordedMs) });
   out.push({ k: 'round', act: 'stop', icon: 'stop', word: tr('Stop'), title: tr('Stop'), key: host.keys && host.keys.stop, fill: COLORS.REC, color: COLORS.ON });
   out.push({ k: 'sources', act: 'computerSound', arg: !s.computerSound, on: s.computerSound, wait: !!s.computerWait, title: s.computerSound ? tr("The computer's sound is heard too. Switch it off") : tr('Hear what the computer plays, too') });
-  if (!chosen) {
-    const on = !!v.into;
-    out.push({ k: 'round', act: 'translate', arg: !on, icon: 'globe', word: on ? tr('Translating') : tr('Translate'), title: on ? tr('Translation is on. Switch it off') : tr('Translate'), fill: on ? COLORS.TRANSLATION : '', color: on ? COLORS.ON : '', on });
-  }
+  // With an assistant chosen it goes on translating, so the way to switch it is there too.
+  const on = !!v.into;
+  out.push({ k: 'round', act: 'translate', arg: !on, icon: 'globe', word: chosen ? '' : on ? tr('Translating') : tr('Translate'), title: on ? tr('Translation is on. Switch it off') : tr('Translate'), fill: on ? COLORS.TRANSLATION : '', color: on ? COLORS.ON : '', on });
   if (!host.over) attach(out, host);
   out.push({ k: 'space' });
   if (!chosen) robots(out, looks, 'choose', !host.over, host.over);
@@ -122,4 +122,14 @@ function how(s, looks, sendWords, sendKey) {
   return sendWords.length ? tr('Say “%1$s” or click Send: it goes to %2$s', sendWords[0], who) : tr('Click Send and it goes to %1$s', who);
 }
 
-module.exports = { row, withWhom, clock, every, how, EVERY, COLORS };
+/** What translates, and between which languages; "" while nothing does. who: the live service, by: the model that translates beside it, "" when it does that itself. */
+function translating(s, who, by) {
+  const v = s.view;
+  if (!v || !v.into || v.phase !== 'RECORDING' || !who) return '';
+  const mine = languages.of(v.into).name;
+  if (!v.theirs) return by ? tr('Into %1$s as soon as another language is heard · %2$s writes, %3$s translates', mine, who, by) : tr('Into %1$s as soon as another language is heard · %2$s translates', mine, who);
+  const both = `${mine} ⇄ ${languages.of(v.theirs).name}`;
+  return by ? tr('%1$s · %2$s writes, %3$s translates', both, who, by) : tr('%1$s · %2$s translates', both, who);
+}
+
+module.exports = { row, withWhom, clock, every, how, translating, EVERY, COLORS };

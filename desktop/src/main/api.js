@@ -43,7 +43,7 @@ const MAC_VOICE = 'macVoice', MIC = 'micDevice', MIC_LABEL = 'micLabel';
 
 /** Settings that say how the app runs rather than what you chose: the window isn't told of each change. */
 const RUNTIME_PREFS = new Set([
-  'state', 'detail', 'sessionId', 'recordingId', 'sessionModel', 'sessionCreated', 'panelX', 'panelY', 'hfPanelX', 'hfPanelY', 'chatX', 'chatY', 'chatHeight', 'windowBounds', 'permissionsRequested', 'closingSaid', 'updateLastCheck', 'updateNotified', 'costsOfDeleted',
+  'state', 'detail', 'sessionId', 'recordingId', 'sessionModel', 'sessionCreated', 'panelX', 'panelY', 'hfPanelX', 'hfPanelY', 'chatX', 'chatY', 'chatHeight', 'chatWidth', 'windowBounds', 'permissionsRequested', 'closingSaid', 'updateLastCheck', 'updateNotified', 'costsOfDeleted',
   ...[...profileLib.OFFERED.keys()].map((m) => openrouter.WAV_ONLY + m), // Which models refused FLAC, for this version.
 ]);
 

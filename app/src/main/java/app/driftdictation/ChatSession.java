@@ -101,7 +101,7 @@ final class ChatSession implements SpeechLine.Events {
   /** Words still being recognised. on: the bubble they go on in, 0 for one of their own. */
   record Live(Chat.Who who, int number, String text, String lang, String tr, int on) {}
 
-  /** What the window shows; its chat is a copy. */
+  /** What the window shows; its chat is a copy. into: your language while it's translated, theirs: the other one, "" until it was heard. */
   record View(
       Phase phase,
       SpeechLine.State line,
@@ -113,12 +113,13 @@ final class ChatSession implements SpeechLine.Events {
       boolean aloud,
       int every,
       String into,
+      String theirs,
       boolean speaking,
       boolean sending,
       String notice) {
     /** The same, showing this instead. */
     View with(Chat c, Live l) {
-      return new View(phase, line, code, detail, c, l, assistant, aloud, every, into, speaking, sending, notice);
+      return new View(phase, line, code, detail, c, l, assistant, aloud, every, into, theirs, speaking, sending, notice);
     }
   }
 
@@ -263,7 +264,7 @@ final class ChatSession implements SpeechLine.Events {
   }
 
   private View make() {
-    return new View(phase, hearing == null ? SpeechLine.State.CONNECTING : hearing.state(), code, detail, chat.copy(), live, assistant, aloud, every, want.into(), speaking != null, sendAsked, notice);
+    return new View(phase, hearing == null ? SpeechLine.State.CONNECTING : hearing.state(), code, detail, chat.copy(), live, assistant, aloud, every, want.into(), want.into().isEmpty() ? "" : theirs, speaking != null, sendAsked, notice);
   }
 
   // ------------------------------------------------------------------ what you do
@@ -449,11 +450,16 @@ final class ChatSession implements SpeechLine.Events {
       hearing.apart(); // What you say next doesn't come together with it.
       return;
     }
-    int person = who(voice, lang, hearing.length() - 1000, hearing.length(), false), number = person == 1 ? 0 : person;
+    boolean translating = !want.into().isEmpty();
+    // Words that stand there and only go on stay whose they are, until their line comes: the service tells the language and the voice of what was said last, and may think again.
+    boolean goingOn = translating && live != null && Words.real(live.text()) >= 3 && Words.goesOn(live.text(), text);
+    if (goingOn) lang = live.lang();
+    int person = !goingOn ? who(voice, lang, hearing.length() - 1000, hearing.length(), false) : live.who() == Chat.Who.ME ? 1 : live.number(), number = person == 1 ? 0 : person;
     Chat.Who who = person == 1 ? Chat.Who.ME : Chat.Who.OTHER;
     boolean same = live != null && live.who() == who && live.number() == number;
     // Services take back their last words and bring them again a moment later: on screen they stay meanwhile.
-    if (same && tr.isEmpty() && live.tr().isEmpty() && Words.begins(live.text(), text)) text = live.text();
+    if (same && (translating || tr.isEmpty() && live.tr().isEmpty()) && Words.begins(live.text(), text)) text = live.text();
+    if (same && !live.tr().isEmpty() && (tr.isEmpty() || Words.begins(live.tr(), tr)) && (text.equals(live.text()) || Words.goesOn(live.text(), text))) tr = live.tr();
     Chat.Item on = same ? live.on() == 0 ? null : chat.get(live.on()) : goesOn(who, number, parts.now() - lastWordAt);
     if (on != null && (on != chat.last() || !open(on, who, number) || !want.into().isEmpty() && (on.trWaits || !on.trFailed.isEmpty() || !on.lang.equals(lang)))) on = null;
     boolean more = live == null || !live.text().equals(text);
