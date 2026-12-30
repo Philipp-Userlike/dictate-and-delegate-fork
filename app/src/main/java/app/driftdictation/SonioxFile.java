@@ -31,8 +31,16 @@ final class SonioxFile {
 
   /** Soniox answered with an error. */
   static final class Failed extends IOException {
+    /** Soniox has trouble for the moment (HTTP 429, 5xx): asking again may help. */
+    final boolean passing;
+
     Failed(String message) {
+      this(message, false);
+    }
+
+    Failed(String message, boolean passing) {
       super(message);
+      this.passing = passing;
     }
   }
 
@@ -58,19 +66,10 @@ final class SonioxFile {
       if (!words.isEmpty()) body.put("context", new JSONObject().put("terms", new JSONArray(words)));
       job = id(ask("transcribe", "POST", base + "/v1/transcriptions", body.toString().getBytes(StandardCharsets.UTF_8), "application/json", key, control));
       long until = System.nanoTime() + DONE_MS * 1_000_000;
-      int lost = 0;
       for (String state = ""; !state.equals("completed"); ) {
         if (System.nanoTime() > until) throw new Failed("no text after " + DONE_MS / 1000 + " s");
         control.pause(ASK_MS);
-        JSONObject r;
-        try {
-          r = ask("status", "GET", base + "/v1/transcriptions/" + job, null, "", key, control);
-          lost = 0;
-        } catch (IOException ex) {
-          // A look that got lost is no reason to order (and pay) it anew.
-          if (ex instanceof Failed || ex instanceof OpenRouter.Cancelled || control.cancelled() || ++lost > 3) throw ex;
-          continue;
-        }
+        JSONObject r = look("status", base + "/v1/transcriptions/" + job, key, control);
         state = r.optString("status");
         if (state.equals("error")) {
           over = true;
@@ -78,7 +77,7 @@ final class SonioxFile {
         }
       }
       over = true;
-      JSONObject r = ask("text", "GET", base + "/v1/transcriptions/" + job + "/transcript", null, "", key, control);
+      JSONObject r = look("text", base + "/v1/transcriptions/" + job + "/transcript", key, control);
       if (!(r.opt("text") instanceof String text)) throw new Failed("no text in the answer");
       return new OpenRouter.Result(text.trim(), price(wav.length - 44L));
     } finally {
@@ -95,6 +94,18 @@ final class SonioxFile {
   static String why(Exception ex) {
     String kind = NetLog.classify(ex), message = String.valueOf(ex.getMessage());
     return ex instanceof Failed || kind.isEmpty() || kind.startsWith("app error") ? message : kind;
+  }
+
+  /** An answer that got lost, or that Soniox couldn't give for a moment, is asked for again: no reason to order (and pay) it anew. */
+  private static JSONObject look(String what, String url, String key, OpenRouter.Control control) throws Exception {
+    for (int lost = 1; ; lost++) {
+      try {
+        return ask(what, "GET", url, null, "", key, control);
+      } catch (IOException ex) {
+        if (ex instanceof Failed no && !no.passing || ex instanceof OpenRouter.Cancelled || control.cancelled() || lost > 3) throw ex;
+      }
+      control.pause(ASK_MS);
+    }
   }
 
   private static JSONObject ask(String what, String method, String url, byte[] body, String type, String key, OpenRouter.Control control) throws Exception {

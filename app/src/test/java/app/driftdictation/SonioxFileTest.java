@@ -24,6 +24,7 @@ public class SonioxFileTest {
   private String base;
   private long ask, done;
   private final List<String> asked = new CopyOnWriteArrayList<>();
+  private volatile int trouble;
   private volatile String fails = "", state = "completed", key = "", order = "";
   private volatile boolean flac;
   private int looks;
@@ -74,7 +75,10 @@ public class SonioxFileTest {
       } else if (what.endsWith("/transcript")) out = "{\"text\":\" By Soniox. \"}";
       else if (what.startsWith("GET")) out = "{\"status\":\"" + (looks++ < 1 ? "processing" : state) + "\",\"error_message\":\"the file is broken\"}";
       String status = "200 OK";
-      if (what.equals(fails)) {
+      if (what.startsWith("GET") && trouble-- > 0) {
+        status = "503 Service Unavailable";
+        out = "{\"message\":\"busy\"}";
+      } else if (what.equals(fails)) {
         status = "402 Payment Required";
         out = "{\"status_code\":402,\"error_type\":\"billing\",\"message\":\"Balance exhausted.\",\"request_id\":\"1f\"}";
       } else if (what.startsWith("DELETE")) {
@@ -127,6 +131,13 @@ public class SonioxFileTest {
     fails = "";
     state = "error";
     assertEquals("the file is broken", assertThrows(SonioxFile.Failed.class, this::write).getMessage());
+  }
+
+  @Test
+  public void troubleForAMomentOrdersNothingAnew() throws Exception {
+    trouble = 3;
+    assertEquals("By Soniox.", write().text());
+    assertEquals(1, asked.stream().filter("POST /v1/transcriptions"::equals).count());
   }
 
   @Test

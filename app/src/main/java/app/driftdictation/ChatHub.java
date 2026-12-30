@@ -2090,6 +2090,7 @@ final class ChatHub {
             long last = e.json.optLong("speechLastTry");
             Tried t = tried.get(id);
             if (t != null && t.at > last) due = (last = t.at) + NoteFlow.againMs(t.tries); // How it went couldn't be saved.
+            networkSince = Math.min(networkSince, at); // Once for each change, also with the clock set back since.
             // The network is another one, or the clock was set back. Not what the app was stopped in: it may be why.
             if (last > at || last < networkSince && !e.json.optBoolean("speechCut")) due = at;
             long wait = due - at;
@@ -2106,6 +2107,8 @@ final class ChatHub {
             try {
               DictationService.write(app, id, true);
             } catch (RuntimeException ex) {
+              if (t == null) tried.remove(id); // That was no try.
+              else tried.put(id, t);
               log("chat: a recording isn't tried again now: " + ex.getMessage()); // Android lets no service start from the background.
               lookAgain(15 * 60_000);
             }
@@ -2113,6 +2116,11 @@ final class ChatHub {
           }
           if (next < Long.MAX_VALUE) lookAgain(next);
         });
+  }
+
+  /** The app is opened: what Android didn't let begin in the background goes on now. */
+  void opened() {
+    writeAgain(0);
   }
 
   private void lookAgain(long ms) {

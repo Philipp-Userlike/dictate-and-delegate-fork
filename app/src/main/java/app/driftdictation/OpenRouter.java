@@ -845,7 +845,7 @@ final class OpenRouter {
         for (String h : new String[] {"retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-generation-id", "cf-ray"})
           net.header(h, c.getHeaderField(h));
       }
-      if (other && status >= 400) throw new SonioxFile.Failed(describe(status, text));
+      if (other && status >= 400) throw new SonioxFile.Failed(describe(status, text), status == 429 || status >= 500);
       String refused = cloud && status >= 400 ? Cloud.codeOf(text) : "";
       if (Cloud.fatal(refused)) throw new Cloud.Refused(refused, new JSONObject(text).getJSONObject("error").optString("message"));
       if (status == 401) throw new Unauthorized();

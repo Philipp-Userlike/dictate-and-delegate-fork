@@ -309,13 +309,21 @@ final class ChatPanel implements ChatRow.Host {
 
   static String hint(ChatHub.Shown s) {
     return s.live() ? s.view().line() == SpeechLine.State.CONNECTING ? tr("Connecting… it's recording already.") : tr("Say something. It's written down here.")
-        : s.writing() ? tr("Writing it down…") : heardNothing(s) ? tr("No speech recognized.") : tr("No text yet");
+        : s.writing() ? tr("Writing it down…") : discarded(s) ? capital(tr("you discarded the audio; nothing was written down or sent.")) : heardNothing(s) ? tr("No speech recognized.") : tr("No text yet");
   }
 
-  /** Without a word because there was none: not when writing it down or saving it failed, or its sound was discarded. */
+  private static boolean discarded(ChatHub.Shown s) {
+    return s.entry() != null && s.entry().json.optString("status").equals("audio discarded");
+  }
+
+  private static String capital(String t) {
+    return t.substring(0, 1).toUpperCase(java.util.Locale.getDefault()) + t.substring(1);
+  }
+
+  /** Without a word because there was none: not when writing it down or saving it failed. */
   private static boolean heardNothing(ChatHub.Shown s) {
     String status = s.entry() == null ? "" : s.entry().json.optString("status");
-    return status.equals("no speech") || s.problem().isEmpty() && !status.equals("audio discarded");
+    return status.equals("no speech") || s.problem().isEmpty();
   }
 
   /** The text or the chat. free: nothing is wrong, so there is room to say how it stands. */

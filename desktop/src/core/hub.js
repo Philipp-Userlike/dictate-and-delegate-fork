@@ -71,6 +71,7 @@ class Hub extends EventEmitter {
     this.sends = new SerialQueue();
     this.prices = new SerialQueue();
     this.networkAt = 0;
+    this.networks = 0; // How often it changed: the clock may be set back.
     /** How often stretches of a recording failed since the app's start, and those that are looked at again. */
     this.fillTries = new Map();
     this.fillWaits = new Set();
@@ -125,6 +126,7 @@ class Hub extends EventEmitter {
   networkChanged() {
     if (this.now) this.now.session.networkChanged();
     this.networkAt = Date.now();
+    this.networks++;
     this.later(3000, () => this.fillAll());
   }
 
@@ -1061,7 +1063,7 @@ class Hub extends EventEmitter {
       if (!fs.existsSync(pcm) || this.fillingNow.has(key)) continue;
       this.fillingNow.add(key);
       this.hold(id);
-      const { from, to, part } = g, began = Date.now();
+      const { from, to, part } = g, { networks } = this;
       this.work(async () => {
         let text = null, why = '';
         try {
@@ -1086,7 +1088,7 @@ class Hub extends EventEmitter {
         this.settleSound(id);
         this.ask(id);
         // The network changed while this was still trying over the old one.
-        if (text === null && this.networkAt > began) this.fill(id);
+        if (text === null && this.networks !== networks) this.fill(id);
         else if (text === null) this.fillLater(id);
         else this.fillTries.delete(id);
       });
@@ -1165,6 +1167,7 @@ class Hub extends EventEmitter {
       if (due < 0) continue;
       let last = Number(e.json.speechLastTry) || 0;
       if (t && t.at > last) due = (last = t.at) + flow.againMs(t.tries); // How it went couldn't be saved.
+      this.networkAt = Math.min(this.networkAt, at); // Once for each change, also with the clock set back since.
       // The network is another one, or the clock was set back. Not what the app was stopped in: it may be why.
       if (last > at || (last < this.networkAt && !e.json.speechCut)) due = at;
       const wait = due - at;
@@ -1181,6 +1184,8 @@ class Hub extends EventEmitter {
       try {
         this.writer.write(id, true);
       } catch (ex) {
+        if (t) this.tried.set(id, t); // That was no try.
+        else this.tried.delete(id);
         this.log("chat: a recording isn't tried again now: " + ex.message);
         look(15 * 60_000);
       }

@@ -2428,6 +2428,7 @@ public final class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     Link.look(this);
+    ChatHub.get(this).opened();
     // What was allowed or connected meanwhile shows.
     if (List.of("setup", "settings", "allow1", "over1", "start").contains(page)) show(page);
     else if (HomePages.has(page) || page.equals("try1")) show(page);

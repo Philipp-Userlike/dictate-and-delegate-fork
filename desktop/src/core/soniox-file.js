@@ -21,8 +21,10 @@ const BOUNDARY = 'dictate-and-delegate-7d1f0c52b9';
 
 /** Soniox answered with an error. */
 class Failed extends Error {
-  constructor(message) {
+  /** passing: Soniox has trouble for the moment (HTTP 429, 5xx), asking again may help. */
+  constructor(message, passing = false) {
     super(message);
+    this.passing = passing;
     this.name = 'SonioxFailed';
   }
 }
@@ -47,10 +49,22 @@ function ask(what, method, url, key, control, body = null, type = '') {
     if (r.status >= 400) {
       const said = scrub.answer(String(json.message || json.error_message || ''), typeof body === 'string' ? body : '').slice(0, 300);
       net.body(said);
-      throw new Failed('HTTP ' + r.status + (said ? ': ' + said : ''));
+      throw new Failed('HTTP ' + r.status + (said ? ': ' + said : ''), r.status === 429 || r.status >= 500);
     }
     return json;
   });
+}
+
+/** An answer that got lost, or that Soniox couldn't give for a moment, is asked for again: no reason to order (and pay) it anew. */
+async function look(what, url, key, control) {
+  for (let lost = 1; ; lost++) {
+    try {
+      return await ask(what, 'GET', url, key, control);
+    } catch (ex) {
+      if ((ex instanceof Failed && !ex.passing) || ex instanceof Cancelled || control.cancelled() || lost > 3) throw ex;
+    }
+    await control.pause(TIMES.ASK_MS);
+  }
 }
 
 function idOf(r) {
@@ -84,23 +98,14 @@ async function transcribe(ctx, wav, words = [], control = new Control()) {
     const body = { file_id: file, model: MODEL.slice(MODEL.indexOf('/') + 1), ...(words.length && { context: { terms: words } }) };
     job = idOf(await ask('transcribe', 'POST', base + '/transcriptions', key, control, JSON.stringify(body), 'application/json'));
     const until = Date.now() + TIMES.DONE_MS;
-    let lost = 0;
     while (!over) {
       if (Date.now() > until) throw new Failed(`no text after ${TIMES.DONE_MS / 1000} s`);
       await control.pause(TIMES.ASK_MS);
-      let r;
-      try {
-        r = await ask('status', 'GET', base + '/transcriptions/' + job, key, control);
-        lost = 0;
-      } catch (ex) {
-        // A look that got lost is no reason to order (and pay) it anew.
-        if (ex instanceof Failed || ex instanceof Cancelled || control.cancelled() || ++lost > 3) throw ex;
-        continue;
-      }
+      const r = await look('status', base + '/transcriptions/' + job, key, control);
       over = r.status === 'completed' || r.status === 'error';
       if (r.status === 'error') throw new Failed(String(r.error_message || r.error_type || 'error'));
     }
-    const r = await ask('text', 'GET', base + '/transcriptions/' + job + '/transcript', key, control);
+    const r = await look('text', base + '/transcriptions/' + job + '/transcript', key, control);
     if (typeof r.text !== 'string') throw new Failed('no text in the answer');
     return { text: r.text.trim(), cost: price(wav.length - 44) };
   } finally {

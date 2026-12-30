@@ -38,6 +38,7 @@ async function soniox(t) {
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(j ? JSON.stringify(j) : '');
       };
+      if (x.trouble && x.trouble[what]-- > 0) return answer(503, { message: 'busy' });
       if (x.fail[what]) return answer(x.fail[what][0], { message: x.fail[what][1] });
       const id = (/[0-9a-f]{8}-\d+/.exec(req.url) || [])[0];
       if (what === 'POST /v1/files') {
@@ -322,7 +323,8 @@ test('aStretchThatFailedIsLookedAtAgain', async (t) => {
 
 test('aLostLookOrdersNothingAnew', async (t) => {
   const x = await soniox(t), ctx = app(t, { vault: KEYS });
-  x.drop = 2;
+  x.drop = 1;
+  x.trouble = { 'GET /v1/transcriptions/*': 2, 'GET /v1/transcriptions/*/transcript': 2 };
   assert.equal((await sonioxFile.transcribe(ctx, sound(1))).text, 'By Soniox.');
   assert.equal(x.asked.filter((a) => a === 'POST /v1/transcriptions').length, 1);
 });
@@ -332,9 +334,36 @@ test('whatFailedDoesNotReadAsNoSpeechNorPromiseToGo', (t) => {
   record(ctx, 'n1', failed(Date.now() - DAY));
   record(ctx, 'n2', { status: 'no speech' });
   record(ctx, 'n3', { status: 'audio discarded' });
-  assert.deepEqual(['n1', 'n2', 'n3'].map((id) => board.hint(hub.of(id))), ['No text yet', 'No speech recognized.', 'No text yet']);
+  assert.deepEqual(['n1', 'n2', 'n3'].map((id) => board.hint(hub.of(id))), ['No text yet', 'No speech recognized.', 'You discarded the audio; nothing was written down or sent.']);
   const at = Date.now(), n = { id: 'x', duration: 5, ...failed(at) };
   flow.wantAssistant(n, at);
   assert.match(flow.status(n, at, false, true, 'Ada').line, /It goes to Ada once it's written down\./);
   assert.match(flow.status(n, at + DAY, false, true, 'Ada').line, /Once it's written down it waits for your Send\./);
+});
+
+test('aTryThatCouldNotBeginIsNoTry', (t) => {
+  const ctx = app(t), hub = hubOn(ctx), waits = [];
+  record(ctx, 'n1', failed(Date.now() - DAY));
+  let begun = 0;
+  hub.writer.write = () => {
+    begun++;
+    throw new Error('not from the background');
+  };
+  hub.later = (ms) => (waits.push(ms), null);
+  for (let i = 0; i < 4; i++) hub.writeAgain();
+  assert.deepEqual([begun, waits], [4, [900_000, 900_000, 900_000, 900_000]]);
+});
+
+test('theClockSetBackAfterANetworkChangeIsNoLoop', async (t) => {
+  let asked = 0;
+  const ctx = app(t, { transcribe: () => (asked++, noCredit()) }), hub = hubOn(ctx);
+  record(ctx, 'n1', { ...failed(Date.now() - 1000), speechTries: 7 });
+  hub.networkAt = Date.now() + DAY;
+  for (let i = 0; i < 4; i++) {
+    hub.writeAgain();
+    await new Promise((r) => setTimeout(r, 40));
+    await waitFor(() => !writer.busy(ctx));
+  }
+  clearTimeout(hub.again);
+  assert.equal(asked, 1);
 });
