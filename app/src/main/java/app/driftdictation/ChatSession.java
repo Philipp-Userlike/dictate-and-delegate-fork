@@ -1262,6 +1262,7 @@ final class ChatSession implements SpeechLine.Events {
   private void softer(boolean on) {
     if (soft == on || on && (speaking == null || paused || speaking.item() == pausedItem)) return;
     soft = on;
+    if (on) parts.log("chat: a voice over the answer: quieter");
     parts.softer(on);
   }
 

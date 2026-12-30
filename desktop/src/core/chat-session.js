@@ -1040,6 +1040,7 @@ class ChatSession {
   softer(on) {
     if (this.soft === on || (on && (!this.speaking || this.paused || this.speaking.item === this.pausedItem))) return;
     this.soft = on;
+    if (on) this.parts.log('chat: a voice over the answer: quieter');
     this.parts.softer(on);
   }
 
