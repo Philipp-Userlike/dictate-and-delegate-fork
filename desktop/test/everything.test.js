@@ -9,6 +9,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { Everything, steps, concerns, TECHNICAL, CALLS } = require('../src/core/everything');
 const { wantSent } = require('../src/core/note-flow');
+const { Chat, Item, NOBODY, BUILT_IN } = require('../src/core/chat');
 const flac = require('../src/core/flac');
 const { MemoryPrefs } = require('../src/core/store');
 const { FileRefused: Refused } = require('../src/core/link-client');
@@ -22,12 +23,13 @@ async function until(ok) {
 function make(t, over = {}) {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dd-everything-')), 'waits');
   t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));
-  const x = { now: NOW, sent: [], fail: null, due: [], n: 0, dir, accepts: ['files', 'report'], up: new Map() };
+  const x = { now: NOW, sent: [], fail: null, due: [], n: 0, dir, accepts: ['files', 'report'], at: ['https://one.example', 'https://two.example'], up: new Map() };
   x.state = new MemoryPrefs();
   x.options = {
     dir,
     state: x.state,
     link: (to) => ({
+      at: () => x.at[to],
       configured: () => true,
       accepts: (what) => x.accepts.includes(what),
       who: () => 'Henry',
@@ -246,6 +248,59 @@ test('aReportHasNoNoteOfAnotherAssistant', () => {
   const dictated = { id: 'a', status: 'needs attention' }, second = { id: 'b' }, old = { id: 'c', chiefThread: 't' }; // The last from before there were two.
   wantSent(second, 1, NOW);
   assert.deepEqual([dictated, second, old].map((n) => [concerns(n, 0), concerns(n, 1)]), [[true, true], [false, true], [true, false]]);
+});
+
+// A recording is a chat: whom it is for stands with its parts, also when nothing of it could be written down yet.
+test('aReportHasNoChatWithAnotherAssistant', () => {
+  const chat = (...to) => {
+    const c = new Chat();
+    for (const handedTo of to) c.add(new Item({ who: 'GAP', from: 0, to: 4000, handedTo }));
+    return { id: 'a', status: 'needs attention', chat: JSON.parse(JSON.stringify(c.json())) };
+  };
+  const both = (n) => [concerns(n, 0), concerns(n, 1)];
+  assert.deepEqual(both(chat(1)), [false, true]);
+  assert.deepEqual(both(chat(0)), [true, false]);
+  assert.deepEqual(both(chat(0, 1)), [false, false], 'some of it is for the other one');
+  assert.deepEqual(both(chat(NOBODY)), [true, true]);
+  assert.deepEqual(both(chat(BUILT_IN)), [true, true]);
+  assert.deepEqual(both({ ...chat(NOBODY), chatAsk: { to: 1, request: 'r', at: 1 } }), [false, true], 'still to be handed over');
+});
+
+test('whatWaitsNeverGoesToAnotherAddress', async (t) => {
+  const x = make(t);
+  x.fail = 'offline';
+  await x.e.prepare({ to: 1 });
+  await x.e.send(true);
+  assert.equal(x.sent.length, 1);
+  x.fail = null;
+  x.at[1] = 'https://new.example'; // Replaced, and the app was quit before it was told: nobody called forgetAssistant.
+  const later = new Everything(x.options);
+  assert.equal(await later.send(true), '');
+  assert.equal(x.sent.length, 1);
+  assert.equal(later.waiting(), false);
+  assert.ok(!fs.existsSync(x.dir));
+});
+
+test('aLinkReplacedWhileAReportIsMadeDoesntGetIt', async (t) => {
+  let made;
+  const x = make(t, { recording: () => new Promise((r) => (made = () => r(null))) });
+  const p = x.e.prepare({ to: 1, audio: true });
+  x.at[1] = 'https://new.example';
+  made();
+  await p;
+  assert.equal(await x.e.send(true), '');
+  assert.equal(x.sent.length, 0);
+});
+
+test('oneThatWaitsFromAnOlderVersionStillGoes', async (t) => {
+  const x = make(t);
+  x.fail = 'offline';
+  await x.e.prepare({ to: 0 });
+  await x.e.send(true);
+  x.state.remove('at');
+  x.state.remove('to');
+  x.fail = null;
+  assert.equal(await new Everything(x.options).send(true), null);
 });
 
 test('aRecordingOverFiveMinutesIsNeitherReadNorHidden', async (t) => {

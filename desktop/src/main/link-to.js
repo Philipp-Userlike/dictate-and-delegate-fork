@@ -9,6 +9,8 @@ function linkTo(ctx, a) {
   return {
     configured: () => lib().ready(ctx(), a),
     accepts: (what) => lib().accepts(ctx(), a, what),
+    /** The address behind the link; throws without one. */
+    at: () => lib().need(ctx(), a).client.address.base,
     who: () => assistants.name(ctx(), a),
     send: ({ t, id, text, files, ...rest }) => {
       const link = lib().need(ctx(), a);

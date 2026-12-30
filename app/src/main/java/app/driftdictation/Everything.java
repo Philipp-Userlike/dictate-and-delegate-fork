@@ -44,6 +44,9 @@ final class Everything {
 
   private static final String PREFS = "everything", REQUEST = "request", ERROR = "error", NEXT = "next", TRIES = "tries", SENT = "sent", ABOUT = "about", MISSING = "missing", LEFT = "left", ASKED = "asked", TO = "to", SENT_TO = "sentTo";
 
+  /** The address the one that waits was made for: it never goes to another one, also when the link is replaced meanwhile. */
+  private static final String AT = "at";
+
   private static SharedPreferences prefs(Context c) {
     return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
   }
@@ -89,6 +92,7 @@ final class Everything {
 
   /** Puts it together as it is now. Not on the main thread. */
   static void prepare(Context c, int to, boolean audio) throws Exception {
+    String at = Link.need(c, to).at();
     synchronized (Everything.class) {
       if (waiting(c)) throw new IOException(tr("One is still on its way."));
       File dir = folder(c);
@@ -116,7 +120,7 @@ final class Everything {
           total += flac.length;
           about.add(name + " (" + length + "): couldn't be written down");
         }
-      prefs(c).edit().putInt(TO, to).putString(REQUEST, LinkClient.newId()).putLong(ASKED, System.currentTimeMillis()).putString(ABOUT, String.join("\n", about)).putString(LEFT, String.join("; ", left)).remove(ERROR).remove(TRIES).remove(NEXT).commit();
+      prefs(c).edit().putInt(TO, to).putString(AT, at).putString(REQUEST, LinkClient.newId()).putLong(ASKED, System.currentTimeMillis()).putString(ABOUT, String.join("\n", about)).putString(LEFT, String.join("; ", left)).remove(ERROR).remove(TRIES).remove(NEXT).commit();
     }
   }
 
@@ -148,13 +152,23 @@ final class Everything {
   private static void drop(Context c, String request) {
     synchronized (Everything.class) {
       if (!prefs(c).getString(REQUEST, "").equals(request)) return;
-      prefs(c).edit().remove(REQUEST).remove(ERROR).remove(NEXT).remove(TRIES).remove(ABOUT).remove(LEFT).commit();
+      prefs(c).edit().remove(REQUEST).remove(ERROR).remove(NEXT).remove(TRIES).remove(ABOUT).remove(LEFT).remove(AT).commit();
       clear(folder(c));
     }
   }
 
-  /** All notes but those meant for another assistant: they aren't this one's business. */
+  /** All notes but those meant for another assistant, also in part: they aren't this one's business. */
   static boolean concerns(JSONObject note, int to) {
+    boolean with = false;
+    // A chat says for each part whom it was handed to, or is to be once it's written down.
+    List<Integer> handed = new ArrayList<>();
+    for (Chat.Item i : Chat.from(note.optJSONObject("chat")).items) handed.add(i.handedTo);
+    if (note.optJSONObject("chatAsk") != null) handed.add(note.optJSONObject("chatAsk").optInt("to", Chat.NOBODY));
+    for (int a : handed) {
+      if (a >= 0 && a != to) return false;
+      with |= a == to;
+    }
+    if (with) return true;
     return !note.has("assistant") && !NoteFlow.meantForAssistant(note) || NoteFlow.assistant(note) == to;
   }
 
@@ -222,6 +236,12 @@ final class Everything {
       try {
         int to = to(c);
         Link link = Link.need(c, to);
+        String at = p.getString(AT, ""); // "": made by a version before 5.7.7.
+        if (!at.isEmpty() && !at.equals(link.at())) {
+          NetLog.event("report: not sent, its assistant has another link now", "", "", request, "");
+          forget(c, to);
+          return taken();
+        }
         String host = Link.host(c, to);
         if (!Link.accepts(c, to, "report")) throw new IOException(tr("%1$s doesn't take reports.", Assistants.name(c, to)));
         List<Attachments.Binary> files = new ArrayList<>();

@@ -99,6 +99,27 @@ public class TelemetryTest {
     assertTrue(Everything.concerns(old, 0) && !Everything.concerns(old, 1));
   }
 
+  /** A recording is a chat: whom it is for stands with its parts, also when nothing of it could be written down yet. */
+  @Test
+  public void aReportHasNoChatWithAnotherAssistant() throws Exception {
+    assertTrue(!Everything.concerns(chat(1), 0) && Everything.concerns(chat(1), 1));
+    assertTrue(Everything.concerns(chat(0), 0) && !Everything.concerns(chat(0), 1));
+    assertTrue(!Everything.concerns(chat(0, 1), 0) && !Everything.concerns(chat(0, 1), 1));
+    for (int nobody : new int[] {Chat.NOBODY, Chat.BUILT_IN}) assertTrue(Everything.concerns(chat(nobody), 0) && Everything.concerns(chat(nobody), 1));
+    JSONObject asked = chat(Chat.NOBODY).put("chatAsk", new JSONObject().put("to", 1));
+    assertTrue(!Everything.concerns(asked, 0) && Everything.concerns(asked, 1));
+  }
+
+  private static JSONObject chat(int... to) throws Exception {
+    Chat c = new Chat();
+    for (int a : to) {
+      Chat.Item i = new Chat.Item();
+      i.handedTo = a;
+      c.add(i);
+    }
+    return new JSONObject().put("id", "c").put("chat", new JSONObject(c.json().toString()));
+  }
+
   private static File pcm(int bytes, int value) throws IOException {
     File f = File.createTempFile("pcm", ".pcm");
     f.deleteOnExit();

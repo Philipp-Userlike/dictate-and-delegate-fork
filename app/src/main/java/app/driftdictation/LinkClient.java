@@ -292,6 +292,11 @@ final class LinkClient {
   /** Why the stored state couldn't be read: what had waited in it is gone. null: it was. */
   final String broken;
 
+  /** The address behind the link, without its key. */
+  String at() {
+    return address.base();
+  }
+
   LinkClient(Address address, String app, String version, String device, Disk disk, Listener listener, LongSupplier clock) throws IOException {
     this.address = address;
     this.app = app;

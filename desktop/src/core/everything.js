@@ -47,13 +47,20 @@ function steps(note) {
   return JSON.stringify(out);
 }
 
-/** All notes but those meant for another assistant: they aren't this one's business. */
-const concerns = (note, to) => (note.assistant === undefined && !flow.meantForAssistant(note)) || flow.assistant(note) === to;
+/** The assistants a chat's parts were handed to, or are to be once they're written down. */
+const chatWith = (note) => [...((note.chat && note.chat.items) || []).map((i) => i && i.handedTo), note.chatAsk && note.chatAsk.to].filter((a) => a >= 0);
+
+/** All notes but those meant for another assistant, also in part: they aren't this one's business. */
+function concerns(note, to) {
+  const handed = chatWith(note);
+  if (handed.length) return handed.every((a) => a === to);
+  return (note.assistant === undefined && !flow.meantForAssistant(note)) || flow.assistant(note) === to;
+}
 
 class Everything {
   /**
    * dir: the folder that holds what waits; state: a small store of its own (FilePrefs); link(to): the
-   * Link of that assistant; technical(to) → the technical part's text; calls() → the call log's; recording(to) → {
+   * Link of that assistant, its at() the address behind it; technical(to) → the technical part's text; calls() → the call log's; recording(to) → {
    * id, bytes, read() } of the recording for it that couldn't be written down (read() → its audio), or null;
    * inCall(to): a call with that assistant is on; callWait(since, longest, to): how long what waits since
    * then still waits for it (CallWait; 0: it goes); onChange(): line() changed.
@@ -94,6 +101,7 @@ class Everything {
   /** Puts it together as it is now. */
   async prepare({ to, calls = false, audio = false }) {
     if (this.waiting() || this.preparing) throw new Error(tr('One is still on its way.'));
+    const at = this.link(to).at();
     this.preparing = { to };
     const dropped = this.dropped;
     try {
@@ -111,6 +119,7 @@ class Everything {
       if (audio) await this.addRecording(to, write, about, left);
       if (dropped !== this.dropped) throw new Error(tr('Cancelled.'));
       this.state.set('to', to);
+      this.state.set('at', at); // Never to another one: the link can be replaced while this waits.
       this.state.set('about', about.join('\n'));
       this.state.set('left', left.join('; '));
       for (const k of ['error', 'tries', 'next', 'missing']) this.state.remove(k);
@@ -155,7 +164,7 @@ class Everything {
   drop(request = this.state.get('request', '')) {
     if (this.state.get('request', '') !== request) return;
     this.dropped++;
-    for (const k of ['request', 'error', 'next', 'tries', 'about', 'left']) this.state.remove(k);
+    for (const k of ['request', 'error', 'next', 'tries', 'about', 'left', 'at']) this.state.remove(k);
     this.empty();
     this.cancel();
     this.onChange();
@@ -229,6 +238,12 @@ class Everything {
           missing.unshift(name + ' (' + ex.message + ')');
         }
       const said = '[app data] I tapped "Send everything" in ' + appName() + ': what it knows about its problems. Look into what went wrong or was slow.' + (this.inCall(to) ? IN_CALL : '') + '\n\n' + state.get('about', '');
+      const at = state.get('at', ''); // "": made by a version before 2.1.7.
+      if (at && link.at() !== at) {
+        this.log('send everything: not sent, its assistant has another link now');
+        this.forgetAssistant(to);
+        return '';
+      }
       const there = await link.send({ t: 'report', id: request, text: said, files });
       missing.push(...((there && there.failed) || []));
       if (forgotten !== this.forgotten) return ''; // Everything was deleted meanwhile.
