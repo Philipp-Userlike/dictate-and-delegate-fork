@@ -90,7 +90,7 @@ final class ChatView extends FrameLayout {
 
       @Override
       public boolean dispatchTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) still.touched = true;
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN || e.getActionMasked() == MotionEvent.ACTION_MOVE) still.touched = true;
         return super.dispatchTouchEvent(e);
       }
     };
@@ -475,8 +475,13 @@ final class ChatView extends FrameLayout {
     }
 
     private int lines() {
-      int lines = Math.max(1, Math.max(original.getLineCount(), translation.length() == 0 ? 0 : translation.getLineCount()));
+      int lines = Math.max(1, Math.max(lines(original), translation.length() == 0 ? 0 : lines(translation)));
       return still && getMeasuredWidth() == wide ? Math.max(most, lines) : lines;
+    }
+
+    /** By its height: while it's measured, getLineCount can still be that of a narrower try, since Android remembers sizes and skips the measuring. */
+    private int lines(TextView t) {
+      return (t.getMeasuredHeight() - 2 + pitch - 1) / pitch;
     }
 
     /** Only now it's certain how wide it is: it can have been measured narrower on the way. */

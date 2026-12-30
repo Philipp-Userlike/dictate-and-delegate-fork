@@ -301,14 +301,18 @@ class ChatView {
  */
 class Still {
   constructor(body, list) {
-    Object.assign(this, { body, list, is: false, away: false, y: 0, cur: null, top: 0, at: 0, byHand: -1e9, wide: 0 });
+    Object.assign(this, { body, list, is: false, away: false, y: 0, cur: null, top: 0, at: 0, byHand: -1e9, held: false, wide: 0 });
     this.room = h('div', { class: 'cv-room' });
     for (const e of ['wheel', 'pointerdown', 'touchmove', 'keydown']) body.addEventListener(e, () => (this.byHand = performance.now()), { passive: true });
+    // Held, a scroll bar can be pulled for as long as you like.
+    body.addEventListener('pointerdown', () => (this.held = true), { passive: true });
+    for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, () => { if (this.held) this.byHand = performance.now(); this.held = false; });
+    body.addEventListener('pointermove', (e) => { if (e.buttons) this.held = true; }, { passive: true });
     body.addEventListener('scroll', () => {
       // Going down is never away: it may be the view itself, on its way to a new bubble.
       const up = body.scrollTop < this.at;
       this.at = body.scrollTop;
-      if (!this.is || performance.now() - this.byHand > 1500) return;
+      if (!this.is || (!this.held && performance.now() - this.byHand > 1500)) return;
       if (body.scrollTop >= this.y - 24) this.away = false;
       else if (up) this.away = true;
     });
@@ -409,6 +413,7 @@ class Still {
 
   go(y, gently) {
     this.y = Math.max(0, Math.round(y));
+    this.held = false;
     this.byHand = -1e9; // From here on it is the view that moves.
     this.space(this.y);
     this.body.scrollTo({ top: this.y, behavior: gently && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });

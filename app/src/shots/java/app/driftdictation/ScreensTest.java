@@ -389,6 +389,7 @@ public class ScreensTest {
   public void steady() throws Exception {
     cloud();
     stage = Robolectric.buildActivity(Activity.class).setup().get();
+    android.graphics.Canvas screen = new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(1080, 1200, android.graphics.Bitmap.Config.ARGB_8888));
     for (boolean whole : new boolean[] {false, true}) {
       ChatPanel p = new ChatPanel(app, ChatHub.get(app));
       Chat c = new Chat();
@@ -407,8 +408,10 @@ public class ScreensTest {
           if (end) add(c, me ? Chat.Who.ME : Chat.Who.OTHER, me ? 0 : 2, t[1], t[2], 0).lang = t[0];
           ChatHub.Shown s = translated(c, end ? null : new ChatSession.Live(me ? Chat.Who.ME : Chat.Who.OTHER, me ? 0 : 2, text, t[0], tr, 0), "de", Chat.NOBODY);
           p.look(s, whole);
-          idle(400);
-          idle(400);
+          for (int n = 0; n < 5; n++) { // Gentle scrolling goes on only as it's drawn.
+            idle(90);
+            stage.getWindow().getDecorView().draw(screen);
+          }
           int[] at = new int[2];
           chat.getLocationInWindow(at);
           java.util.Map<String, float[]> now = new java.util.HashMap<>();
