@@ -262,7 +262,7 @@ function pageAllowed(root) {
 // ------------------------------------------------------------------ if something doesn't work
 
 function problemsCard() {
-  const a = S.assistants.find((x) => x.a === 0), who = a.name, waits = S.everything && S.everything.waiting;
+  const a = S.assistants.find((x) => x.a === 0), who = a.name, all = S.everything, waits = all && all.waiting;
   return card('list',
     row({ title: 'What the app did', sub: 'Each recording, step by step: how long it took, what failed', onclick: () => open('activity') }),
     row({ title: 'Connections', sub: 'Each one over the internet: when, to whom, how long, what failed', onclick: () => open('netlog') }),
@@ -270,15 +270,21 @@ function problemsCard() {
     prefRow('Note what opens windows', 'And what takes the cursor away, for a report', 'windowLog', S.settings.windowLog),
     S.settings.windowLog ? row({ title: 'Copy that log', onclick: () => act(() => api('copyWindowLog'), toast) }) : null,
     row({ title: 'Report a problem', sub: 'In public, on GitHub', onclick: () => openUrl(S.sourceUrl + '/issues') }),
-    !a.ready && !waits ? null : [
+    !a.ready ? null : [
       row({ title: fmt('Tell %1$s when the app is slow or fails', who), sub: S.telemetry.line, control: switchEl(S.telemetry.on, (on, el) => api('setTelemetry', on).then(() => render(), (e) => {
         el.checked = !on;
         toast(e.message);
       }), 'Tell it when the app is slow or fails') }),
       row({ title: fmt('What %1$s is told', who), sub: 'Times and errors. Never what you said.', onclick: () => confirmDialog({ title: fmt('What %1$s is told', who), message: 'For each request: when, how long it took, how much was sent, the kind of network, the model, and the error if it failed. For each recording: how long it was, how long it took and whether it worked.\n\nNever what you said, recordings, names, keys or addresses. It goes only to the address of your link, and waits here while there’s no network.', cancel: '' }) }),
-      row({ title: fmt('Send %1$s a full report now', who), sub: (S.everything && S.everything.line) || 'When something is slow or doesn’t work', onclick: waits ? retryEverything : sendEverything, id: 'send-everything' }),
-      waits ? row({ title: 'Don’t send it', onclick: dropEverything, warn: true, id: 'drop-everything' }) : null,
-    ].filter(Boolean));
+    ],
+    S.assistants.filter((x) => x.a >= 0 && (x.ready || (waits && all.to === x.a))).map((x) => {
+      const mine = all && all.to === x.a;
+      const tap = () => (!waits ? sendEverything(x) : mine ? retryEverything() : toast(S.assistants.find((o) => o.a === all.to).name + ': One is still on its way.'));
+      return [
+        row({ title: fmt('Send %1$s a full report now', x.name), sub: (mine && all.line) || 'When something is slow or doesn’t work', onclick: tap, id: 'send-everything-' + x.a }),
+        waits && mine ? row({ title: 'Don’t send it', onclick: dropEverything, warn: true, id: 'drop-everything' }) : null,
+      ];
+    }));
 }
 
 async function deleteAudio() {
@@ -895,12 +901,12 @@ function recorder(kind) {
   return h('div', null, h('div', { class: 'btns' }, cap, reset), msg);
 }
 
-async function sendEverything() {
-  const offer = await attempt(null, () => api('everythingOffer'));
+async function sendEverything(to) {
+  const offer = await attempt(null, () => api('everythingOffer', to.a));
   if (!offer) return;
   if (offer.waiting) return render();
   const picked = await confirmDialog({
-    title: fmt('Send %1$s a full report?', S.assistants.find((x) => x.a === 0).name),
+    title: fmt('Send %1$s a full report?', to.name),
     message: "Always goes along: the network log, and each recent recording's steps without its text. It goes to the address your link names; without a network it waits here and goes by itself." + (offer.stays ? '\n\n' + offer.stays : ''),
     ok: 'Send',
     cancel: 'Cancel',
@@ -911,7 +917,7 @@ async function sendEverything() {
   });
   if (!picked) return;
   toast('Sending…');
-  const r = await attempt(null, () => api('sendEverything', picked));
+  const r = await attempt(null, () => api('sendEverything', { ...picked, to: to.a }));
   if (r) toast(r);
   refreshSoon();
 }

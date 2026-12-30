@@ -16,7 +16,7 @@ const { Templates } = require('../core/templates');
 const { HistoryStore } = require('../core/history-store');
 const { Attachments, IMAGE_MAX_WIDTH, IMAGE_MAX_HEIGHT, JPEG_QUALITY } = require('../core/attachments');
 const { AudioArchive } = require('../core/audio-archive');
-const { firstLink } = require('./first-link');
+const { linkTo } = require('./link-to');
 const { Cloud } = require('../core/cloud');
 const flavor = require('./flavor');
 const handsFreeLog = require('../core/handsfree-log');
@@ -129,7 +129,7 @@ async function createContext({ log: baseLog } = {}) {
       file: files.telemetry,
       state: telemetryState,
       prefs,
-      link: firstLink(() => ctx),
+      link: linkTo(() => ctx, 0),
       network: () => (netState ? netState.describe() : ''),
       os: process.getSystemVersion ? process.getSystemVersion() : '',
       app: app.getVersion(),

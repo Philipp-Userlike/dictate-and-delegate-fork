@@ -20,11 +20,12 @@ const { Problems } = require('./problems');
 const { createTray } = require('./tray');
 const { Updater, appPathOf } = require('./updater');
 const flavor = require('./flavor');
+const { linkTo } = require('./link-to');
 const { Hub } = require('../core/hub');
 const { Board } = require('../core/board');
 const { clock } = require('../core/chat-row');
 const { NOBODY } = require('../core/chat');
-const { Everything, steps } = require('../core/everything');
+const { Everything, steps, concerns } = require('../core/everything');
 const { FilePrefs } = require('../core/store');
 const { ActivationGate } = require('../core/activation');
 const assistants = require('../core/assistants');
@@ -488,25 +489,26 @@ function start() {
     return new Everything({
       dir: ctx.files.everything,
       state: new FilePrefs(ctx.files.everything + '.json'),
-      link: require('./first-link').firstLink(() => ctx),
+      link: (to) => linkTo(() => ctx, to),
       requestId: () => require('crypto').randomUUID(),
-      technical: () => {
+      // Without the notes meant for the other assistant and the log's lines with its address: they aren't this one's business.
+      technical: (to) => {
         let notes;
         try {
-          notes = ctx.history.list(100, 0).map((e) => steps(e.json)).join('\n');
+          notes = ctx.history.list(100, 0).filter((e) => concerns(e.json, to)).map((e) => steps(e.json)).join('\n');
         } catch (e) {
           notes = `(couldn't be read: ${e.name})`;
         }
-        return `${name()}\nSpeech model: ${ctx.profile.fixedModel()}\nLive text: ${talkAccess.names(ctx)}\nTechnical data: ${ctx.telemetry.line()}\n\n== Recent recordings: steps ==\n${notes}\n\n== Technical data not sent yet ==\n${ctx.telemetry.read()}\n\n== Network log ==\n${netLog.report(name(), netLog.read())}`;
+        return `${name()}\nSpeech model: ${ctx.profile.fixedModel()}\nLive text: ${talkAccess.names(ctx)}\nTechnical data: ${ctx.telemetry.line()}\n\n== Recent recordings: steps ==\n${notes}\n\n== Technical data not sent yet ==\n${ctx.telemetry.read()}\n\n== Network log ==\n${netLog.report(name(), require('../core/outbox').ownLog(ctx, to))}`;
       },
-      // The newest one that isn't written down.
-      recording: async () => {
-        const e = ctx.history.list(100, 0).find((n) => n.json.status === 'needs attention' && fs.existsSync(require('../core/writer').recording(ctx, n.id())));
+      // The newest one that isn't written down and isn't meant for another assistant.
+      recording: async (to) => {
+        const e = ctx.history.list(100, 0).find((n) => n.json.status === 'needs attention' && concerns(n.json, to) && fs.existsSync(require('../core/writer').recording(ctx, n.id())));
         if (!e) return null;
         const file = require('../core/writer').recording(ctx, e.id());
         return { id: e.id(), bytes: fs.statSync(file).size, read: () => fs.promises.readFile(file) };
       },
-      inCall: () => !!(hub && hub.now && hub.now.callId),
+      inCall: (to) => !!hub && hub.callWith() === to,
       onChange: () => ctx.emit('settings', 'everything'),
       log: ctx.log,
     });

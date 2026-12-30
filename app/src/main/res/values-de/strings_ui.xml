@@ -10,7 +10,6 @@
     <string name="t_01ae3989" formatted="false">%1$s wurde nicht angenommen: HTTP %2$d</string>
     <string name="t_01e4f1a8" formatted="false">Alles löschen</string>
     <string name="t_01ec5bfb" formatted="false">Nicht an %1$s gesendet: wartet auf dich</string>
-    <string name="t_0204f23e" formatted="false">Vollständigen Bericht senden?</string>
     <string name="t_0255636d" formatted="false">OpenRouter-Schlüssel</string>
     <string name="t_02986d74" formatted="false">Zum Beispiel: Wohnungsbewerbung</string>
     <string name="t_02ddb365" formatted="false">Stand %1$s: %2$s</string>
@@ -44,6 +43,7 @@
     <string name="t_09d59b20" formatted="false">Kleiner</string>
     <string name="t_09ea3edd" formatted="false">Die App wurde beendet, während sie aufgeschrieben wurde.</string>
     <string name="t_0a02afc6" formatted="false">Jede Anfrage der letzten Tage: wann, was, das Ergebnis, wie lange, Größen und der Inhalt von Fehlerantworten. Keine Schlüssel und nichts von dem, was du gesagt hast.</string>
+    <string name="t_0a0b5f3e" formatted="false">%1$s einen vollständigen Bericht senden?</string>
     <string name="t_0a7ebfef" formatted="false">Hinzugefügt</string>
     <string name="t_0abc2614" formatted="false">Android hat ihn nicht freigegeben</string>
     <string name="t_0ae539d0" formatted="false">Deine Wörter</string>

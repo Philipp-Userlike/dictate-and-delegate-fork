@@ -10,7 +10,6 @@
     <string name="t_01ae3989" formatted="false">%1$s n\'a pas été accepté : HTTP %2$d</string>
     <string name="t_01e4f1a8" formatted="false">Tout supprimer</string>
     <string name="t_01ec5bfb" formatted="false">Pas envoyé à %1$s : il t\'attend</string>
-    <string name="t_0204f23e" formatted="false">Envoyer un rapport complet ?</string>
     <string name="t_0255636d" formatted="false">Clé OpenRouter</string>
     <string name="t_02986d74" formatted="false">Par exemple : Candidature logement</string>
     <string name="t_02ddb365" formatted="false">Au %1$s : %2$s</string>
@@ -44,6 +43,7 @@
     <string name="t_09d59b20" formatted="false">Plus petit</string>
     <string name="t_09ea3edd" formatted="false">L\'appli a été arrêtée pendant la transcription.</string>
     <string name="t_0a02afc6" formatted="false">Chaque requête des derniers jours : quand, quoi, le résultat, la durée, les tailles et le contenu des réponses d\'erreur. Ni clés ni ce que tu as dit.</string>
+    <string name="t_0a0b5f3e" formatted="false">Envoyer un rapport complet à %1$s ?</string>
     <string name="t_0a7ebfef" formatted="false">Ajouté</string>
     <string name="t_0abc2614" formatted="false">Android ne l\'a pas donné</string>
     <string name="t_0ae539d0" formatted="false">Tes mots</string>

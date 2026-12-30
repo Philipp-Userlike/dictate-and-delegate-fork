@@ -177,6 +177,8 @@ final class Link implements LinkClient.Listener {
     } finally {
       trial.stop();
     }
+    // Before the new link is there: nothing meant for the old one may go over it.
+    if (!host(c, assistant).isEmpty() && !host(c, assistant).equals(a.host())) Everything.forget(c, assistant);
     synchronized (LINKS) {
       letGo(c, assistant);
       vault.put(Assistants.key(assistant, ADDRESS), a.base() + "/#" + key[0]);
@@ -255,6 +257,7 @@ final class Link implements LinkClient.Listener {
       e.commit();
     }
     Outbox.forget(c, assistant);
+    Everything.forget(c, assistant);
   }
 
   /** Everything on this phone is deleted: the link too, with what it hadn't sent. */

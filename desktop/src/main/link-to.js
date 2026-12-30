@@ -1,17 +1,17 @@
 'use strict';
-// What tells an assistant's service how the app is doing (telemetry, Send everything) goes to the
-// first one: these know one link, as before there were two.
+// What tells an assistant's service how the app is doing knows one link: telemetry that of the first
+// assistant, Send everything that of the one you choose.
 
 const assistants = require('../core/assistants');
 
-function firstLink(ctx) {
+function linkTo(ctx, a) {
   const lib = () => require('../core/link');
   return {
-    configured: () => lib().ready(ctx(), 0),
-    accepts: (what) => lib().accepts(ctx(), 0, what),
-    who: () => assistants.name(ctx(), 0),
+    configured: () => lib().ready(ctx(), a),
+    accepts: (what) => lib().accepts(ctx(), a, what),
+    who: () => assistants.name(ctx(), a),
     send: ({ t, id, text, files, ...rest }) => {
-      const link = lib().need(ctx(), 0);
+      const link = lib().need(ctx(), a);
       return t === 'data' ? link.data(rest) : link.report(id, text, (files || []).map((f) => f.kept || f));
     },
     /** Everything goes up with the report; until then a file is only named. */
@@ -19,4 +19,4 @@ function firstLink(ctx) {
   };
 }
 
-module.exports = { firstLink };
+module.exports = { linkTo };

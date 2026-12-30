@@ -10,7 +10,6 @@
     <string name="t_01ae3989" formatted="false">%1$s não foi aceite: HTTP %2$d</string>
     <string name="t_01e4f1a8" formatted="false">Apagar tudo</string>
     <string name="t_01ec5bfb" formatted="false">Não enviada para %1$s: à tua espera</string>
-    <string name="t_0204f23e" formatted="false">Enviar um relatório completo?</string>
     <string name="t_0255636d" formatted="false">Chave do OpenRouter</string>
     <string name="t_02986d74" formatted="false">Por exemplo: Candidatura a apartamento</string>
     <string name="t_02ddb365" formatted="false">Em %1$s: %2$s</string>
@@ -44,6 +43,7 @@
     <string name="t_09d59b20" formatted="false">Mais pequeno</string>
     <string name="t_09ea3edd" formatted="false">A app parou enquanto estava a ser transcrita.</string>
     <string name="t_0a02afc6" formatted="false">Cada pedido dos últimos dias: quando, o quê, o resultado, quanto demorou, tamanhos e o corpo das respostas de erro. Sem chaves nem o que disseste.</string>
+    <string name="t_0a0b5f3e" formatted="false">Enviar um relatório completo a %1$s?</string>
     <string name="t_0a7ebfef" formatted="false">Adicionado</string>
     <string name="t_0abc2614" formatted="false">O Android não o entregou</string>
     <string name="t_0ae539d0" formatted="false">As tuas palavras</string>

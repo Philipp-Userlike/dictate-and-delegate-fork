@@ -18,7 +18,7 @@ import org.json.JSONObject;
 
 /**
  * Settings → If something doesn't work → Send a full report: all the app knows about its problems, to whoever looks after it
- * behind the first assistant's link, in one report. Only on your tap, and only what the switches
+ * behind the link of the assistant you choose, in one report. Only on your tap, and only what the switches
  * say: call logs hold what was said, recordings are your voice.
  *
  * <p>What goes is written to a folder first (as it was at the tap), then sent; without a network it
@@ -42,7 +42,7 @@ final class Everything {
   /** A recording larger than this is named instead. */
   static final int RECORDING_MAX = 2_900_000;
 
-  private static final String PREFS = "everything", REQUEST = "request", ERROR = "error", NEXT = "next", TRIES = "tries", SENT = "sent", ABOUT = "about", MISSING = "missing", LEFT = "left", ASKED = "asked";
+  private static final String PREFS = "everything", REQUEST = "request", ERROR = "error", NEXT = "next", TRIES = "tries", SENT = "sent", ABOUT = "about", MISSING = "missing", LEFT = "left", ASKED = "asked", TO = "to", SENT_TO = "sentTo";
 
   private static SharedPreferences prefs(Context c) {
     return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -57,11 +57,18 @@ final class Everything {
     return !prefs(c).getString(REQUEST, "").isEmpty();
   }
 
-  /** The recordings not written down that hold something, newest first. */
-  static List<File> recordings(Context c) {
+  /** Which assistant the one that waits goes to, or the last one went to. */
+  static int to(Context c) {
+    return prefs(c).getInt(waiting(c) ? TO : SENT_TO, 0);
+  }
+
+  /** The recordings not written down that hold something and aren't meant for another assistant, newest first. */
+  static List<File> recordings(Context c, int to) {
     List<File> out = new ArrayList<>();
     for (String id : DictationService.unfinished(c)) {
       File f = DictationService.recording(c, id);
+      HistoryEntry note = DictationService.load(c, id);
+      if (note != null && !concerns(note.json, to)) continue;
       try {
         if (f.exists() && !DictationService.JOBS.containsKey(id) && !DictationService.nothingRecorded(f)) out.add(f);
       } catch (IOException ignored) {
@@ -81,18 +88,18 @@ final class Everything {
   }
 
   /** Puts it together as it is now. Not on the main thread. */
-  static void prepare(Context c, boolean audio) throws Exception {
+  static void prepare(Context c, int to, boolean audio) throws Exception {
     synchronized (Everything.class) {
       if (waiting(c)) throw new IOException(tr("One is still on its way."));
       File dir = folder(c);
       clear(dir);
       if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException(tr("Dictate & Delegate couldn't read or write its files. Check available storage, then retry."));
       List<String> about = new ArrayList<>(), left = new ArrayList<>();
-      write(dir, TECHNICAL, gzip(technical(c)));
+      write(dir, TECHNICAL, gzip(technical(c, to)));
       about.add(TECHNICAL + ": network log, the recent recordings' steps without their text, technical data that hasn't gone yet, settings that matter");
       int total = 0;
       if (audio)
-        for (File f : recordings(c)) {
+        for (File f : recordings(c, to)) {
           String name = "recording-" + Telemetry.tag(f.getName()) + ".flac";
           String length = AudioFiles.elapsed(f.length() * 1000L / AudioFiles.BYTES_PER_SECOND);
           byte[] flac = null;
@@ -109,7 +116,7 @@ final class Everything {
           total += flac.length;
           about.add(name + " (" + length + "): couldn't be written down");
         }
-      prefs(c).edit().putString(REQUEST, LinkClient.newId()).putLong(ASKED, System.currentTimeMillis()).putString(ABOUT, String.join("\n", about)).putString(LEFT, String.join("; ", left)).remove(ERROR).remove(TRIES).remove(NEXT).commit();
+      prefs(c).edit().putInt(TO, to).putString(REQUEST, LinkClient.newId()).putLong(ASKED, System.currentTimeMillis()).putString(ABOUT, String.join("\n", about)).putString(LEFT, String.join("; ", left)).remove(ERROR).remove(TRIES).remove(NEXT).commit();
     }
   }
 
@@ -129,6 +136,15 @@ final class Everything {
     drop(c, prefs(c).getString(REQUEST, ""));
   }
 
+  /** An assistant's link was removed, or another service took its place: what waits for the old one never goes to a new one. */
+  static void forget(Context c, int assistant) {
+    synchronized (Everything.class) {
+      SharedPreferences p = prefs(c);
+      if (waiting(c) && p.getInt(TO, 0) == assistant) drop(c);
+      if (p.getInt(SENT_TO, 0) == assistant) p.edit().remove(SENT).remove(SENT_TO).remove(MISSING).commit();
+    }
+  }
+
   private static void drop(Context c, String request) {
     synchronized (Everything.class) {
       if (!prefs(c).getString(REQUEST, "").equals(request)) return;
@@ -137,18 +153,23 @@ final class Everything {
     }
   }
 
+  /** All notes but those meant for another assistant: they aren't this one's business. */
+  static boolean concerns(JSONObject note, int to) {
+    return !note.has("assistant") && !NoteFlow.meantForAssistant(note) || NoteFlow.assistant(note) == to;
+  }
+
   /** The technical part: numbers, times and errors, never a note's text. */
-  private static String technical(Context c) {
+  private static String technical(Context c, int to) {
     StringBuilder s = new StringBuilder(Outbox.appName()).append('\n').append("Speech model: ").append(new Profile(c.getSharedPreferences("settings", Context.MODE_PRIVATE)).fixedModel())
         .append("\nTechnical data: ").append(Telemetry.line(c)).append("\n\n== Recent notes: steps ==\n");
     synchronized (DictationService.NOTES) {
       try (HistoryStore h = new HistoryStore(c)) {
-        for (HistoryEntry e : h.list(100, 0)) if (NoteFlow.assistant(e.json) == 0) s.append(steps(e.json)).append('\n');
+        for (HistoryEntry e : h.list(100, 0)) if (concerns(e.json, to)) s.append(steps(e.json)).append('\n');
       } catch (Exception ex) {
         s.append("(couldn't be read: ").append(ex.getClass().getSimpleName()).append(")\n");
       }
     }
-    return s.append("\n== Technical data not sent yet ==\n").append(Telemetry.read(c)).append("\n\n== Network log ==\n").append(NetLog.report(Outbox.appName(), Outbox.ownLog(c, 0))).toString();
+    return s.append("\n== Technical data not sent yet ==\n").append(Telemetry.read(c)).append("\n\n== Network log ==\n").append(NetLog.report(Outbox.appName(), Outbox.ownLog(c, to))).toString();
   }
 
   /** The fields of a note that say how it went; a list, so no text slips in with a new field. */
@@ -199,8 +220,10 @@ final class Everything {
       int tries = p.getInt(TRIES, 0) + 1;
       p.edit().putInt(TRIES, tries).commit();
       try {
-        Link link = Link.need(c, 0);
-        if (!Link.accepts(c, 0, "report")) throw new IOException(tr("%1$s doesn't take reports.", Assistants.name(c, 0)));
+        int to = to(c);
+        Link link = Link.need(c, to);
+        String host = Link.host(c, to);
+        if (!Link.accepts(c, to, "report")) throw new IOException(tr("%1$s doesn't take reports.", Assistants.name(c, to)));
         List<Attachments.Binary> files = new ArrayList<>();
         String said;
         synchronized (Everything.class) {
@@ -215,7 +238,8 @@ final class Everything {
         String left = p.getString(LEFT, "");
         Link.Sent sent = link.report(request, said, files);
         drop(c, request);
-        p.edit().putLong(SENT, System.currentTimeMillis()).putString(MISSING, String.join("; ", sent.failed()) + (left.isEmpty() || sent.failed().isEmpty() ? "" : "; ") + left).apply();
+        if (!Link.host(c, to).equals(host)) return null; // Removed meanwhile: its row is gone.
+        p.edit().putInt(SENT_TO, to).putLong(SENT, System.currentTimeMillis()).putString(MISSING, String.join("; ", sent.failed()) + (left.isEmpty() || sent.failed().isEmpty() ? "" : "; ") + left).apply();
         return null;
       } catch (Exception ex) {
         String why = DictationService.friendly(ex);

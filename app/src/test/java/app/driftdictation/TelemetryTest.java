@@ -88,6 +88,17 @@ public class TelemetryTest {
     }
   }
 
+  @Test
+  public void aReportHasNoNoteOfAnotherAssistant() throws Exception {
+    JSONObject dictated = new JSONObject().put("id", "n1").put("status", "failed");
+    JSONObject second = new JSONObject().put("id", "n2");
+    NoteFlow.wantSent(second, 1, 1_000);
+    JSONObject old = new JSONObject().put("id", "n3").put("chiefThread", "t"); // From before there were two.
+    assertTrue(Everything.concerns(dictated, 0) && Everything.concerns(dictated, 1));
+    assertTrue(!Everything.concerns(second, 0) && Everything.concerns(second, 1));
+    assertTrue(Everything.concerns(old, 0) && !Everything.concerns(old, 1));
+  }
+
   private static File pcm(int bytes, int value) throws IOException {
     File f = File.createTempFile("pcm", ".pcm");
     f.deleteOnExit();
