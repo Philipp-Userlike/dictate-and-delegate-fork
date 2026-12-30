@@ -167,6 +167,11 @@ final class ChatSession implements SpeechLine.Events {
   private Phase phase = Phase.RECORDING;
   private String code = "", detail = "", notice = "";
   private Live live;
+  /** The same words, as they stand on the screen (calmed). */
+  private Live calm;
+  /** Whom the service takes for the speaker now, when the screen still says another; and since how many words. */
+  private Live mind;
+  private int mindAt;
   private volatile Want want;
   private int assistant = Chat.NOBODY;
   private boolean aloud;
@@ -264,7 +269,7 @@ final class ChatSession implements SpeechLine.Events {
   }
 
   private View make() {
-    return new View(phase, hearing == null ? SpeechLine.State.CONNECTING : hearing.state(), code, detail, chat.copy(), live, assistant, aloud, every, want.into(), want.into().isEmpty() ? "" : theirs, speaking != null, sendAsked, notice);
+    return new View(phase, hearing == null ? SpeechLine.State.CONNECTING : hearing.state(), code, detail, chat.copy(), live == null ? null : calm, assistant, aloud, every, want.into(), want.into().isEmpty() ? "" : theirs, speaking != null, sendAsked, notice);
   }
 
   // ------------------------------------------------------------------ what you do
@@ -450,22 +455,45 @@ final class ChatSession implements SpeechLine.Events {
       hearing.apart(); // What you say next doesn't come together with it.
       return;
     }
-    boolean translating = !want.into().isEmpty();
-    // Words that stand there and only go on stay whose they are, until their line comes: the service tells the language and the voice of what was said last, and may think again.
-    boolean goingOn = translating && live != null && Words.real(live.text()) >= 3 && Words.goesOn(live.text(), text);
-    if (goingOn) lang = live.lang();
-    int person = !goingOn ? who(voice, lang, hearing.length() - 1000, hearing.length(), false) : live.who() == Chat.Who.ME ? 1 : live.number(), number = person == 1 ? 0 : person;
+    int person = who(voice, lang, hearing.length() - 1000, hearing.length(), false), number = person == 1 ? 0 : person;
     Chat.Who who = person == 1 ? Chat.Who.ME : Chat.Who.OTHER;
     boolean same = live != null && live.who() == who && live.number() == number;
     // Services take back their last words and bring them again a moment later: on screen they stay meanwhile.
-    if (same && (translating || tr.isEmpty() && live.tr().isEmpty()) && Words.begins(live.text(), text)) text = live.text();
-    if (same && !live.tr().isEmpty() && (tr.isEmpty() || Words.begins(live.tr(), tr)) && (text.equals(live.text()) || Words.goesOn(live.text(), text))) tr = live.tr();
+    if (same && tr.isEmpty() && live.tr().isEmpty() && Words.begins(live.text(), text)) text = live.text();
     Chat.Item on = same ? live.on() == 0 ? null : chat.get(live.on()) : goesOn(who, number, parts.now() - lastWordAt);
     if (on != null && (on != chat.last() || !open(on, who, number) || !want.into().isEmpty() && (on.trWaits || !on.trFailed.isEmpty() || !on.lang.equals(lang)))) on = null;
     boolean more = live == null || !live.text().equals(text);
+    Live was = live == null ? null : calm;
     live = new Live(who, number, text, lang, tr, on == null ? 0 : on.id);
+    calm = calmed(was);
     if (more) said(text);
     changed(false);
+  }
+
+  /**
+   * The words still being recognised, as somebody reads them along with their translation; only for the
+   * screen. was: how they stood there. Taken back, they stay until others come. While they only go on
+   * they keep their speaker and language, until the service has held on to another for three words.
+   */
+  private Live calmed(Live was) {
+    Live l = live, m = mind;
+    mind = null;
+    if (was == null || want.into().isEmpty()) return l;
+    boolean back = Words.begins(was.text(), l.text());
+    if (!back && !Words.goesOn(was.text(), l.text())) return l;
+    String text = back ? was.text() : l.text();
+    if (sameSpeaker(was, l)) return new Live(l.who(), l.number(), text, l.lang(), !was.tr().isEmpty() && (l.tr().isEmpty() || Words.begins(was.tr(), l.tr())) ? was.tr() : l.tr(), l.on());
+    if (Words.real(was.text()) < 3) return l;
+    int n = Words.real(l.text());
+    if (m == null || !sameSpeaker(m, l)) mindAt = n;
+    else if (n - mindAt >= 3) return l;
+    mind = l;
+    Chat.Item last = chat.last();
+    return new Live(was.who(), was.number(), text, was.lang(), Words.goesOn(was.tr(), l.tr()) ? l.tr() : was.tr(), last != null && last.id == was.on() ? was.on() : 0);
+  }
+
+  private static boolean sameSpeaker(Live a, Live b) {
+    return a.who() == b.who() && a.number() == b.number() && a.lang().equals(b.lang());
   }
 
   /** The last bubble, when it's this speaker's and nobody has it yet. */

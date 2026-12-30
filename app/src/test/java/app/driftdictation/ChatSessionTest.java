@@ -344,6 +344,10 @@ public class ChatSessionTest {
     s.partial("We need four", "en", "1.1", "Wir brauchen vier");
     s.partial("We need four tables", "de", "1.2", "Wir brauchen vier Tische");
     assertEquals(new ChatSession.Live(Chat.Who.OTHER, s.view().live().number(), "We need four tables", "en", "Wir brauchen vier Tische", 0), s.view().live());
+    s.partial("We need four tables for the", "de", "1.2", "Wir brauchen vier Tische");
+    assertEquals("two words more", "en", s.view().live().lang());
+    s.partial("We need four tables for the garden party", "de", "1.2", "x");
+    assertEquals("it holds on to it", "de", s.view().live().lang());
     s.partial("Genau, morgen früh", "de", "1.2", null);
     assertEquals("other words count anew", "de", s.view().live().lang());
     assertEquals(Chat.Who.ME, s.view().live().who());
@@ -361,6 +365,19 @@ public class ChatSessionTest {
     s.partial("We need five", "en", "1.1", "Wir brauchen fünf");
     assertEquals("We need five", s.view().live().text());
     assertEquals("Wir brauchen fünf", s.view().live().tr());
+  }
+
+  @Test
+  public void aSendWordTakenBackStaysOnScreenButSendsNothing() {
+    s = session(true);
+    s.choose(0);
+    s.partial("Schick ihm die Datei over", "de", "1.1", "Send him the file over");
+    w.pass(300);
+    s.partial("Schick ihm die Datei", "de", "1.1", "Send him the file");
+    w.pass(6000);
+    assertEquals(0, w.judged.size());
+    assertEquals(0, w.handed.size());
+    assertEquals("Schick ihm die Datei over", s.view().live().text());
   }
 
   @Test

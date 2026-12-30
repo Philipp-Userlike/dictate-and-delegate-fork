@@ -251,6 +251,7 @@ class ChatView {
     const into = (box) => (r.pair ? box.appendChild(h('span', { class: 'cv-w' })) : box);
     if (r.blocks) said.append(...blocks(r.blocks));
     else this.words(into(said), r.text, r.pale);
+    if (r.trWaits) el.waited = true; // Its translation comes in one go, not word by word.
     const other = r.tr || r.pair ? h('div', { class: 'cv-tr' }) : null;
     if (r.tr) this.words(into(other), r.tr, r.trPale);
     else if (other) other.append(h('span', { class: 'cv-later' }, r.trWaits ? '…' : r.trNote || ''));
@@ -301,15 +302,19 @@ class ChatView {
  */
 class Still {
   constructor(body, list) {
-    Object.assign(this, { body, list, is: false, away: false, y: 0, cur: null, top: 0, byHand: 0, wide: 0 });
+    Object.assign(this, { body, list, is: false, away: false, y: 0, cur: null, top: 0, at: 0, byHand: -1e9, wide: 0 });
     this.room = h('div', { class: 'cv-room' });
     for (const e of ['wheel', 'pointerdown', 'touchmove', 'keydown']) body.addEventListener(e, () => (this.byHand = performance.now()), { passive: true });
     body.addEventListener('scroll', () => {
-      if (this.is && performance.now() - this.byHand < 1500) this.away = body.scrollTop < this.y - 24;
+      // Going down is never away: it may be the view itself, on its way to a new bubble.
+      const up = body.scrollTop < this.at;
+      this.at = body.scrollTop;
+      if (!this.is || performance.now() - this.byHand > 1500) return;
+      if (body.scrollTop >= this.y - 24) this.away = false;
+      else if (up) this.away = true;
     });
     new ResizeObserver(() => {
       if (!this.is) return;
-      if (this.wide !== body.clientWidth) for (const el of list.children) this.short(el);
       requestAnimationFrame(() => this.is && this.place(false));
     }).observe(body);
   }
@@ -344,6 +349,7 @@ class Still {
   /** anew: this chat has just come into view. */
   place(anew) {
     const { body, list } = this, H = body.clientHeight, cur = list.lastElementChild;
+    if (this.wide !== body.clientWidth) for (const el of list.children) this.short(el); // Its lines are others now.
     this.wide = body.clientWidth;
     if (!H || !cur) return;
     for (const el of list.children) {
@@ -364,6 +370,7 @@ class Still {
     else if (anew) to = Math.max(0, bottom - H * (low ? 1 : 0.6));
     else if (begins && !low && top + ROOM > to + H) to = Math.min(top - 4, top + Math.max(ROOM, H * 0.5) - H);
     if (read === null && bottom - to > H) to = low ? Math.max(begins ? top : 0, bottom - Math.min(last, H)) : Math.max(to, bottom - Math.max(H * 0.55, Math.min(last, H)));
+    if (!p) to = Math.min(to, Math.max(0, top - 4)); // An answer is read from its beginning.
     if (bottom < to + 20) to = Math.max(0, bottom - H * 0.55); // What stood there is gone.
     if (read === null && to !== this.y) to = Math.min(this.whole(to, (begins ? Math.max(top + ROOM, bottom) : bottom + PITCH) - H), Math.max(to, top - 4));
     if (this.away) this.space(Math.max(to, body.scrollTop));
@@ -379,6 +386,11 @@ class Still {
       if (!p) continue;
       const tr = p.querySelector('.cv-tr'), later = tr.querySelector('.cv-later'), lines = Math.round((later ? p.querySelector('.cv-said') : tr).offsetHeight / PITCH);
       if (at === null || !later || later.textContent || lines > 1) at = p.getBoundingClientRect().top - this.list.getBoundingClientRect().top + (lines - 1) * PITCH - 5;
+      // Nothing more comes under it then: as much of it as fits.
+      if (el.waited && !later) {
+        const from = p.getBoundingClientRect().top - this.list.getBoundingClientRect().top;
+        at = Math.min(at, Math.max(from - 5, from + p.offsetHeight + 6 - this.body.clientHeight));
+      }
     }
     return at;
   }
@@ -402,6 +414,7 @@ class Still {
 
   go(y, gently) {
     this.y = Math.max(0, Math.round(y));
+    this.byHand = -1e9; // From here on it is the view that moves.
     this.space(this.y);
     this.body.scrollTo({ top: this.y, behavior: gently && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
   }

@@ -127,7 +127,7 @@ final class ChatView extends FrameLayout {
 
   /** few: only a few lines of it are seen. first: this one from its beginning, null what's new. hint: said while there is nothing. */
   void show(ChatHub.Shown s, boolean few, Chat.Item first, String hint) {
-    if (few != small) atEnd = true;
+    if (few != small) atEnd = still.anew = true;
     small = few;
     shown = s.chat();
     still.on(!look.sheet() && s.live() && (!s.view().into().isEmpty() || s.chat().translated()));
@@ -170,7 +170,7 @@ final class ChatView extends FrameLayout {
     Row begin = last == null || first == null && last.who != Chat.Who.ASSISTANT ? null : rows.get(last.id);
     View was = from;
     from = begin == null ? null : begin.view;
-    if (from != was && (atEnd || few)) toEnd();
+    if (from != was && (few || atEnd && !still.on)) toEnd(); // While somebody reads along, Still knows when to move.
     empty.setText(hint);
     empty.setVisibility(order.isEmpty() && !hint.isEmpty() ? VISIBLE : GONE);
   }
@@ -218,7 +218,10 @@ final class ChatView extends FrameLayout {
       r = row(s, i);
       r.key = key;
       if (old != null) r.item = i;
-      if (old != null && old.pair != null && r.pair != null) r.pair.most = old.pair.most;
+      if (old != null && old.pair != null && r.pair != null) {
+        r.pair.most = old.pair.most;
+        r.pair.waited = old.pair.waited;
+      }
       place(id, r);
     }
     r.item = i;
@@ -247,6 +250,7 @@ final class ChatView extends FrameLayout {
     if (r.pair != null) {
       boolean none = main.isEmpty(); // Its place is there already.
       r.pair.waits = none;
+      r.pair.waited |= i.trWaits;
       r.text.setMaxLines(none ? 1 : Integer.MAX_VALUE);
       r.text.setEllipsize(none ? TextUtils.TruncateAt.END : null);
       if (none) {
@@ -441,6 +445,8 @@ final class ChatView extends FrameLayout {
     private final TextView original, translation;
     private final int above, pitch, gap;
     boolean still, waits;
+    /** Its translation comes in one go, not word by word. */
+    boolean waited;
     int most;
 
     Pair(Context c, TextView original, TextView translation, int gap) {
@@ -490,12 +496,13 @@ final class ChatView extends FrameLayout {
     void on(boolean is) {
       if (is == on) return;
       on = is;
+      boolean reading = away;
       away = touched = false;
       cur = null;
       anew = true;
       if (!is) {
         list.setMinimumHeight(0);
-        atEnd = true;
+        atEnd = !reading;
       }
     }
 
@@ -531,6 +538,7 @@ final class ChatView extends FrameLayout {
       else if (anew) to = Math.max(0, bottom - Math.round(H * (low ? 1 : 0.6f)));
       else if (begins && !low && begin + room > to + H) to = Math.max(0, Math.min(begin - ui.dp(3), begin + Math.max(room, H / 2) - H));
       if (read < 0 && bottom - to > H) to = low ? Math.max(begins ? begin : 0, bottom - line) : Math.max(to, bottom - Math.max(Math.round(H * 0.55f), line));
+      if (r == null || r.pair == null) to = Math.min(to, Math.max(0, begin - ui.dp(3))); // An answer is read from its beginning.
       if (bottom < to + ui.dp(20)) to = Math.max(0, bottom - Math.round(H * 0.55f)); // What stood there is gone.
       if (read < 0 && to != y) to = Math.min(whole(to, (begins ? Math.max(begin + room, bottom) : bottom + room / 3) - H), Math.max(to, begin - ui.dp(3)));
       boolean first = anew;
@@ -549,6 +557,8 @@ final class ChatView extends FrameLayout {
           boolean later = r.pair.waits;
           int lines = Math.max(1, later ? r.pair.original.getLineCount() : r.pair.translation.getLineCount());
           if (at < 0 || !later || r.item == waitsFor || lines > 1) at = Math.max(0, top(r.pair) + (lines - 1) * r.pair.pitch - ui.dp(3));
+          // Nothing more comes under it then: as much of it as fits.
+          if (r.pair.waited && !later) at = Math.max(0, Math.min(at, Math.max(top(r.pair) - ui.dp(3), top(r.pair) + r.pair.getHeight() + ui.dp(4) - scroll.getHeight())));
         }
       return at;
     }

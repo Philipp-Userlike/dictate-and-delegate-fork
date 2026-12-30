@@ -221,6 +221,10 @@ test('whileTranslatingWordsThatOnlyGoOnStayWhoseTheyAre', () => {
   s.partial('We need four tables', 'de', '1.2', 'Wir brauchen vier Tische');
   const { who, lang, text, tr } = s.view().live;
   assert.deepEqual({ who, lang, text, tr }, { who: 'OTHER', lang: 'en', text: 'We need four tables', tr: 'Wir brauchen vier Tische' });
+  s.partial('We need four tables for the', 'de', '1.2', 'Wir brauchen vier Tische');
+  assert.equal(s.view().live.lang, 'en', 'two words more');
+  s.partial('We need four tables for the garden party', 'de', '1.2', 'x');
+  assert.equal(s.view().live.lang, 'de', 'it holds on to it');
   s.partial('Genau, morgen früh', 'de', '1.2', null);
   assert.equal(s.view().live.lang, 'de', 'other words count anew');
   assert.equal(s.view().live.who, 'ME');
@@ -235,6 +239,18 @@ test('aTranslationTakenBackForAMomentStays', () => {
   assert.deepEqual([s.view().live.text, s.view().live.tr], ['We need four tables for', 'Wir brauchen vier Tische']);
   s.partial('We need five', 'en', '1.1', 'Wir brauchen fünf');
   assert.deepEqual([s.view().live.text, s.view().live.tr], ['We need five', 'Wir brauchen fünf']);
+});
+
+test('aSendWordTakenBackStaysOnScreenButSendsNothing', () => {
+  begin(true);
+  s.choose(0);
+  s.partial('Schick ihm die Datei over', 'de', '1.1', 'Send him the file over');
+  w.pass(300);
+  s.partial('Schick ihm die Datei', 'de', '1.1', 'Send him the file');
+  w.pass(6000);
+  assert.equal(w.judged.length, 0);
+  assert.equal(w.handed.length, 0);
+  assert.equal(s.view().live.text, 'Schick ihm die Datei over');
 });
 
 test('theOtherLanguageIsKnownOnceItWasHeard', () => {

@@ -326,15 +326,34 @@ final class ChatRow extends LinearLayout {
   /** What goes first when the row is too narrow for all of it: the dot, the word beside a picture; then the assistants' names. */
   private static final Integer SPARE = 1, NAME = 2, LAST = 3;
 
+  /** The width the row was made to fit. */
+  private int fitted;
+
   @Override
   protected void onMeasure(int width, int height) {
     int room = MeasureSpec.getSize(width) - getPaddingLeft() - getPaddingRight();
+    if (room != fitted) { // Wider again: what had to go is back.
+      fitted = room;
+      for (int i = 0; i < getChildCount(); i++) {
+        for (Integer which : new Integer[] {SPARE, NAME, LAST}) {
+          View spare = which.equals(getChildAt(i).getTag()) ? getChildAt(i) : getChildAt(i).findViewWithTag(which);
+          if (spare != null) spare.setVisibility(VISIBLE);
+        }
+        if (getChildAt(i) instanceof ImageView) getChildAt(i).getLayoutParams().width = ui.dp(34);
+      }
+    }
     if (MeasureSpec.getMode(width) != MeasureSpec.UNSPECIFIED)
       for (Integer which : new Integer[] {SPARE, NAME, LAST})
         for (int i = 0; i < getChildCount() && needed() > room; i++) {
           View spare = which.equals(getChildAt(i).getTag()) ? getChildAt(i) : getChildAt(i).findViewWithTag(which);
           if (spare != null) spare.setVisibility(GONE);
         }
+    // No button goes: all of them get a little narrower instead.
+    int less = MeasureSpec.getMode(width) == MeasureSpec.UNSPECIFIED ? 0 : needed() - room, buttons = 0;
+    for (int i = 0; i < getChildCount(); i++) if (getChildAt(i) instanceof ImageView) buttons++;
+    if (less > 0 && buttons > 0)
+      for (int i = 0; i < getChildCount(); i++)
+        if (getChildAt(i) instanceof ImageView v) v.getLayoutParams().width = Math.max(ui.dp(27), v.getLayoutParams().width - (less + buttons - 1) / buttons);
     super.onMeasure(width, height);
   }
 

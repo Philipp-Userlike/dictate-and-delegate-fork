@@ -351,6 +351,7 @@ public class ScreensTest {
       View v = p.look(s, whole);
       if (n == 0) {
         android.widget.FrameLayout under = new android.widget.FrameLayout(stage);
+        if (v.getParent() instanceof android.view.ViewGroup old) old.removeView(v);
         under.addView(v, new android.widget.FrameLayout.LayoutParams(Math.round(400 * 2.625f), Math.round((whole ? 380 : 158) * 2.625f)));
         stage.setContentView(under);
       }

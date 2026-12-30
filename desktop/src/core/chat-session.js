@@ -97,6 +97,7 @@ class ChatSession {
     this.phase = 'RECORDING';
     this.code = this.detail = this.notice = '';
     this.live = null;
+    this.calm = this.mind = null; // The same words, as they stand on the screen (calmed).
     this.want = { into: translate ? mine : '', theirs: '' };
     this.assistant = NOBODY;
     this.isAloud = false;
@@ -187,7 +188,7 @@ class ChatSession {
       code: this.code,
       detail: this.detail,
       chat: this.chat.copy(),
-      live: this.live,
+      live: this.live && this.calm,
       assistant: this.assistant,
       aloud: this.isAloud,
       every: this.seconds,
@@ -370,23 +371,49 @@ class ChatSession {
       return;
     }
     const end = this.hearing.length();
-    // Words that stand there and only go on stay whose they are, until their line comes: the service tells the language and the voice of what was said last, and may think again.
-    const goingOn = this.want.into && this.live !== null && words.real(this.live.text) >= 3 && words.goesOn(this.live.text, text);
-    if (goingOn) lang = this.live.lang;
-    const person = goingOn ? (this.live.who === 'ME' ? 1 : this.live.number) : this.whoIs(voice, lang, end - 1000, end, false),
+    const person = this.whoIs(voice, lang, end - 1000, end, false),
       number = person === 1 ? 0 : person,
       who = person === 1 ? 'ME' : 'OTHER';
     const { live, chat } = this;
     const same = live !== null && live.who === who && live.number === number;
     // Services take back their last words and bring them again a moment later: on screen they stay meanwhile.
-    if (same && (this.want.into || (!tr && !live.tr)) && words.begins(live.text, text)) text = live.text;
-    if (same && live.tr && (!tr || words.begins(live.tr, tr)) && (text === live.text || words.goesOn(live.text, text))) tr = live.tr;
+    if (same && !tr && !live.tr && words.begins(live.text, text)) text = live.text;
     let on = same ? (live.on === 0 ? null : chat.get(live.on)) : this.goesOn(who, number, this.parts.now() - this.lastWordAt);
     if (on && (on !== chat.last() || !this.isOpen(on, who, number) || (this.want.into && (on.trWaits || on.trFailed || on.lang !== lang)))) on = null;
     const more = live === null || live.text !== text;
     this.live = { who, number, text, lang, tr, on: on ? on.id : 0 };
+    this.calm = this.calmed(live === null ? null : this.calm);
     if (more) this.wasSaid(text);
     this.changed(false);
+  }
+
+  /**
+   * The words still being recognised, as somebody reads them along with their translation; only for the
+   * screen. was: how they stood there. Taken back, they stay until others come. While they only go on
+   * they keep their speaker and language, until the service has held on to another for three words.
+   */
+  calmed(was) {
+    const l = this.live;
+    if (!was || !this.want.into) return this.newMind(null);
+    const back = words.begins(was.text, l.text);
+    if (!back && !words.goesOn(was.text, l.text)) return this.newMind(null);
+    const text = back ? was.text : l.text;
+    if (was.who === l.who && was.number === l.number && was.lang === l.lang) {
+      this.newMind(null);
+      return { ...l, text, tr: was.tr && (!l.tr || words.begins(was.tr, l.tr)) ? was.tr : l.tr };
+    }
+    const n = words.real(l.text), m = this.mind;
+    if (words.real(was.text) < 3) return this.newMind(null);
+    if (!m || m.who !== l.who || m.number !== l.number || m.lang !== l.lang) this.newMind({ who: l.who, number: l.number, lang: l.lang, at: n });
+    else if (n - m.at >= 3) return this.newMind(null);
+    const last = this.chat.last();
+    return { ...was, text, tr: words.goesOn(was.tr, l.tr) ? l.tr : was.tr, on: last && last.id === was.on ? was.on : 0 };
+  }
+
+  /** What the service thinks now about who speaks, and since how many words; null: the same as on screen. */
+  newMind(mind) {
+    this.mind = mind;
+    return this.live;
   }
 
   /** The last bubble, when it's this speaker's and nobody has it yet. */
