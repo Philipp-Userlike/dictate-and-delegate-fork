@@ -130,6 +130,27 @@ test('aBreakLosesNothingAndRepeatsNothing', async () => {
   assert.ok(events.includes('line Guten Tag. 1.1 100-1900'));
 });
 
+test('aConnectionThatHeldIsTriedAgainAtOnceAndOneThatDidntWaits', async () => {
+  Object.assign(SpeechLine, { RETRY_MS: NORMAL.RETRY_MS, STEADY_MS: 300 });
+  const word = '{"tokens":[' + token('Ich', false, 100, 400) + ']}';
+  line.start();
+  const a = await connection(1);
+  a.say(word);
+  await until('the first words', () => events.includes('partial Ich'));
+  await sleep(400);
+  const broken = Date.now();
+  a.socket.terminate();
+  const b = await connection(2);
+  assert.ok(Date.now() - broken < 700, 'at once');
+  events.length = 0;
+  b.say(word);
+  await until('words again', () => events.includes('partial Ich'));
+  const again = Date.now();
+  b.socket.terminate();
+  await connection(3);
+  assert.ok(Date.now() - again >= 900, 'after a wait, though it brought words');
+});
+
 // Without a pause there's no finished line for long: what isn't heard again is left for the recording, and said.
 test('aBreakAfterALongTimeWithoutAPauseLosesNothing', async () => {
   line.start();

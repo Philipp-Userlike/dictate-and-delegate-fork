@@ -23,7 +23,7 @@ public class TakeoverTest {
     assertEquals("inworld", t.next());
     assertEquals(new Takeover.StandIn("soniox", "inworld", "service_no_credit", "x"), t.standIn());
     // A connection that breaks later doesn't bring the refused one back.
-    assertFalse(t.instead("offline", "x", false, 3));
+    assertFalse(t.instead("offline", "x", false, Takeover.TRIES));
     assertEquals("inworld", t.next());
     // Both refused: nothing takes over any more, until it is tried from the start.
     assertFalse(t.instead("key_refused", "x", true, 0));
@@ -37,8 +37,8 @@ public class TakeoverTest {
     Takeover t = who("soniox", "inworld");
     t.next();
     assertFalse(t.instead("provider_down", "x", false, 1));
-    assertFalse(t.instead("provider_down", "x", false, 2));
-    assertTrue(t.instead("provider_down", "x", false, 3));
+    assertFalse(t.instead("provider_down", "x", false, Takeover.TRIES - 1));
+    assertTrue(t.instead("provider_down", "x", false, Takeover.TRIES));
     assertEquals("inworld", t.next());
     assertTrue(t.instead("offline", "x", false, 4));
     assertEquals("soniox", t.next());
@@ -99,7 +99,7 @@ public class TakeoverTest {
     boolean[] translating = {false};
     Takeover t = new Takeover(tr -> tr ? List.of("soniox", "scribe") : List.of("mai", "soniox"), () -> translating[0], s -> s);
     t.next();
-    assertTrue(t.instead("offline", "x", false, 3));
+    assertTrue(t.instead("offline", "x", false, Takeover.TRIES));
     assertEquals("soniox", t.next());
     translating[0] = true;
     assertEquals("soniox", t.next());
@@ -122,7 +122,7 @@ public class TakeoverTest {
     Takeover t = new Takeover(tr -> tr ? List.of("soniox", "scribe") : List.of("mai", "soniox"), () -> translating[0], s -> s);
     t.next();
     translating[0] = true;
-    assertTrue(t.instead("offline", "x", false, 3));
+    assertTrue(t.instead("offline", "x", false, Takeover.TRIES));
     assertEquals("soniox", t.next());
   }
 
@@ -157,7 +157,7 @@ public class TakeoverTest {
   public void whenNoneCanBeReachedTheyTakeTurnsAndComeRound() {
     Takeover t = who("soniox", "inworld", "scribe");
     List<String> asked = new java.util.ArrayList<>(List.of(t.next()));
-    for (int i = 3; i < 7; i++) {
+    for (int i = Takeover.TRIES; i < Takeover.TRIES + 4; i++) {
       assertTrue(t.instead("offline", "x", false, i));
       asked.add(t.next());
     }

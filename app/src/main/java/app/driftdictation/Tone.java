@@ -4,23 +4,31 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 
-/** Two short rising notes, made on the phone: a message sent with the send word has reached the assistant's side. */
-final class SentSound {
+/** Short notes, made on the phone, for what you should know while you aren't looking. */
+enum Tone {
+  /** A message sent with the send word has reached the assistant's side. */
+  SENT(new int[][] {{660, 70}, {990, 90}}),
+  /** What you say in a call isn't being written down for now: three falling notes. */
+  LOST(new int[][] {{784, 50}, {659, 50}, {523, 80}}),
+  /** It is again: three rising ones. */
+  BACK(new int[][] {{523, 50}, {659, 50}, {784, 80}});
+
   static final int RATE = 22_050;
 
   /** How loud, of full scale: well below the voice that reads answers. */
   private static final double VOLUME = 0.12;
 
   /** {frequency Hz, length ms}, one after the other. */
-  private static final int[][] NOTES = {{660, 70}, {990, 90}};
+  private final int[][] notes;
 
-  private AudioTrack track;
+  Tone(int[][] notes) {
+    this.notes = notes;
+  }
 
-  /** callMode: the phone is in communication mode, as while answers are read aloud (CallAudio); this then plays where they do. */
-  synchronized void play(boolean callMode) {
-    release();
+  /** To be released when it has played. callMode: the phone is in communication mode, as while answers are read aloud (CallAudio); this then plays where they do. */
+  AudioTrack play(boolean callMode) {
     short[] pcm = pcm();
-    track =
+    AudioTrack track =
         new AudioTrack.Builder()
             .setAudioAttributes(
                 new AudioAttributes.Builder()
@@ -39,20 +47,16 @@ final class SentSound {
             .build();
     track.write(pcm, 0, pcm.length);
     track.play();
-  }
-
-  synchronized void release() {
-    if (track != null) track.release();
-    track = null;
+    return track;
   }
 
   /** 16-bit samples: sine notes, each faded in and out so nothing clicks. */
-  static short[] pcm() {
+  short[] pcm() {
     int total = 0;
-    for (int[] n : NOTES) total += RATE * n[1] / 1000;
+    for (int[] n : notes) total += RATE * n[1] / 1000;
     short[] out = new short[total];
     int at = 0;
-    for (int[] n : NOTES) {
+    for (int[] n : notes) {
       int length = RATE * n[1] / 1000, fade = RATE * 12 / 1000;
       for (int i = 0; i < length; i++) {
         double loud = Math.min(1, Math.min(i, length - 1 - i) / (double) fade);

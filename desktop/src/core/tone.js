@@ -1,5 +1,5 @@
 'use strict';
-// Port of SentSound.java. Two short rising notes, made here: a message sent with the send word has reached the assistant's side.
+// Port of Tone.java. Short notes, made here, for what you should know while you aren't looking.
 
 const RATE = 22_050;
 
@@ -7,15 +7,30 @@ const RATE = 22_050;
 const VOLUME = 0.12;
 
 /** [frequency Hz, length ms], one after the other. */
-const NOTES = [
-  [660, 70],
-  [990, 90],
-];
+const TONES = {
+  // A message sent with the send word has reached the assistant's side.
+  SENT: [
+    [660, 70],
+    [990, 90],
+  ],
+  // What you say in a call isn't being written down for now: three falling notes.
+  LOST: [
+    [784, 50],
+    [659, 50],
+    [523, 80],
+  ],
+  // It is again: three rising ones.
+  BACK: [
+    [523, 50],
+    [659, 50],
+    [784, 80],
+  ],
+};
 
 /** 16-bit little-endian samples: sine notes, each faded in and out so nothing clicks. */
-function pcm() {
+function pcm(tone) {
   const samples = [];
-  for (const [hz, ms] of NOTES) {
+  for (const [hz, ms] of TONES[tone]) {
     const length = Math.trunc((RATE * ms) / 1000),
       fade = Math.trunc((RATE * 12) / 1000);
     for (let i = 0; i < length; i++) {

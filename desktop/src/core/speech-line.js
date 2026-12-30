@@ -398,7 +398,8 @@ class SpeechLine {
     else this.tryAgain(no ? no[0] : 'offline', no ? no[1] : message);
   }
 
-  tryAgain(code, detail) {
+  /** steady: the connection had held for a while. */
+  tryAgain(code, detail, steady = false) {
     if (this.closed) return;
     this.turned = false;
     this.creditHeld = code === HELD;
@@ -410,7 +411,7 @@ class SpeechLine {
     const other = this.instead(code, detail, false);
     if (other) this.creditHeld = false;
     const waits = this.creditHeld ? SpeechLine.HELD_MS : SpeechLine.RETRY_MS;
-    const wait = waits[Math.min(this.tries, waits.length) - 1];
+    const wait = steady && this.tries === 1 && !this.creditHeld ? 0 : waits[Math.min(this.tries, waits.length) - 1];
     this.is = 'RETRYING';
     this.retry = setTimeout(() => this.connect(), wait);
     this.events.log('speech: ' + code + ': ' + detail + '; again in ' + wait / 1000 + ' s');
@@ -573,7 +574,7 @@ class SpeechLine {
 
   lost(c, why, code = 'offline') {
     if (c.ending && !c.turning && c === this.now) this.finishedWith(c, c.speech.finished()); // Without its last answer, what was still open is written down from the sound.
-    else if (this.leave(c)) this.tryAgain(code, why);
+    else if (this.leave(c)) this.tryAgain(code, why, c.openedAt > 0 && Date.now() - c.openedAt >= SpeechLine.STEADY_MS);
   }
 
   /** Its words are finished: what was said since it was asked goes to a new connection. */
@@ -645,6 +646,8 @@ function refusal(ex) {
 /** Without a voice for QUIET_MS the connection is closed (it's billed by the minute); the next voice opens it again. COUNT_MS: how often an open connection's cost so far is told. */
 Object.assign(SpeechLine, {
   QUIET_MS: 150_000,
+  /** A connection that held this long and then breaks is tried again at once; one that breaks sooner waits, or a service that keeps breaking would be asked without a pause. */
+  STEADY_MS: 3000,
   RETRY_MS: [1000, 2000, 4000, 8000],
   HELD_MS: [5000, 15_000, 30_000, 60_000],
   COUNT_MS: 10_000,

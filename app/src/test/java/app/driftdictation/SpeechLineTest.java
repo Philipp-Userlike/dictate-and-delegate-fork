@@ -235,6 +235,7 @@ public class SpeechLineTest {
     SpeechLine.COUNT_MS = 10_000;
     SpeechLine.PING_MS = 250;
     SpeechLine.DEAD_MS = 5000;
+    SpeechLine.STEADY_MS = 3000;
     SpeechLine.LAST_WORDS_MS = 3000;
     server.close();
   }
@@ -295,6 +296,30 @@ public class SpeechLineTest {
     b.say("{\"tokens\":[" + token("Ich komme.", true, 300, 900) + ",{\"text\":\"<end>\",\"is_final\":true}]}");
     until("times go on, the voice is a new one", () -> events.contains("line Ich komme. 2.1 2200-2800"));
     assertTrue(events.contains("line Guten Tag. 1.1 100-1900"));
+  }
+
+  @Test
+  public void aConnectionThatHeldIsTriedAgainAtOnceAndOneThatDidntWaits() throws Exception {
+    SpeechLine.RETRY_MS = retry;
+    SpeechLine.STEADY_MS = 300;
+    String word = "{\"tokens\":[" + token("Ich", false, 100, 400) + "]}";
+    line.start();
+    Got a = connection(1);
+    a.say(word);
+    until("the first words", () -> events.contains("partial Ich"));
+    Thread.sleep(400);
+    long broken = System.currentTimeMillis();
+    a.socket.close();
+    Got b = connection(2);
+    long took = System.currentTimeMillis() - broken;
+    assertTrue("at once, not after " + took + " ms", took < 700);
+    events.clear();
+    b.say(word);
+    until("words again", () -> events.contains("partial Ich"));
+    long again = System.currentTimeMillis();
+    b.socket.close();
+    connection(3);
+    assertTrue("after a wait, though it brought words", System.currentTimeMillis() - again >= 900);
   }
 
   @Test

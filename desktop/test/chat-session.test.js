@@ -27,7 +27,7 @@ function ear() {
 
 class World {
   constructor() {
-    Object.assign(this, { now: 1_000_000, due: [], ear: ear(), handed: [], spoken: [], heard: [], judged: [], translated: [], log: [], soon: [], sounds: 0 });
+    Object.assign(this, { now: 1_000_000, due: [], ear: ear(), handed: [], spoken: [], heard: [], judged: [], translated: [], log: [], soon: [], sounds: 0, tones: [] });
     this.speaking = this.want = this.noVerdict = null;
     this.cutAt = this.written = 0;
     /** What the accurate model writes; null: it can't be asked. */
@@ -59,7 +59,7 @@ class World {
       },
       pauseSpeaking: () => (this.silent = this.canPause),
       resumeSpeaking: () => (this.silent = false),
-      sentSound: () => this.sounds++,
+      tone: (which) => (which === 'SENT' ? this.sounds++ : this.tones.push(which)),
       heard: (_from, number) => this.heard.push(number),
       changed() {},
       over: () => (this.over = true),
@@ -981,6 +981,78 @@ test('theBuiltInAssistantHasItAtOnce', () => {
   s.choose(BUILT_IN);
   over('Schreib eine Mail.');
   assert.equal(w.sounds, 1);
+});
+
+const lineIs = (state) => s.state(state, state === 'OPEN' ? '' : 'offline', '');
+
+const inACall = () => (s.choose(0), s.aloud(true));
+
+test('inACallASoundSaysThatNothingIsWrittenDownAndWhenItIsAgain', () => {
+  inACall();
+  lineIs('RETRYING');
+  w.pass(2900);
+  assert.deepEqual(w.tones, []);
+  w.pass(200);
+  lineIs('RETRYING');
+  w.pass(60_000);
+  assert.deepEqual(w.tones, ['LOST'], 'once, however long it takes');
+  lineIs('OPEN');
+  w.pass(1000);
+  assert.deepEqual(w.tones, ['LOST'], 'a connection alone writes nothing down');
+  say('Da bin ich wieder.');
+  assert.deepEqual(w.tones, ['LOST', 'BACK']);
+  lineIs('REFUSED');
+  w.pass(3500);
+  assert.deepEqual(w.tones, ['LOST', 'BACK', 'LOST']);
+});
+
+test('whenNobodySpeaksAConnectionThatHoldsIsBack', () => {
+  inACall();
+  lineIs('RETRYING');
+  w.pass(4000);
+  lineIs('OPEN');
+  w.pass(7000);
+  assert.deepEqual(w.tones, ['LOST', 'BACK']);
+});
+
+test('aServiceThatConnectsButWritesNothingIsLostOnceAndNeverBack', () => {
+  inACall();
+  for (let i = 0; i < 10; i++) {
+    lineIs('OPEN');
+    w.pass(5000);
+    lineIs('RETRYING');
+    w.pass(2000);
+  }
+  assert.deepEqual(w.tones, ['LOST']);
+});
+
+test('aBreakFromBeforeTheCallIsSaidInIt', () => {
+  lineIs('RETRYING');
+  w.pass(10_000);
+  assert.deepEqual(w.tones, []);
+  inACall();
+  w.pass(600);
+  assert.deepEqual(w.tones, ['LOST']);
+});
+
+test('breaksThatAreOverSoonMakeNoSound', () => {
+  inACall();
+  for (let i = 0; i < 5; i++) {
+    lineIs('RETRYING');
+    w.pass(1000);
+    lineIs('OPEN');
+    w.pass(10_000);
+  }
+  assert.deepEqual(w.tones, []);
+});
+
+test('withoutReadingAloudABreakMakesNoSound', () => {
+  s.choose(0);
+  lineIs('RETRYING');
+  w.pass(5000);
+  lineIs('OPEN');
+  w.pass(10_000);
+  assert.deepEqual(w.tones, []);
 });
 
 test('theSentSoundIsNotSomebodySpeaking', () => {

@@ -70,8 +70,8 @@ final class ChatSession implements SpeechLine.Events {
     /** Its answer was read aloud to the end. */
     void heard(int from, long number);
 
-    /** A message sent with the send word has reached the assistant's side: a sound says so, as you may not be looking. */
-    void sentSound();
+    /** A sound says it, as you may not be looking. */
+    void tone(Tone which);
 
     /** content: the chat itself changed, it's to be saved. */
     void changed(boolean content);
@@ -118,8 +118,12 @@ final class ChatSession implements SpeechLine.Events {
   static final long PAUSE_MS = 1000;
   /** A sound that brings no words holds it no longer than this, while there's a connection. Words can take 12 s to come when the live service is slow. */
   static final long PAUSED_MS = 20_000;
-  /** The microphone may hear the sound for a sent message (sentSound): for so long nothing counts as somebody speaking. */
-  static final long SENT_SOUND_MS = 300;
+  /** The microphone may hear a tone: for so long nothing counts as somebody speaking. */
+  static final long TONE_MS = 300;
+  /** In a call a sound says that what you say isn't being written down, once it has been so for this long: shorter breaks are caught up before you notice. */
+  static final long BROKEN_MS = 3000;
+  /** It is written down again once words come, or the connection has held for this long: longer than a dead one takes to be noticed (SpeechLine.DEAD_MS). */
+  static final long WORKS_MS = 6000;
   /** The second listen for the send word: this much sound up to the last voice, and this much after it. */
   static final long LISTEN_MS = 5000, LISTEN_AFTER_MS = 500, WORDS_AFTER_MS = 3000;
   /** Voices in the room or a noise put it off no longer than this after your last word. */
@@ -139,7 +143,11 @@ final class ChatSession implements SpeechLine.Events {
   private final Chat chat;
   /** Messages sent with the send word that haven't reached the assistant's side yet, as far as is known. */
   private final java.util.Set<String> byWord = new java.util.HashSet<>();
-  private volatile long sentSoundUntil;
+  private volatile long toneUntil;
+  /** Since when what you say isn't being written down, and since when there is a connection: 0 not so. */
+  private long brokenSince, openSince;
+  /** A sound has said that it's broken; and it's being looked at whether it still is. */
+  private boolean brokenSaid, watching;
 
   private Phase phase = Phase.RECORDING;
   private String code = "", detail = "", notice = "";
@@ -242,7 +250,7 @@ final class ChatSession implements SpeechLine.Events {
         phoneSound.set((int) (at / 100));
       }
     long now = parts.now();
-    if (voice && now >= sentSoundUntil) {
+    if (voice && now >= toneUntil) {
       if (now - Math.max(lastVoiceAt, soundOver) > 700) {
         overSince = speaking == null ? 0 : now;
         overVoiceMs = 0;
@@ -393,6 +401,7 @@ final class ChatSession implements SpeechLine.Events {
       tryHand();
       return;
     }
+    works();
     if (reading() && Words.echo(text, justRead, true)) return;
     int person = who(voice, lang, hearing.length() - 1000, hearing.length(), false), number = person == 1 ? 0 : person;
     Chat.Who who = person == 1 ? Chat.Who.ME : Chat.Who.OTHER;
@@ -433,6 +442,7 @@ final class ChatSession implements SpeechLine.Events {
 
   private void heardLine(LiveSpeech.Line l) {
     if (phase == Phase.OVER || l.text().isBlank()) return;
+    works();
     timed = l.endMs() >= 0;
     Live was = live;
     live = null;
@@ -521,9 +531,43 @@ final class ChatSession implements SpeechLine.Events {
             sendAskedAt = parts.now();
             parts.later(FINISH_MS + (hearing.length() - hearing.written()) / 2, this::tryHand);
           }
+          openSince = s == SpeechLine.State.OPEN ? parts.now() : 0;
+          if (openSince == 0 && brokenSince == 0) brokenSince = parts.now();
+          watch();
           if (s == SpeechLine.State.REFUSED && phase == Phase.ENDING) finish(false);
           changed(false);
         });
+  }
+
+  private void watch() {
+    if (watching || brokenSince == 0) return;
+    watching = true;
+    parts.later(
+        500,
+        () -> {
+          watching = false;
+          if (phase != Phase.RECORDING || brokenSince == 0) return;
+          long now = parts.now();
+          if (openSince > 0 && now - openSince >= WORKS_MS) works();
+          else if (openSince == 0 && !brokenSaid && now - brokenSince >= BROKEN_MS && call()) {
+            brokenSaid = true;
+            tone(Tone.LOST);
+          }
+          watch();
+        });
+  }
+
+  /** The connection does what it's there for. */
+  private void works() {
+    if (openSince == 0) return; // These words came before the break.
+    brokenSince = 0;
+    if (brokenSaid && call()) tone(Tone.BACK);
+    brokenSaid = false;
+  }
+
+  /** You talk with an assistant that is heard, so you may not be looking. */
+  private boolean call() {
+    return phase == Phase.RECORDING && aloud && assistant != Chat.NOBODY;
   }
 
   @Override
@@ -1016,8 +1060,12 @@ final class ChatSession implements SpeechLine.Events {
   /** It's on the assistant's side. No sound once you've gone on talking: it can take minutes without a connection. */
   private void there(String request) {
     if (!byWord.remove(request) || phase != Phase.RECORDING || live != null || !chat.unsent().isEmpty()) return;
-    sentSoundUntil = parts.now() + SENT_SOUND_MS;
-    parts.sentSound();
+    tone(Tone.SENT);
+  }
+
+  private void tone(Tone which) {
+    toneUntil = parts.now() + TONE_MS;
+    parts.tone(which);
   }
 
   static boolean mark(Chat chat, String request, Chat.Sent state, String why) {
@@ -1081,7 +1129,7 @@ final class ChatSession implements SpeechLine.Events {
       // A sound holds it until it's clear whether words come of it (they show a while later); noise doesn't.
       // Without a connection no words can come, so any sound may be somebody speaking.
       boolean sound = now - lastVoiceAt < QUIET_MS && (lastVoiceAt - soundSince < NOISE_MS || hearing.state() != SpeechLine.State.OPEN);
-      if (live != null || sound || now < sentSoundUntil || now - lastWordAt < QUIET_MS) return;
+      if (live != null || sound || now < toneUntil || now - lastWordAt < QUIET_MS) return;
       toSpeak.poll();
       speaking = p;
       talkedOver = false;

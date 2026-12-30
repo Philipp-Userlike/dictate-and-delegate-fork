@@ -5,7 +5,6 @@ import java.math.BigDecimal;
 import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -90,6 +89,8 @@ final class SpeechLine implements Hearing {
   private static final int HEARD_MS = 700;
   /** Sent along from before that voice. */
   static final int LEAD_MS = 2000;
+  /** A connection that held this long and then breaks is tried again at once; one that breaks sooner waits, or a service that keeps breaking would be asked without a pause. */
+  static volatile long STEADY_MS = 3000;
   static volatile long[] RETRY_MS = {1000, 2000, 4000, 8000};
   /**
    * OpenRouter sets $0.50 aside for each live connection, and all of them must fit in half the
@@ -535,7 +536,7 @@ final class SpeechLine implements Hearing {
     String own = status.find() ? speech.refused(Integer.parseInt(status.group(1)), ex.getMessage()) : null;
     if (own != null) no = new String[] {own, ex.getMessage()};
     if (no != null && !code(no[0])) refuse(no[0], no[1]);
-    else again(no == null ? "offline" : no[0], no == null ? String.valueOf(ex.getMessage()) : no[1]);
+    else again(no == null ? "offline" : no[0], no == null ? String.valueOf(ex.getMessage()) : no[1], false);
   }
 
   /** Is this worth trying again by itself? */
@@ -543,7 +544,8 @@ final class SpeechLine implements Hearing {
     return !code.equals("key_refused") && !code.equals("key_limit") && !code.equals("service_no_credit") && !code.equals("no_key") && !code.equals("certificate") && !code.startsWith("vercel_") && LiveSpeech.again(code);
   }
 
-  private void again(String code, String detail) {
+  /** steady: the connection had held for a while. */
+  private void again(String code, String detail, boolean steady) {
     long wait = 0;
     boolean stopped, other = false;
     synchronized (this) {
@@ -556,13 +558,8 @@ final class SpeechLine implements Hearing {
         other = service.instead(code, detail, false, tries);
         if (other) creditHeld = false;
         long[] waits = creditHeld ? HELD_MS : RETRY_MS;
-        wait = waits[Math.min(tries, waits.length) - 1];
+        wait = steady && tries == 1 && !creditHeld ? 0 : waits[Math.min(tries, waits.length) - 1];
         state = State.RETRYING;
-        try {
-          retry = timer.schedule(() -> connect(), wait, TimeUnit.MILLISECONDS);
-        } catch (RejectedExecutionException ended) {
-          return;
-        }
       }
     }
     if (stopped) {
@@ -570,7 +567,11 @@ final class SpeechLine implements Hearing {
       return;
     }
     events.log("speech: " + code + ": " + detail + "; " + (other ? "another service" : "again") + " in " + wait / 1000.0 + " s");
-    events.state(State.RETRYING, code, detail);
+    events.state(State.RETRYING, code, detail); // Said before it is tried again: "open" comes after it.
+    synchronized (this) {
+      if (closed || state != State.RETRYING) return; // A change of the network has it tried again already.
+      retry = timer.schedule(() -> connect(), wait, TimeUnit.MILLISECONDS);
+    }
   }
 
   private void refuse(String code, String detail) {
@@ -810,7 +811,7 @@ final class SpeechLine implements Hearing {
       drained(c, c.speech.finished());
       return;
     }
-    if (leave(c)) again(code, why);
+    if (leave(c)) again(code, why, c.openedAt != 0 && System.nanoTime() - c.openedAt >= STEADY_MS * 1_000_000);
   }
 
   /** Its words are finished: what was said since it was asked goes to a new connection. */

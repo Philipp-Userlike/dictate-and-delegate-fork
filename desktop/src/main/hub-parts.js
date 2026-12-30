@@ -68,7 +68,7 @@ function hubParts(ctx, { audio, microphone, problem, resolved }) {
   const writer = require('../core/writer');
   const { Speaker } = require('../core/speaker');
   const soundFile = require('../core/sound-file');
-  const sentSound = require('../core/sent-sound');
+  const tone = require('../core/tone');
   const { Voice } = require('../core/voice');
   const access = bound(talkAccess, ctx);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-parts-'));
@@ -101,7 +101,7 @@ function hubParts(ctx, { audio, microphone, problem, resolved }) {
     offered: () => robots.offered(ctx),
     robot: (a) => ({ image: robots.image(ctx, a), color: robots.color(ctx, a) }),
     makeSpeaker: (parts) => new Speaker({ ctx, player: makePlayer(audio, ctx.prefs), ...parts }),
-    playSent: () => audio.tone(sentSound.pcm(), sentSound.RATE),
+    playTone: (which) => audio.tone(tone.pcm(which), tone.RATE),
     microphone,
     problem,
     resolved,

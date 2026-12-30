@@ -83,6 +83,7 @@ public class ChatSessionTest {
     String translation = "translated";
     boolean over, silent, canPause = true;
     int sounds;
+    final List<Tone> tones = new ArrayList<>();
     ChatSession session;
 
     public long now() {
@@ -150,8 +151,9 @@ public class ChatSessionTest {
       silent = false;
     }
 
-    public void sentSound() {
-      sounds++;
+    public void tone(Tone which) {
+      if (which == Tone.SENT) sounds++;
+      else tones.add(which);
     }
 
     public void heard(int from, long number) {
@@ -1154,6 +1156,89 @@ public class ChatSessionTest {
     s.choose(Chat.BUILT_IN);
     over("Schreib eine Mail.");
     assertEquals(1, w.sounds);
+  }
+
+  private void line(SpeechLine.State state) {
+    s.state(state, state == SpeechLine.State.OPEN ? "" : "offline", "");
+  }
+
+  private void inACall() {
+    s.choose(0);
+    s.aloud(true);
+  }
+
+  @Test
+  public void inACallASoundSaysThatNothingIsWrittenDownAndWhenItIsAgain() {
+    inACall();
+    line(SpeechLine.State.RETRYING);
+    w.pass(2900);
+    assertEquals(List.of(), w.tones);
+    w.pass(200);
+    line(SpeechLine.State.RETRYING);
+    w.pass(60_000);
+    assertEquals("once, however long it takes", List.of(Tone.LOST), w.tones);
+    line(SpeechLine.State.OPEN);
+    w.pass(1000);
+    assertEquals("a connection alone writes nothing down", List.of(Tone.LOST), w.tones);
+    say("Da bin ich wieder.");
+    assertEquals(List.of(Tone.LOST, Tone.BACK), w.tones);
+    line(SpeechLine.State.REFUSED);
+    w.pass(3500);
+    assertEquals(List.of(Tone.LOST, Tone.BACK, Tone.LOST), w.tones);
+  }
+
+  @Test
+  public void whenNobodySpeaksAConnectionThatHoldsIsBack() {
+    inACall();
+    line(SpeechLine.State.RETRYING);
+    w.pass(4000);
+    line(SpeechLine.State.OPEN);
+    w.pass(7000);
+    assertEquals(List.of(Tone.LOST, Tone.BACK), w.tones);
+  }
+
+  @Test
+  public void aServiceThatConnectsButWritesNothingIsLostOnceAndNeverBack() {
+    inACall();
+    for (int i = 0; i < 10; i++) {
+      line(SpeechLine.State.OPEN);
+      w.pass(5000);
+      line(SpeechLine.State.RETRYING);
+      w.pass(2000);
+    }
+    assertEquals(List.of(Tone.LOST), w.tones);
+  }
+
+  @Test
+  public void aBreakFromBeforeTheCallIsSaidInIt() {
+    line(SpeechLine.State.RETRYING);
+    w.pass(10_000);
+    assertEquals(List.of(), w.tones);
+    inACall();
+    w.pass(600);
+    assertEquals(List.of(Tone.LOST), w.tones);
+  }
+
+  @Test
+  public void breaksThatAreOverSoonMakeNoSound() {
+    inACall();
+    for (int i = 0; i < 5; i++) {
+      line(SpeechLine.State.RETRYING);
+      w.pass(1000);
+      line(SpeechLine.State.OPEN);
+      w.pass(10_000);
+    }
+    assertEquals(List.of(), w.tones);
+  }
+
+  @Test
+  public void withoutReadingAloudABreakMakesNoSound() {
+    s.choose(0);
+    line(SpeechLine.State.RETRYING);
+    w.pass(5000);
+    line(SpeechLine.State.OPEN);
+    w.pass(10_000);
+    assertEquals(List.of(), w.tones);
   }
 
   @Test

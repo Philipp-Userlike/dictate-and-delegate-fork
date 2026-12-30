@@ -54,8 +54,12 @@ class View {
   }
 }
 
-/** The microphone may hear the sound for a sent message (sentSound): for so long nothing counts as somebody speaking. */
-const SENT_SOUND_MS = 300;
+/** The microphone may hear a tone: for so long nothing counts as somebody speaking. */
+const TONE_MS = 300;
+/** In a call a sound says that what you say isn't being written down, once it has been so for this long: shorter breaks are caught up before you notice. */
+const BROKEN_MS = 3000;
+/** It is written down again once words come, or the connection has held for this long: longer than a dead one takes to be noticed (SpeechLine.DEAD_MS). */
+const WORKS_MS = 6000;
 /** A sound over what is read pauses it once it goes on for this long. Half of that must be voice, and a third of all of it: between syllables there is none, and scattered clicks aren't speech. */
 const PAUSE_MS = 1000;
 /** A sound that brings no words holds it no longer than this, while there's a connection. Words can take 12 s to come when the live service is slow. */
@@ -135,7 +139,11 @@ class ChatSession {
     this.notHeard = [];
     /** Messages sent with the send word that haven't reached the assistant's side yet, as far as is known. */
     this.byWord = new Set();
-    this.sentSoundUntil = 0;
+    this.toneUntil = 0;
+    /** Since when what you say isn't being written down, and since when there is a connection: 0 not so. */
+    this.brokenSince = this.openSince = 0;
+    /** A sound has said that it's broken; and it's being looked at whether it still is. */
+    this.brokenSaid = this.watching = false;
     /** The parts of answers that are in: each assistant counts its own. */
     this.numbers = new Set();
     this.ticking = this.ended = false;
@@ -186,7 +194,7 @@ class ChatSession {
     this.heardMs += Math.trunc(length / BYTES_PER_MS);
     if (phone) this.phoneSound.add(Math.trunc(this.heardMs / 100));
     const now = this.parts.now();
-    if (!voice || now < this.sentSoundUntil) return;
+    if (!voice || now < this.toneUntil) return;
     if (now - Math.max(this.lastVoiceAt, this.soundOver) > 700) {
       this.overSince = this.speaking ? now : 0;
       this.overVoiceMs = 0;
@@ -328,6 +336,7 @@ class ChatSession {
       this.tryHand();
       return;
     }
+    this.works();
     if (this.reading() && words.echo(text, this.justRead, true)) return;
     const end = this.hearing.length();
     const person = this.whoIs(voice, lang, end - 1000, end, false),
@@ -370,6 +379,7 @@ class ChatSession {
 
   heardLine(l) {
     if (this.phase === 'OVER' || !l.text.trim()) return;
+    this.works();
     this.timed = l.endMs >= 0;
     const was = this.live;
     this.live = null;
@@ -444,9 +454,41 @@ class ChatSession {
         this.sendAskedAt = this.parts.now();
         this.parts.later(ChatSession.FINISH_MS + Math.trunc((this.hearing.length() - this.hearing.written()) / 2), () => this.tryHand());
       }
+      this.openSince = s === 'OPEN' ? this.parts.now() : 0;
+      if (!this.openSince && !this.brokenSince) this.brokenSince = this.parts.now();
+      this.watch();
       if (s === 'REFUSED' && this.phase === 'ENDING') this.finish(false);
       this.changed(false);
     });
+  }
+
+  watch() {
+    if (this.watching || !this.brokenSince) return;
+    this.watching = true;
+    this.parts.later(500, () => {
+      this.watching = false;
+      if (this.phase !== 'RECORDING' || !this.brokenSince) return;
+      const now = this.parts.now();
+      if (this.openSince && now - this.openSince >= WORKS_MS) this.works();
+      else if (!this.openSince && !this.brokenSaid && now - this.brokenSince >= BROKEN_MS && this.call()) {
+        this.brokenSaid = true;
+        this.tone('LOST');
+      }
+      this.watch();
+    });
+  }
+
+  /** The connection does what it's there for. */
+  works() {
+    if (!this.openSince) return; // These words came before the break.
+    this.brokenSince = 0;
+    if (this.brokenSaid && this.call()) this.tone('BACK');
+    this.brokenSaid = false;
+  }
+
+  /** You talk with an assistant that is heard, so you may not be looking. */
+  call() {
+    return this.phase === 'RECORDING' && this.isAloud && this.assistant !== NOBODY;
   }
 
   back() {
@@ -843,8 +885,12 @@ class ChatSession {
   /** It's on the assistant's side. No sound once you've gone on talking: it can take minutes without a connection. */
   there(request) {
     if (!this.byWord.delete(request) || this.phase !== 'RECORDING' || this.live || this.chat.unsent().length) return;
-    this.sentSoundUntil = this.parts.now() + SENT_SOUND_MS;
-    this.parts.sentSound();
+    this.tone('SENT');
+  }
+
+  tone(which) {
+    this.toneUntil = this.parts.now() + TONE_MS;
+    this.parts.tone(which);
   }
 
   // ------------------------------------------------------------------ reading aloud
@@ -892,7 +938,7 @@ class ChatSession {
       // A sound holds it until it's clear whether words come of it (they show a while later); noise doesn't.
       // Without a connection no words can come, so any sound may be somebody speaking.
       const sound = now - this.lastVoiceAt < ChatSession.QUIET_MS && (this.lastVoiceAt - this.soundSince < ChatSession.NOISE_MS || this.hearing.state() !== 'OPEN');
-      if (this.live || sound || now < this.sentSoundUntil || now - this.lastWordAt < ChatSession.QUIET_MS) return;
+      if (this.live || sound || now < this.toneUntil || now - this.lastWordAt < ChatSession.QUIET_MS) return;
       this.toSpeak.shift();
       this.speaking = p;
       this.talkedOver = false;

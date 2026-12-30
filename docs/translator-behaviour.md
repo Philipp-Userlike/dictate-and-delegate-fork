@@ -103,7 +103,7 @@ This is the conversation in the Mac app. (The Android app had the same until 4.2
     broke is heard again: the sound since the last finished line is sent again, and the unfinished words are dropped
     once the new ones come. Each break gets a mark: "Connection lost 14:05 to 14:06, nothing missed" or how many
     seconds are missing. (Phone: a break under 3 s with nothing missed gets no mark.)
-28. Tried again after 1, 2, 4 and then every 8 s, for as long as the conversation runs. A refusal (key, credit, not
+28. Tried again after 1, 2, 4 and then every 8 s (at once the first time, if the connection had held for 3 s), for as long as the conversation runs. A refusal (key, credit, not
     allowed) isn't repeated: the conversation pauses and says what to do; what was said stays.
 29. Hang up waits up to 3 s for the last words. Without a connection it goes on trying, says so and offers "End without
     them"; ended that way, a mark says how many seconds with a voice in them never went out. Hanging up while paused does the

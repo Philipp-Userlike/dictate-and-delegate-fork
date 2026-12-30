@@ -13,7 +13,7 @@
 //   openRouter  transcribe, ready()
 //   judge(before, word), builtIn(chat, request, aloud, name), generation(id)
 //   attachments, archive, soundFile, assistantName(a), offered(), robot(a)
-//   makeSpeaker({log, trouble, paid}), playSent(), microphone { reopen(), close() }
+//   makeSpeaker({log, trouble, paid}), playTone(which), microphone { reopen(), close() }
 //   problem({id, title, text}), resolved(id), credits(left, low)
 
 const fs = require('fs');
@@ -1332,7 +1332,8 @@ class Recording {
   problem(v) {
     const hub = this.hub;
     let l = '';
-    if (v.line === 'RETRYING') l = tr("No connection: it goes on recording, and is written down once it's back.");
+    // While it is tried again it is connecting, with the reason of the break still there.
+    if (v.line === 'RETRYING' || (v.line === 'CONNECTING' && v.code)) l = tr("No connection: it goes on recording, and is written down once it's back.");
     if (v.code === SpeechLine.HELD) l = tr("No live text: OpenRouter needs about $1 of credit that isn't in use. It goes on recording and keeps trying; what's missing is written down after Stop.");
     if (v.line === 'REFUSED') {
       const no = this.service.refusals(), { SERVICES, title } = talkAccess;
@@ -1485,8 +1486,8 @@ class Recording {
     if (s) s.close();
   }
 
-  sentSound() {
-    this.hub.playSent();
+  tone(which) {
+    this.hub.playTone(which);
   }
 
   heard(from, number) {

@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
+import android.media.AudioTrack;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.File;
@@ -471,7 +472,7 @@ final class ChatHub {
     volatile boolean phoneSound;
     volatile String input = "";
     private volatile Speaker speaker;
-    private final SentSound sentSound = new SentSound();
+    private AudioTrack tone;
     private final AtomicBoolean saveQueued = new AtomicBoolean();
     private volatile boolean over;
     /** Not in the note yet: by the part of the cost it belongs to ("" writing down), and by live service. */
@@ -523,7 +524,8 @@ final class ChatHub {
 
     private String problem(ChatSession.View v) {
       String l = "";
-      if (v.line() == SpeechLine.State.RETRYING) l = tr("No connection: it goes on recording, and is written down once it's back.");
+      // While it is tried again it is connecting, with the reason of the break still there.
+      if (v.line() == SpeechLine.State.RETRYING || v.line() == SpeechLine.State.CONNECTING && !v.code().isEmpty()) l = tr("No connection: it goes on recording, and is written down once it's back.");
       if (v.code().equals(SpeechLine.HELD)) l = tr("No live text: OpenRouter needs about $1 of credit that isn't in use. It goes on recording and keeps trying; what's missing is written down after Stop.");
       if (v.line() == SpeechLine.State.REFUSED) {
         List<Takeover.Refusal> no = who.refusals();
@@ -703,11 +705,12 @@ final class ChatHub {
       speaker().resume();
     }
 
-    public void sentSound() {
+    public void tone(Tone which) {
       try {
-        sentSound.play(app.getSystemService(AudioManager.class).getMode() == AudioManager.MODE_IN_COMMUNICATION);
+        if (tone != null) tone.release();
+        tone = which.play(app.getSystemService(AudioManager.class).getMode() == AudioManager.MODE_IN_COMMUNICATION);
       } catch (RuntimeException ex) { // The recording goes on without it.
-        log("chat: the sound for a sent message couldn't be played: " + ex);
+        log("chat: a tone couldn't be played: " + ex);
       }
     }
 
@@ -947,7 +950,7 @@ final class ChatHub {
   private void ended(Recording r) {
     ChatService.closeMicrophone();
     r.closeSpeaker();
-    r.sentSound.release();
+    if (r.tone != null) r.tone.release();
     ChatSession.View v = r.session.view();
     Chat chat = v.chat();
     r.over = true;

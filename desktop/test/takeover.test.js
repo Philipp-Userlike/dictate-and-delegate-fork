@@ -2,7 +2,7 @@
 // Port of TakeoverTest.java: which live service writes when one doesn't work.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Takeover } = require('../src/core/takeover');
+const { Takeover, TRIES } = require('../src/core/takeover');
 
 const KEYS = { soniox: 'a', inworld: 'b', scribe: 'b', mai: 'c' };
 const who = (...both) => new Takeover(() => both, () => false, (s) => KEYS[s]);
@@ -15,7 +15,7 @@ test('aRefusedServiceIsReplacedAtOnceAndForGood', () => {
   assert.equal(t.next(), 'inworld');
   assert.deepEqual(t.standIn(), { chosen: 'soniox', now: 'inworld', code: 'service_no_credit', detail: 'x' });
   // A connection that breaks later doesn't bring the refused one back.
-  assert.ok(!t.instead('offline', 'x', false, 3));
+  assert.ok(!t.instead('offline', 'x', false, TRIES));
   assert.equal(t.next(), 'inworld');
   // Both refused: nothing takes over any more, until it is tried from the start.
   assert.ok(!t.instead('key_refused', 'x', true, 0));
@@ -28,8 +28,8 @@ test('aServiceThatKeepsFailingTakesTurnsWithTheOther', () => {
   const t = who('soniox', 'inworld');
   t.next();
   assert.ok(!t.instead('provider_down', 'x', false, 1));
-  assert.ok(!t.instead('provider_down', 'x', false, 2));
-  assert.ok(t.instead('provider_down', 'x', false, 3));
+  assert.ok(!t.instead('provider_down', 'x', false, TRIES - 1));
+  assert.ok(t.instead('provider_down', 'x', false, TRIES));
   assert.equal(t.next(), 'inworld');
   assert.ok(t.instead('offline', 'x', false, 4));
   assert.equal(t.next(), 'soniox');
@@ -88,7 +88,7 @@ test('translatingBeginsWithItsOwnChosenOne', () => {
   let translating = false;
   const t = new Takeover((tr) => (tr ? ['soniox', 'scribe'] : ['mai', 'soniox']), () => translating, (s) => s);
   t.next();
-  assert.ok(t.instead('offline', 'x', false, 3));
+  assert.ok(t.instead('offline', 'x', false, TRIES));
   assert.equal(t.next(), 'soniox');
   translating = true;
   assert.equal(t.next(), 'soniox');
@@ -109,7 +109,7 @@ test('translatingSwitchedOnWhileItFailsBlamesNobodyElse', () => {
   const t = new Takeover((tr) => (tr ? ['soniox', 'scribe'] : ['mai', 'soniox']), () => translating, (s) => s);
   t.next();
   translating = true;
-  assert.ok(t.instead('offline', 'x', false, 3));
+  assert.ok(t.instead('offline', 'x', false, TRIES));
   assert.equal(t.next(), 'soniox');
 });
 
@@ -141,7 +141,7 @@ test('aKeyWithoutCreditSkipsAllThatRunWithIt', () => {
 test('whenNoneCanBeReachedTheyTakeTurnsAndComeRound', () => {
   const t = who('soniox', 'inworld', 'scribe');
   const asked = [t.next()];
-  for (let i = 3; i < 7; i++) {
+  for (let i = TRIES; i < TRIES + 4; i++) {
     assert.ok(t.instead('offline', 'x', false, i));
     asked.push(t.next());
   }
