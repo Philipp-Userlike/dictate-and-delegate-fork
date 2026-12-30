@@ -204,6 +204,9 @@ public class NoteFlowTest {
     assertTrue(s.line(), s.line().startsWith("For Personal: not written down"));
     assertTrue(s.line(), s.line().contains("HTTP 429"));
     assertTrue(s.line(), s.line().contains("goes to Personal once it's written down"));
+    // Too old to go by itself: it doesn't say it will.
+    s = NoteFlow.status(n, T + 60 * MIN, false, true, "Personal", BERLIN);
+    assertTrue(s.line(), s.line().contains("waits for your Send") && !s.line().contains("It goes to"));
     assertEquals("Personal · failed: writing down", NoteFlow.badge(n, T + 300_000, false, true, "Personal"));
     assertEquals("writing down", NoteFlow.badge(n, T + 300_000, true, true, "Personal"));
   }

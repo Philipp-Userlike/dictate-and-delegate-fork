@@ -397,7 +397,7 @@ function status(n, now, transcribing, audioKept, to) {
           (tries > 1
             ? tr('not written down (%1$d rounds of tries, last at %2$s): %3$s The audio is kept.', tries, clock(num(n.speechLastTry)), failed)
             : tr('not written down: %1$s The audio is kept.', failed)) +
-          (forAssistant ? ' ' + tr("It goes to %1$s once it's written down.", to) : ''),
+          (!forAssistant ? '' : ' ' + (fresh(n, now) ? tr("It goes to %1$s once it's written down.", to) : tr("Once it's written down it waits for your Send."))),
         problem: true,
       };
     }

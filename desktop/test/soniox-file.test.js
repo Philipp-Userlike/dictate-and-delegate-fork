@@ -326,3 +326,15 @@ test('aLostLookOrdersNothingAnew', async (t) => {
   assert.equal((await sonioxFile.transcribe(ctx, sound(1))).text, 'By Soniox.');
   assert.equal(x.asked.filter((a) => a === 'POST /v1/transcriptions').length, 1);
 });
+
+test('whatFailedDoesNotReadAsNoSpeechNorPromiseToGo', (t) => {
+  const ctx = app(t), hub = hubOn(ctx), board = Object.create(require('../src/core/board').Board.prototype);
+  record(ctx, 'n1', failed(Date.now() - DAY));
+  record(ctx, 'n2', { status: 'no speech' });
+  record(ctx, 'n3', { status: 'audio discarded' });
+  assert.deepEqual(['n1', 'n2', 'n3'].map((id) => board.hint(hub.of(id))), ['No text yet', 'No speech recognized.', 'No text yet']);
+  const at = Date.now(), n = { id: 'x', duration: 5, ...failed(at) };
+  flow.wantAssistant(n, at);
+  assert.match(flow.status(n, at, false, true, 'Ada').line, /It goes to Ada once it's written down\./);
+  assert.match(flow.status(n, at + DAY, false, true, 'Ada').line, /Once it's written down it waits for your Send\./);
+});
