@@ -176,6 +176,6 @@ module.exports = async function steady(dd) {
   console.log('words that stood there moved: ' + JSON.stringify(results));
   soniox.close();
   router.close();
-  if (!before) for (const [name, most] of [['folded', 24], ['open', 8], ['window', 5]]) if (results[name] && results[name].moves > most) wrong.push(`${name}: the text moved ${results[name].moves} times, more than ${most}`);
+  if (!before) for (const [name, most] of [['folded', 11], ['open', 8], ['window', 5]]) if (results[name] && results[name].moves > most) wrong.push(`${name}: the text moved ${results[name].moves} times, more than ${most}`);
   if (wrong.length) throw new Error([...new Set(wrong)].join('\n'));
 };

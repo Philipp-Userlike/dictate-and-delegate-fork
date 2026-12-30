@@ -257,7 +257,11 @@ test('theOtherLanguageIsKnownOnceItWasHeard', () => {
   begin(true);
   say('Guten Morgen.', '1.1', 'de');
   assert.equal(s.view().theirs, '');
-  say('Good morning.', '1.2', 'en', 'Guten Morgen.');
+  s.partial('Good morning', 'en', '1.2', 'Guten Morgen');
+  assert.equal(s.view().theirs, '', 'two words can be a mistake');
+  s.partial('Good morning everybody', 'en', '1.2', 'Guten Morgen');
+  assert.equal(s.view().theirs, 'en');
+  say('Good morning everybody.', '1.2', 'en', 'Guten Morgen.');
   assert.equal(s.view().theirs, 'en');
   s.translate(false);
   assert.equal(s.view().theirs, '');

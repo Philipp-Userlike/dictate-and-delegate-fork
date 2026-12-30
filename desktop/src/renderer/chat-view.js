@@ -251,11 +251,10 @@ class ChatView {
     const into = (box) => (r.pair ? box.appendChild(h('span', { class: 'cv-w' })) : box);
     if (r.blocks) said.append(...blocks(r.blocks));
     else this.words(into(said), r.text, r.pale);
-    if (r.trWaits) el.waited = true; // Its translation comes in one go, not word by word.
     const other = r.tr || r.pair ? h('div', { class: 'cv-tr' }) : null;
     if (r.tr) this.words(into(other), r.tr, r.trPale);
     else if (other) other.append(h('span', { class: 'cv-later' }, r.trWaits ? '…' : r.trNote || ''));
-    const pair = r.pair ? h('div', { class: 'cv-pair', style: this.still.tall(el) }, said, other) : null;
+    const pair = r.pair ? h('div', { class: 'cv-pair' + (r.tr ? '' : ' alone'), style: this.still.tall(el) }, said, other) : null;
     const tools = !this.over && r.id
       ? h('div', { class: 'cv-tools' },
           h('button', { type: 'button', 'data-act': 'copyMessage', 'data-arg': JSON.stringify(r.id), title: 'Copy' }, pic('copy', 16)),
@@ -378,19 +377,15 @@ class Still {
     else this.space(this.y);
   }
 
-  /** The top of the line the translation is at. A new bubble counts from its first translated word on, or once it has more than one line without. */
+  /** So far that the line the translation is at is the last one that fits, and those before it can still be read. A new bubble counts from its first translated word on, or once it has more than one line without. */
   reads() {
     let at = null;
+    const fit = Math.max(1, Math.floor((this.body.clientHeight + 8) / PITCH)); // 8: what is free over the first line and under the last one.
     for (const el of this.list.children) {
       const p = el.querySelector('.cv-pair');
       if (!p) continue;
       const tr = p.querySelector('.cv-tr'), later = tr.querySelector('.cv-later'), lines = Math.round((later ? p.querySelector('.cv-said') : tr).offsetHeight / PITCH);
-      if (at === null || !later || later.textContent || lines > 1) at = p.getBoundingClientRect().top - this.list.getBoundingClientRect().top + (lines - 1) * PITCH - 5;
-      // Nothing more comes under it then: as much of it as fits.
-      if (el.waited && !later) {
-        const from = p.getBoundingClientRect().top - this.list.getBoundingClientRect().top;
-        at = Math.min(at, Math.max(from - 5, from + p.offsetHeight + 6 - this.body.clientHeight));
-      }
+      if (at === null || !later || later.textContent || lines > 1) at = p.getBoundingClientRect().top - this.list.getBoundingClientRect().top + Math.max(0, lines - fit) * PITCH + 2;
     }
     return at;
   }

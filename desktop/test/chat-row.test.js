@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { row, translating } = require('../src/core/chat-row');
+const { row, how, translating } = require('../src/core/chat-row');
 const { Chat, Item, BUILT_IN } = require('../src/core/chat');
 
 /** The assistants' buttons: [text, title]. */
@@ -47,7 +47,16 @@ test('itSaysWhatTranslatesAndBetweenWhichLanguages', () => {
   const s = (over) => ({ view: { phase: 'RECORDING', into: 'en', theirs: '', ...over } });
   assert.equal(translating(s({ into: '' }), 'Soniox', ''), '');
   assert.equal(translating(s({ phase: 'WRITING' }), 'Soniox', ''), '');
-  assert.equal(translating(s(), 'Soniox', ''), 'Into English as soon as another language is heard · Soniox translates');
+  assert.equal(translating(s(), 'Soniox', ''), 'Waiting for a language other than English · Soniox translates');
+  assert.equal(translating(s(), 'ElevenLabs Scribe', 'Qwen'), 'Waiting for a language other than English · Qwen translates');
   assert.equal(translating(s({ theirs: 'de' }), 'Soniox', ''), 'English ⇄ Deutsch · Soniox translates');
   assert.equal(translating(s({ theirs: 'de' }), 'ElevenLabs Scribe', 'Qwen'), 'English ⇄ Deutsch · ElevenLabs Scribe writes, Qwen translates');
+});
+
+test('withAnAssistantItStillSaysWhatTranslates', () => {
+  const s = { chat: new Chat(), view: { phase: 'RECORDING', assistant: 0, into: 'en', live: {} } }, looks = { name: () => 'Ada' };
+  assert.equal(how(s, looks, ['over'], '', 'Soniox'), 'Soniox translates · Say “over” or click Send');
+  assert.equal(how(s, looks, [], '⌃⇧⏎', 'Qwen'), 'Qwen translates · Press ⌃⇧⏎ to send');
+  s.view.into = '';
+  assert.equal(how(s, looks, ['over'], '', 'Soniox'), 'Say “over” or click Send: it goes to Ada');
 });

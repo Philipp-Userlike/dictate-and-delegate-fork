@@ -269,7 +269,7 @@ final class ChatSession implements SpeechLine.Events {
   }
 
   private View make() {
-    return new View(phase, hearing == null ? SpeechLine.State.CONNECTING : hearing.state(), code, detail, chat.copy(), live == null ? null : calm, assistant, aloud, every, want.into(), want.into().isEmpty() ? "" : theirs, speaking != null, sendAsked, notice);
+    return new View(phase, hearing == null ? SpeechLine.State.CONNECTING : hearing.state(), code, detail, chat.copy(), live == null ? null : calm, assistant, aloud, every, want.into(), otherSoFar(), speaking != null, sendAsked, notice);
   }
 
   // ------------------------------------------------------------------ what you do
@@ -468,6 +468,13 @@ final class ChatSession implements SpeechLine.Events {
     calm = calmed(was);
     if (more) said(text);
     changed(false);
+  }
+
+  /** The other language, for the screen: also once a few words of it stand there, before their line is finished. */
+  private String otherSoFar() {
+    if (want.into().isEmpty()) return "";
+    if (!theirs.isEmpty() || live == null) return theirs;
+    return !calm.lang().isEmpty() && !calm.lang().equals(want.into()) && Words.real(calm.text()) >= 3 ? calm.lang() : "";
   }
 
   /**

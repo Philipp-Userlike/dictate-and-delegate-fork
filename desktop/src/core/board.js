@@ -174,7 +174,7 @@ class Board extends EventEmitter {
   // ---------------------------------------------------------------- the app's window: above the chat
 
   head(s) {
-    const v = s.view, kind = this.hub.kind(s), said = how(s, this.looks(), this.hub.sendWords(), this.shell.keys().send);
+    const v = s.view, kind = this.hub.kind(s), said = how(s, this.looks(), this.hub.sendWords(), this.shell.keys().send, this.by(s));
     let wrong = s.writing ? (s.waits ? tr('Trying again: %1$s', s.waits) : '') : s.problem || s.instead || '';
     let again = s.again && !s.writing;
     if (this.message && this.message.bad) {
@@ -216,10 +216,15 @@ class Board extends EventEmitter {
     }
     if (places.note) return places.note;
     if (answered && places.sheet) return { text: tr('%1$s answered. Show it', h.name(answered)), color: h.robot(answered.number).color, act: 'toChat' };
-    const said = (!(s.view && s.view.sending) && s.instead) || how(s, this.looks(), h.sendWords(), this.shell.keys().send);
+    const said = (!(s.view && s.view.sending) && s.instead) || how(s, this.looks(), h.sendWords(), this.shell.keys().send, this.by(s));
     if (said) return { text: said, color: muted };
     const translates = this.translating(s);
     return translates ? { text: translates, color: muted } : null;
+  }
+
+  /** What translates: the live service itself, or the text model beside it. */
+  by(s) {
+    return s.writes === talkAccess.SONIOX ? talkAccess.title(s.writes) : s.writes ? 'Qwen' : '';
   }
 
   /** Which services translate, and between which languages. */

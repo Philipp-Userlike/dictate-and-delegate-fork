@@ -111,13 +111,18 @@ function windowButtons(out, host) {
   return out;
 }
 
-/** How what you say gets to the assistant that is chosen, while something is there to send; "" else. */
-function how(s, looks, sendWords, sendKey) {
+/** How what you say gets to the assistant that is chosen, while something is there to send; "" else. by: what translates meanwhile. */
+function how(s, looks, sendWords, sendKey, by = '') {
   const v = s.view;
   if (!v || v.assistant === NOBODY || v.phase !== 'RECORDING') return '';
   if (v.sending) return tr('Sending…');
   if (!v.live && !s.chat.unsent().length) return '';
   const who = looks.name(v.assistant);
+  // The assistant's own button is lit: beside what translates there is no room for its name.
+  if (v.into && by) {
+    if (sendKey) return sendWords.length ? tr('%1$s translates · Say “%2$s” or press %3$s', by, sendWords[0], sendKey) : tr('%1$s translates · Press %2$s to send', by, sendKey);
+    return sendWords.length ? tr('%1$s translates · Say “%2$s” or click Send', by, sendWords[0]) : tr('%1$s translates · Click Send', by);
+  }
   if (sendKey) return sendWords.length ? tr('Say “%1$s” or press %2$s: it goes to %3$s', sendWords[0], sendKey, who) : tr('Press %1$s and it goes to %2$s', sendKey, who);
   return sendWords.length ? tr('Say “%1$s” or click Send: it goes to %2$s', sendWords[0], who) : tr('Click Send and it goes to %1$s', who);
 }
@@ -127,7 +132,7 @@ function translating(s, who, by) {
   const v = s.view;
   if (!v || !v.into || v.phase !== 'RECORDING' || !who) return '';
   const mine = languages.of(v.into).name;
-  if (!v.theirs) return by ? tr('Into %1$s as soon as another language is heard · %2$s writes, %3$s translates', mine, who, by) : tr('Into %1$s as soon as another language is heard · %2$s translates', mine, who);
+  if (!v.theirs) return tr('Waiting for a language other than %1$s · %2$s translates', mine, by || who);
   const both = `${mine} ⇄ ${languages.of(v.theirs).name}`;
   return by ? tr('%1$s · %2$s writes, %3$s translates', both, who, by) : tr('%1$s · %2$s translates', both, who);
 }

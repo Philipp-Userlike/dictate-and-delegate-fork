@@ -193,7 +193,7 @@ class ChatSession {
       aloud: this.isAloud,
       every: this.seconds,
       into: this.want.into,
-      theirs: this.want.into ? this.theirs : '',
+      theirs: this.otherSoFar(),
       speaking: this.speaking !== null,
       sending: this.sendAsked,
       notice: this.notice,
@@ -385,6 +385,13 @@ class ChatSession {
     this.calm = this.calmed(live === null ? null : this.calm);
     if (more) this.wasSaid(text);
     this.changed(false);
+  }
+
+  /** The other language, for the screen: also once a few words of it stand there, before their line is finished. */
+  otherSoFar() {
+    if (!this.want.into || this.theirs) return this.want.into ? this.theirs : '';
+    const l = this.live && this.calm;
+    return l && l.lang && l.lang !== this.want.into && words.real(l.text) >= 3 ? l.lang : '';
   }
 
   /**

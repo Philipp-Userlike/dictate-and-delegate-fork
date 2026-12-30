@@ -53,6 +53,7 @@
     <string name="t_0bdc7183" formatted="false">Connexion non sécurisée : certificat de serveur invalide. Es-tu sur un réseau avec page de connexion ?</string>
     <string name="t_0bf045a7" formatted="false">Supprimer ta clé Anthropic ?</string>
     <string name="t_0c4ebb56" formatted="false">Prix par million de tokens en entrée / sortie, tarifs publics d\'Anthropic.</string>
+    <string name="t_0c72b3fd" formatted="false">En attente d’une autre langue que : %1$s · %2$s traduit</string>
     <string name="t_0dc541d5" formatted="false">Rétablir par défaut</string>
     <string name="t_0de44d68" formatted="false">1 message</string>
     <string name="t_0de4e961" formatted="false">rien ne répond à son adresse</string>
@@ -476,7 +477,6 @@
     <string name="t_77e12ffe" formatted="false">crédits utilisés</string>
     <string name="t_77e1dd28" formatted="false">Remplacé par ce texte</string>
     <string name="t_783d9fbc" formatted="false">Impossible de lire cette image.</string>
-    <string name="t_78574b90" formatted="false">Vers : %1$s, dès qu’une autre langue est entendue · %2$s écrit, %3$s traduit</string>
     <string name="t_78686f20" formatted="false">Les fichiers n\'y sont pas acceptés : les messages partent sans eux.</string>
     <string name="t_7a933498" formatted="false">Impossible de supprimer tout l\'audio</string>
     <string name="t_7b647fb8" formatted="false">Toujours : le journal réseau et les étapes des derniers enregistrements, sans texte</string>
@@ -540,6 +540,7 @@
     <string name="t_8636cba2" formatted="false">Chargement…</string>
     <string name="t_8659ee18" formatted="false">Ce qui n\'est pas encore envoyé n\'a pas pu être conservé comme enregistrement. Vérifie l\'espace libre, puis réessaie.</string>
     <string name="t_86693878" formatted="false">Ce nom est déjà pris. Choisis-en un autre.</string>
+    <string name="t_873fdad0" formatted="false">%1$s traduit · Dis « %2$s » ou touche Envoyer</string>
     <string name="t_874caa6a" formatted="false">Microphone indisponible.</string>
     <string name="t_8754b956" formatted="false">Couleur %1$d</string>
     <string name="t_87cbe654" formatted="false">Son texte et son audio sont supprimés de ce téléphone.</string>
@@ -681,7 +682,6 @@
     <string name="t_afc09e73" formatted="false">requête %1$s</string>
     <string name="t_afc8f31b" formatted="false">Ce téléphone n\'a pas d\'application pour choisir un fichier.</string>
     <string name="t_b01f4f95" formatted="false">Terminé</string>
-    <string name="t_b07f121a" formatted="false">Vers : %1$s, dès qu’une autre langue est entendue · %2$s traduit</string>
     <string name="t_b0ad5840" formatted="false">Aucun modèle pour l\'instant.</string>
     <string name="t_b0aeebfa" formatted="false">Ce qui échoue est réessayé tout seul.</string>
     <string name="t_b0c515f3" formatted="false">✓  Activé</string>
@@ -842,6 +842,7 @@
     <string name="t_dcf37f2a" formatted="false">Écrire, répondre et lire à voix haute, ce sont des services sur internet qui le font. Voici comment l’appli y accède, et lesquels elle utilise.</string>
     <string name="t_dd280f83" formatted="false">Pas lu à voix haute</string>
     <string name="t_ddcf127b" formatted="false">Tout supprimer sur ce téléphone ?</string>
+    <string name="t_ddef1d65" formatted="false">%1$s traduit · Touche Envoyer</string>
     <string name="t_de1c39ce" formatted="false">seulement du silence</string>
     <string name="t_de68fc3b" formatted="false">%1$s a répondu. Afficher</string>
     <string name="t_de6d63d9" formatted="false">environ %1$s $ par million de caractères</string>

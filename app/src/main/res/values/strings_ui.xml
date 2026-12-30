@@ -53,6 +53,7 @@
     <string name="t_0bdc7183" formatted="false">The connection isn\'t safe: the server\'s certificate is wrong. Are you in a network with a login page?</string>
     <string name="t_0bf045a7" formatted="false">Remove your Anthropic key?</string>
     <string name="t_0c4ebb56" formatted="false">Prices per million tokens in / out, Anthropic\'s list prices.</string>
+    <string name="t_0c72b3fd" formatted="false">Waiting for a language other than %1$s · %2$s translates</string>
     <string name="t_0dc541d5" formatted="false">Reset to default</string>
     <string name="t_0de44d68" formatted="false">1 message</string>
     <string name="t_0de4e961" formatted="false">nothing answers at its address</string>
@@ -478,7 +479,6 @@
     <string name="t_77e12ffe" formatted="false">credits used</string>
     <string name="t_77e1dd28" formatted="false">Replaced with this text</string>
     <string name="t_783d9fbc" formatted="false">Could not read this image.</string>
-    <string name="t_78574b90" formatted="false">Into %1$s as soon as another language is heard · %2$s writes, %3$s translates</string>
     <string name="t_78686f20" formatted="false">Files aren\'t taken there: messages go without them.</string>
     <string name="t_7a933498" formatted="false">Could not delete all audio</string>
     <string name="t_7b647fb8" formatted="false">Always: the network log and the recent recordings\' steps, without text</string>
@@ -543,6 +543,7 @@
     <string name="t_8636cba2" formatted="false">Loading…</string>
     <string name="t_8659ee18" formatted="false">What hasn\'t been sent yet couldn\'t be kept as recordings. Check available storage, then retry.</string>
     <string name="t_86693878" formatted="false">This name is taken. Choose another one.</string>
+    <string name="t_873fdad0" formatted="false">%1$s translates · Say “%2$s” or tap Send</string>
     <string name="t_874caa6a" formatted="false">Microphone is unavailable.</string>
     <string name="t_8754b956" formatted="false">Colour %1$d</string>
     <string name="t_87cbe654" formatted="false">Its text and its sound are deleted from this phone.</string>
@@ -684,7 +685,6 @@
     <string name="t_afc09e73" formatted="false">request %1$s</string>
     <string name="t_afc8f31b" formatted="false">This phone has no app to choose a file with.</string>
     <string name="t_b01f4f95" formatted="false">Done</string>
-    <string name="t_b07f121a" formatted="false">Into %1$s as soon as another language is heard · %2$s translates</string>
     <string name="t_b0ad5840" formatted="false">No templates yet.</string>
     <string name="t_b0aeebfa" formatted="false">What fails is tried again by itself.</string>
     <string name="t_b0c515f3" formatted="false">✓  On</string>
@@ -847,6 +847,7 @@
     <string name="t_dcf37f2a" formatted="false">Writing down, answering and reading aloud is done by services on the internet. This is how the app reaches them, and which ones it uses.</string>
     <string name="t_dd280f83" formatted="false">Not read aloud</string>
     <string name="t_ddcf127b" formatted="false">Delete everything on this phone?</string>
+    <string name="t_ddef1d65" formatted="false">%1$s translates · Tap Send</string>
     <string name="t_de1c39ce" formatted="false">only silence</string>
     <string name="t_de68fc3b" formatted="false">%1$s answered. Show it</string>
     <string name="t_de6d63d9" formatted="false">about $%1$s per million characters</string>

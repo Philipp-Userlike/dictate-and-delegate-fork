@@ -53,6 +53,7 @@
     <string name="t_0bdc7183" formatted="false">De verbinding is niet veilig: het servercertificaat klopt niet. Zit je op een netwerk met een inlogpagina?</string>
     <string name="t_0bf045a7" formatted="false">Je Anthropic-sleutel verwijderen?</string>
     <string name="t_0c4ebb56" formatted="false">Prijzen per miljoen tokens in / uit, lijstprijzen van Anthropic.</string>
+    <string name="t_0c72b3fd" formatted="false">Wacht op een andere taal dan %1$s · %2$s vertaalt</string>
     <string name="t_0dc541d5" formatted="false">Herstellen naar standaard</string>
     <string name="t_0de44d68" formatted="false">1 bericht</string>
     <string name="t_0de4e961" formatted="false">niets antwoordt op het adres</string>
@@ -474,7 +475,6 @@
     <string name="t_77e12ffe" formatted="false">credits gebruikt</string>
     <string name="t_77e1dd28" formatted="false">Vervangen door deze tekst</string>
     <string name="t_783d9fbc" formatted="false">Kon deze afbeelding niet lezen.</string>
-    <string name="t_78574b90" formatted="false">Naar %1$s zodra er een andere taal te horen is · %2$s schrijft, %3$s vertaalt</string>
     <string name="t_78686f20" formatted="false">Bestanden worden daar niet aangenomen: berichten gaan zonder.</string>
     <string name="t_7a933498" formatted="false">Kon niet alle audio verwijderen</string>
     <string name="t_7b647fb8" formatted="false">Altijd: het netwerklogboek en de stappen van recente opnamen, zonder tekst</string>
@@ -537,6 +537,7 @@
     <string name="t_8636cba2" formatted="false">Laden…</string>
     <string name="t_8659ee18" formatted="false">Wat nog niet verzonden is, kon niet als opname worden bewaard. Controleer de vrije opslag en probeer het opnieuw.</string>
     <string name="t_86693878" formatted="false">Deze naam is al bezet. Kies een andere.</string>
+    <string name="t_873fdad0" formatted="false">%1$s vertaalt · Zeg ‘%2$s’ of tik op Verzenden</string>
     <string name="t_874caa6a" formatted="false">Microfoon is niet beschikbaar.</string>
     <string name="t_8754b956" formatted="false">Kleur %1$d</string>
     <string name="t_87cbe654" formatted="false">De tekst en het geluid worden van deze telefoon verwijderd.</string>
@@ -678,7 +679,6 @@
     <string name="t_afc09e73" formatted="false">verzoek %1$s</string>
     <string name="t_afc8f31b" formatted="false">Deze telefoon heeft geen app om een bestand mee te kiezen.</string>
     <string name="t_b01f4f95" formatted="false">Klaar</string>
-    <string name="t_b07f121a" formatted="false">Naar %1$s zodra er een andere taal te horen is · %2$s vertaalt</string>
     <string name="t_b0ad5840" formatted="false">Nog geen sjablonen.</string>
     <string name="t_b0aeebfa" formatted="false">Wat mislukt, wordt vanzelf opnieuw geprobeerd.</string>
     <string name="t_b0c515f3" formatted="false">✓  Aan</string>
@@ -837,6 +837,7 @@
     <string name="t_dcf37f2a" formatted="false">Opschrijven, antwoorden en voorlezen doen diensten op internet. Hier staat hoe de app ze bereikt en welke ze gebruikt.</string>
     <string name="t_dd280f83" formatted="false">Niet voorgelezen</string>
     <string name="t_ddcf127b" formatted="false">Alles op deze telefoon verwijderen?</string>
+    <string name="t_ddef1d65" formatted="false">%1$s vertaalt · Tik op Verzenden</string>
     <string name="t_de1c39ce" formatted="false">alleen stilte</string>
     <string name="t_de68fc3b" formatted="false">%1$s heeft geantwoord. Tonen</string>
     <string name="t_de6d63d9" formatted="false">ongeveer $%1$s per miljoen tekens</string>

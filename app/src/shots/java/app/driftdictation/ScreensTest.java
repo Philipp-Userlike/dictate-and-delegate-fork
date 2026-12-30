@@ -415,6 +415,10 @@ public class ScreensTest {
           boolean moved = false;
           for (String k : now.keySet()) moved |= was.containsKey(k) && (Math.abs(was.get(k)[0] - now.get(k)[0]) > 2 || Math.abs(was.get(k)[1] - now.get(k)[1]) > 2);
           if (moved) moves++;
+          String newest = (tr.isEmpty() ? text : tr).replaceFirst(".* ", "");
+          boolean seen = false;
+          for (String k : now.keySet()) seen |= k.endsWith(newest);
+          org.junit.Assert.assertTrue("can't be seen: " + newest + ", " + (whole ? "open" : "folded"), seen);
           was = now;
           if (i == 12) shoot(stage.getWindow().getDecorView(), "60-steady-" + whole + "-" + shot++);
         }

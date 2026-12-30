@@ -220,7 +220,7 @@ final class ChatView extends FrameLayout {
       if (old != null) r.item = i;
       if (old != null && old.pair != null && r.pair != null) {
         r.pair.most = old.pair.most;
-        r.pair.waited = old.pair.waited;
+        r.pair.wide = old.pair.wide;
       }
       place(id, r);
     }
@@ -250,12 +250,12 @@ final class ChatView extends FrameLayout {
     if (r.pair != null) {
       boolean none = main.isEmpty(); // Its place is there already.
       r.pair.waits = none;
-      r.pair.waited |= i.trWaits;
+      r.original.setTextColor(none ? look.text() : look.muted()); // Nothing else to read there yet.
       r.text.setMaxLines(none ? 1 : Integer.MAX_VALUE);
       r.text.setEllipsize(none ? TextUtils.TruncateAt.END : null);
       if (none) {
         SpannableStringBuilder b = new SpannableStringBuilder(i.trWaits ? "…" : r.item == waitsFor ? tr("Translated once another language is heard") : "");
-        b.setSpan(new ForegroundColorSpan(look.dim()), 0, b.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setSpan(new ForegroundColorSpan(look.muted()), 0, b.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         r.text.setText(b);
         return;
       }
@@ -445,9 +445,8 @@ final class ChatView extends FrameLayout {
     private final TextView original, translation;
     private final int above, pitch, gap;
     boolean still, waits;
-    /** Its translation comes in one go, not word by word. */
-    boolean waited;
-    int most;
+    /** How many lines it had when it was laid out this wide. */
+    int most, wide;
 
     Pair(Context c, TextView original, TextView translation, int gap) {
       super(c);
@@ -471,9 +470,20 @@ final class ChatView extends FrameLayout {
     @Override
     protected void onMeasure(int width, int height) {
       super.onMeasure(width, height);
+      setMeasuredDimension(getMeasuredWidth(), lines() * pitch - gap);
+    }
+
+    private int lines() {
       int lines = Math.max(1, Math.max(original.getLineCount(), translation.length() == 0 ? 0 : translation.getLineCount()));
-      if (still) lines = most = Math.max(most, lines);
-      setMeasuredDimension(getMeasuredWidth(), lines * pitch - gap);
+      return still && getMeasuredWidth() == wide ? Math.max(most, lines) : lines;
+    }
+
+    /** Only now it's certain how wide it is: it can have been measured narrower on the way. */
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+      super.onLayout(changed, l, t, r, b);
+      most = lines();
+      wide = getMeasuredWidth();
     }
 
     int pitch() {
@@ -497,6 +507,7 @@ final class ChatView extends FrameLayout {
       if (is == on) return;
       on = is;
       boolean reading = away;
+      scroll.setVerticalFadingEdgeEnabled(!is); // It moves by whole lines, and the first one is read.
       away = touched = false;
       cur = null;
       anew = true;
@@ -548,7 +559,7 @@ final class ChatView extends FrameLayout {
       else room(y);
     }
 
-    /** The top of the line the translation is at; -1 without any. A new bubble counts from its first translated word on, or once it has more than one line without. */
+    /** So far that the line the translation is at is the last one that fits, and those before it can still be read; -1 without any. A new bubble counts from its first translated word on, or once it has more than one line without. */
     private int reads() {
       int at = -1;
       for (int n = 0; n < list.getChildCount(); n++)
@@ -556,9 +567,7 @@ final class ChatView extends FrameLayout {
           if (r.pair == null || r.view != list.getChildAt(n)) continue;
           boolean later = r.pair.waits;
           int lines = Math.max(1, later ? r.pair.original.getLineCount() : r.pair.translation.getLineCount());
-          if (at < 0 || !later || r.item == waitsFor || lines > 1) at = Math.max(0, top(r.pair) + (lines - 1) * r.pair.pitch - ui.dp(3));
-          // Nothing more comes under it then: as much of it as fits.
-          if (r.pair.waited && !later) at = Math.max(0, Math.min(at, Math.max(top(r.pair) - ui.dp(3), top(r.pair) + r.pair.getHeight() + ui.dp(4) - scroll.getHeight())));
+          if (at < 0 || !later || r.item == waitsFor || lines > 1) at = Math.max(0, top(r.pair) + Math.max(0, lines - Math.max(1, (scroll.getHeight() - ui.dp(1) + r.pair.gap) / r.pair.pitch)) * r.pair.pitch - ui.dp(1));
         }
       return at;
     }

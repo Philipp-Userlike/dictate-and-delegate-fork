@@ -74,9 +74,9 @@ If a message can't be sent, the chat says why. It goes by itself for 15 minutes;
 
 Tap the **globe**. Your own language is set in Settings; the other one is recognised. What others say appears in your language below their words, while they speak. As soon as both languages were heard, what you say is translated into theirs too, so they can read along. Add the phone's sound for subtitles of a video.
 
-Until another language is heard there is nothing to translate, and the line under the buttons says that it's waiting for one. After that it names both languages and what translates: **Soniox** does it by itself, word by word, when it is the live service. If ElevenLabs writes, a text model (Qwen, through OpenRouter) translates each sentence once it's finished. MAI and Inworld can't tell languages apart, so one of these two writes while you translate.
+Until another language is heard there is nothing to translate, and the line under the buttons says that it's waiting for one. After that it names both languages and what translates (with an assistant chosen only what translates, beside how to send): **Soniox** does it by itself, word by word, when it is the live service; a line it leaves out, or one from before the other language was known, goes to a text model (Qwen, through OpenRouter). If ElevenLabs writes, Qwen translates each sentence once it's finished. MAI and Inworld can't tell languages apart, so one of these two writes while you translate.
 
-What stands there keeps its place while you read: original and translation take turns line by line, and the view moves only when a new bubble needs room. Scroll up and it stays where you are.
+What stands there keeps its place while you read: original and translation take turns line by line, and the view moves only when a new bubble needs room or a long one runs out of it. Scroll up and it stays where you are. Only the small window that isn't unfolded has no room for that: two lines fit, so it moves up a line when a third one begins.
 
 Translation goes on when you choose an assistant; the globe stays there to switch it off.
 

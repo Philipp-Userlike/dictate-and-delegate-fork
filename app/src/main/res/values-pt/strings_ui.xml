@@ -53,6 +53,7 @@
     <string name="t_0bdc7183" formatted="false">Ligação insegura: o certificado do servidor é inválido. Estás numa rede com página de início de sessão?</string>
     <string name="t_0bf045a7" formatted="false">Remover a tua chave Anthropic?</string>
     <string name="t_0c4ebb56" formatted="false">Preços por milhão de tokens de entrada / saída, preços de tabela da Anthropic.</string>
+    <string name="t_0c72b3fd" formatted="false">À espera de um idioma diferente de %1$s · %2$s traduz</string>
     <string name="t_0dc541d5" formatted="false">Repor predefinição</string>
     <string name="t_0de44d68" formatted="false">1 mensagem</string>
     <string name="t_0de4e961" formatted="false">nada responde no endereço</string>
@@ -476,7 +477,6 @@
     <string name="t_77e12ffe" formatted="false">créditos usados</string>
     <string name="t_77e1dd28" formatted="false">Substituído por este texto</string>
     <string name="t_783d9fbc" formatted="false">Não foi possível ler esta imagem.</string>
-    <string name="t_78574b90" formatted="false">Para %1$s assim que se ouvir outro idioma · %2$s escreve, %3$s traduz</string>
     <string name="t_78686f20" formatted="false">Aí não se aceitam ficheiros: as mensagens seguem sem eles.</string>
     <string name="t_7a933498" formatted="false">Não foi possível apagar todo o áudio</string>
     <string name="t_7b647fb8" formatted="false">Sempre: o registo de rede e os passos das últimas gravações, sem texto</string>
@@ -540,6 +540,7 @@
     <string name="t_8636cba2" formatted="false">A carregar…</string>
     <string name="t_8659ee18" formatted="false">O que ainda não foi enviado não pôde ser guardado como gravação. Verifica o espaço livre e tenta de novo.</string>
     <string name="t_86693878" formatted="false">Este nome já está a ser usado. Escolhe outro.</string>
+    <string name="t_873fdad0" formatted="false">%1$s traduz · Diga “%2$s” ou toque em Enviar</string>
     <string name="t_874caa6a" formatted="false">Microfone indisponível.</string>
     <string name="t_8754b956" formatted="false">Cor %1$d</string>
     <string name="t_87cbe654" formatted="false">O texto e o som são eliminados deste telemóvel.</string>
@@ -681,7 +682,6 @@
     <string name="t_afc09e73" formatted="false">pedido %1$s</string>
     <string name="t_afc8f31b" formatted="false">Este telemóvel não tem nenhuma aplicação para escolher um ficheiro.</string>
     <string name="t_b01f4f95" formatted="false">Concluído</string>
-    <string name="t_b07f121a" formatted="false">Para %1$s assim que se ouvir outro idioma · %2$s traduz</string>
     <string name="t_b0ad5840" formatted="false">Ainda sem modelos.</string>
     <string name="t_b0aeebfa" formatted="false">O que falha é tentado de novo automaticamente.</string>
     <string name="t_b0c515f3" formatted="false">✓  Ativado</string>
@@ -842,6 +842,7 @@
     <string name="t_dcf37f2a" formatted="false">Escrever, responder e ler em voz alta é feito por serviços na internet. Aqui está como a app lhes chega e quais usa.</string>
     <string name="t_dd280f83" formatted="false">Não lido em voz alta</string>
     <string name="t_ddcf127b" formatted="false">Apagar tudo neste telemóvel?</string>
+    <string name="t_ddef1d65" formatted="false">%1$s traduz · Toque em Enviar</string>
     <string name="t_de1c39ce" formatted="false">apenas silêncio</string>
     <string name="t_de68fc3b" formatted="false">%1$s respondeu. Mostrar</string>
     <string name="t_de6d63d9" formatted="false">cerca de $%1$s por milhão de caracteres</string>

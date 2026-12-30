@@ -385,7 +385,11 @@ public class ChatSessionTest {
     s = session(true);
     say("Guten Morgen.", "1.1", "de", null);
     assertEquals("", s.view().theirs());
-    say("Good morning.", "1.2", "en", "Guten Morgen.");
+    s.partial("Good morning", "en", "1.2", "Guten Morgen");
+    assertEquals("two words can be a mistake", "", s.view().theirs());
+    s.partial("Good morning everybody", "en", "1.2", "Guten Morgen");
+    assertEquals("en", s.view().theirs());
+    say("Good morning everybody.", "1.2", "en", "Guten Morgen.");
     assertEquals("en", s.view().theirs());
     s.translate(false);
     assertEquals("", s.view().theirs());

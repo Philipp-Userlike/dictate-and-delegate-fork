@@ -114,7 +114,8 @@ body.over { --paper: #f3efe4; --paper-line: #d8d0bd; --paper-soft: #e7e0cf; }
 .cv-w { pointer-events: auto; }
 .cv-pair .cv-said { top: -12px; font-size: 12.5px; color: var(--muted); }
 .cv-pair .cv-tr { top: 6px; font-size: 15px; }
-.cv-later { color: var(--dim); font-size: 12.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-pair.alone .cv-said { color: var(--ink); } /* Nothing else to read there yet. */
+.cv-later { color: var(--muted); font-size: 12.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .steady { overflow-anchor: none; scrollbar-gutter: stable; }
 body.over .cv-body:not(.paper *) { color-scheme: dark; }
 /* While it's read along a bubble has its whole width at once: its words begin where they'll stay. */

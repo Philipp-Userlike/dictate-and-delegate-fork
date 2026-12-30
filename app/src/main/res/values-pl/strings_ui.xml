@@ -53,6 +53,7 @@
     <string name="t_0bdc7183" formatted="false">Połączenie nie jest bezpieczne: certyfikat serwera jest nieprawidłowy. Czy korzystasz z sieci wymagającej logowania?</string>
     <string name="t_0bf045a7" formatted="false">Usunąć klucz Anthropic?</string>
     <string name="t_0c4ebb56" formatted="false">Ceny za milion tokenów wejścia / wyjścia, cennik Anthropic.</string>
+    <string name="t_0c72b3fd" formatted="false">Czeka na język inny niż %1$s · %2$s tłumaczy</string>
     <string name="t_0dc541d5" formatted="false">Przywróć domyślne</string>
     <string name="t_0de44d68" formatted="false">1 wiadomość</string>
     <string name="t_0de4e961" formatted="false">nic nie odpowiada pod tym adresem</string>
@@ -478,7 +479,6 @@
     <string name="t_77e12ffe" formatted="false">zużytych kredytów</string>
     <string name="t_77e1dd28" formatted="false">Zastąpiono tym tekstem</string>
     <string name="t_783d9fbc" formatted="false">Nie udało się odczytać tego obrazu.</string>
-    <string name="t_78574b90" formatted="false">Na: %1$s, gdy tylko pojawi się inny język · %2$s zapisuje, %3$s tłumaczy</string>
     <string name="t_78686f20" formatted="false">Pliki nie są tam przyjmowane: wiadomości idą bez nich.</string>
     <string name="t_7a933498" formatted="false">Nie udało się usunąć całego dźwięku</string>
     <string name="t_7b647fb8" formatted="false">Zawsze: dziennik sieci i kroki ostatnich nagrań, bez tekstu</string>
@@ -543,6 +543,7 @@
     <string name="t_8636cba2" formatted="false">Ładowanie…</string>
     <string name="t_8659ee18" formatted="false">Tego, co jeszcze nie zostało wysłane, nie udało się zachować jako nagrania. Sprawdź wolne miejsce i spróbuj ponownie.</string>
     <string name="t_86693878" formatted="false">Ta nazwa jest już zajęta. Wybierz inną.</string>
+    <string name="t_873fdad0" formatted="false">%1$s tłumaczy · Powiedz „%2$s” lub dotknij Wyślij</string>
     <string name="t_874caa6a" formatted="false">Mikrofon jest niedostępny.</string>
     <string name="t_8754b956" formatted="false">Kolor %1$d</string>
     <string name="t_87cbe654" formatted="false">Jego tekst i dźwięk zostaną usunięte z tego telefonu.</string>
@@ -684,7 +685,6 @@
     <string name="t_afc09e73" formatted="false">żądanie %1$s</string>
     <string name="t_afc8f31b" formatted="false">Ten telefon nie ma aplikacji do wybrania pliku.</string>
     <string name="t_b01f4f95" formatted="false">Gotowe</string>
-    <string name="t_b07f121a" formatted="false">Na: %1$s, gdy tylko pojawi się inny język · %2$s tłumaczy</string>
     <string name="t_b0ad5840" formatted="false">Brak szablonów.</string>
     <string name="t_b0aeebfa" formatted="false">Co się nie uda, jest ponawiane samo.</string>
     <string name="t_b0c515f3" formatted="false">✓  Włączone</string>
@@ -847,6 +847,7 @@
     <string name="t_dcf37f2a" formatted="false">Zapisywaniem, odpowiadaniem i czytaniem na głos zajmują się usługi w internecie. Tu widać, jak aplikacja się z nimi łączy i których używa.</string>
     <string name="t_dd280f83" formatted="false">Nieprzeczytane na głos</string>
     <string name="t_ddcf127b" formatted="false">Usunąć wszystko z tego telefonu?</string>
+    <string name="t_ddef1d65" formatted="false">%1$s tłumaczy · Dotknij Wyślij</string>
     <string name="t_de1c39ce" formatted="false">tylko cisza</string>
     <string name="t_de68fc3b" formatted="false">%1$s odpowiedział. Pokaż</string>
     <string name="t_de6d63d9" formatted="false">ok. $%1$s za milion znaków</string>

@@ -175,17 +175,29 @@ final class ChatRow extends LinearLayout {
     if (v.sending()) return tr("Sending…");
     if (v.live() == null && s.chat().unsent().isEmpty()) return "";
     java.util.List<String> words = SendWord.words(hub.prefs, SendWord.SEND_WORDS, SendWord.DEFAULT_SEND);
+    // The assistant's own button is lit: beside what translates there is no room for its name.
+    if (!v.into().isEmpty() && !s.writer().isEmpty()) return words.isEmpty() ? tr("%1$s translates · Tap Send", by(s)) : tr("%1$s translates · Say “%2$s” or tap Send", by(s), words.get(0));
     String who = hub.name(v.assistant());
     return words.isEmpty() ? tr("Tap Send and it goes to %1$s", who) : tr("Say “%1$s” or tap Send: it goes to %2$s", words.get(0), who);
   }
 
-  /** What translates, and between which languages; "" while nothing does. Soniox does it itself, beside the others a text model does. */
+  /** The live service, without where its key is from. */
+  private static String service(ChatHub.Shown s) {
+    return s.writer().replaceFirst(" · .*", "");
+  }
+
+  /** What translates: Soniox by itself; beside the others a text model. */
+  private static String by(ChatHub.Shown s) {
+    return service(s).equals(TalkAccess.title(TalkAccess.SONIOX)) ? service(s) : "Qwen";
+  }
+
+  /** What translates, and between which languages; "" while nothing does. */
   static String translating(ChatHub.Shown s) {
     ChatSession.View v = s.view();
     if (v == null || v.into().isEmpty() || v.phase() != ChatSession.Phase.RECORDING || s.writer().isEmpty()) return "";
-    String mine = Languages.of(v.into()).name(), who = s.writer().replaceFirst(" · .*", "");
-    boolean itself = who.equals(TalkAccess.title(TalkAccess.SONIOX));
-    if (v.theirs().isEmpty()) return itself ? tr("Into %1$s as soon as another language is heard · %2$s translates", mine, who) : tr("Into %1$s as soon as another language is heard · %2$s writes, %3$s translates", mine, who, "Qwen");
+    String mine = Languages.of(v.into()).name(), who = service(s);
+    boolean itself = who.equals(by(s));
+    if (v.theirs().isEmpty()) return tr("Waiting for a language other than %1$s · %2$s translates", mine, by(s));
     String both = mine + " ⇄ " + Languages.of(v.theirs()).name();
     return itself ? tr("%1$s · %2$s translates", both, who) : tr("%1$s · %2$s writes, %3$s translates", both, who, "Qwen");
   }
